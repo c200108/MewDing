@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,7 +56,8 @@ fun SceneMiniMap(modifier: Modifier = Modifier, maxW: Dp = 132.dp, maxH: Dp = 92
     val (w, h) = MiniMapMath.fit(mm.w, mm.h, maxW.value, maxH.value)
     if (w <= 0f) return
     Box(modifier.size(w.dp, h.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A3A2E))
-        .border(2.dp, Color(0xE6FFFFFF), RoundedCornerShape(10.dp))) {
+        .border(2.dp, Color(0xE6FFFFFF), RoundedCornerShape(10.dp))
+        .pointerInput(Unit) { detectTapGestures { } }) {   // 点在小地图上不能漏到后面的场景里去
         Image(mm.image, "小地图", Modifier.size(w.dp, h.dp), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.Low)
         Canvas(Modifier.size(w.dp, h.dp)) {
             val bw = size.width; val bh = size.height

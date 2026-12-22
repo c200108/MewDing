@@ -200,7 +200,7 @@ class PetService : Service(), SensorEventListener {
         val st = Store.cfg
         val pet = PetSim.outing(st) ?: return
         val action = PetFx.actionFor(pet, st)
-        val sig = "${pet.species}|${pet.name}|${pet.worn}|$action|${line(st)}|${PetSim.describe(pet)}"
+        val sig = "${pet.species}|${pet.name}|${pet.worn}|$action|${line(st)}|${PetSim.describe(pet, Time.now() < PetFx.wokenUntil)}"
         if (sig == lastSig && !force) return
         lastSig = sig
         getSystemService(android.app.NotificationManager::class.java).notify(NID, buildNotification())
@@ -227,7 +227,7 @@ class PetService : Service(), SensorEventListener {
         if (pet == null) return b.setContentTitle("萌叮").build()
         val action = PetFx.actionFor(pet, st)
         val a = Sprites.action(action)
-        val title = "${pet.name} 正在陪你 · ${PetSim.describe(pet)}"
+        val title = "${pet.name} 正在陪你 · ${PetSim.describe(pet, Time.now() < PetFx.wokenUntil)}"
         val rv = RemoteViews(packageName, R.layout.notif_pet)
         frameIds.forEachIndexed { i, id -> rv.setImageViewBitmap(id, Sprites.frame(this, pet.species, action, i, 2, pet.worn)) }
         rv.setInt(R.id.flipper, "setFlipInterval", a.delay)

@@ -2,16 +2,13 @@ package com.mengding.app.unity
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
-import java.io.File
 import java.util.zip.CRC32
 import java.util.zip.Deflater
-import java.util.zip.ZipFile
 
-/** 资源包解压里的纯计算部分：灰度 PNG 解码（8 / 16 位、各种行过滤）、ARGB → RGB；再拿真的资源包对拍 Python 算的校验值 */
+/** 资源包解压里的纯计算部分：灰度 PNG 解码（8 / 16 位、各种行过滤）、ARGB → RGB */
 class DioramaPackTest {
     /** 测试用的最小 PNG 编码器：灰度、不隔行，第 y 行用过滤器 y % 5（把 0–4 五种行过滤都覆盖到） */
     private fun png(w: Int, h: Int, depth: Int, sample: (Int, Int) -> Int): ByteArray {
@@ -65,50 +62,5 @@ class DioramaPackTest {
         val out = ByteArray(6)
         DioramaPack.argbToRgb(intArrayOf(0xFF102030.toInt(), 0x80F0E0D0.toInt()), 2, out)
         assertArrayEquals(byteArrayOf(0x10, 0x20, 0x30, 0xF0.toByte(), 0xE0.toByte(), 0xD0.toByte()), out)
-    }
-
-    /** 只存不压的 zip：按中央目录找到每个条目的数据偏移，读出来和写进去的一模一样（含中文名、空文件） */
-    @Test fun pakReadsStoredZipEntries() {
-        val f = File.createTempFile("pak", ".zip"); f.deleteOnExit()
-        val items = linkedMapOf("scene.json" to "{\"version\":2}".toByteArray(), "day/0_0.webp" to ByteArray(5000) { (it * 31).toByte() },
-            "空.bin" to ByteArray(0), "dusk/6_1.webp" to ByteArray(77) { it.toByte() })
-        java.util.zip.ZipOutputStream(f.outputStream()).use { z ->
-            for ((n, b) in items) {
-                val e = java.util.zip.ZipEntry(n).apply { method = java.util.zip.ZipEntry.STORED; size = b.size.toLong(); compressedSize = b.size.toLong(); crc = CRC32().also { it.update(b) }.value }
-                z.putNextEntry(e); z.write(b); z.closeEntry()
-            }
-        }
-        val pak = Pak.fromFile(f)
-        assertEquals(items.keys, pak.names)
-        for ((n, b) in items) assertArrayEquals(n, b, pak.read(n))
-    }
-
-    /** 真的资源包（4.0.15：unity_diorama G-buffer 烘焙 + pack_light.py 打包，version 3）：目录完整、瓦片都是 WebP、scene.json 和瓦片数对得上、带灯位、不超过 8 MB */
-    @Test fun realTownPackIsCompleteV3() {
-        val f = File("src/main/assets/hd2d/rikatown.pak")
-        assertTrue("资源包不存在：${f.absolutePath}", f.exists())
-        assertTrue("资源包超过 8 MB：${f.length()}", f.length() <= 8L * 1024 * 1024)
-        val pak = Pak.fromFile(f)
-        val scene = String(pak.read("scene.json"), Charsets.UTF_8)   // 单测里没有 org.json 实现，用正则取数
-        fun num(k: String) = Regex(""""$k"\s*:\s*(\d+)""").find(scene)!!.groupValues[1].toInt()
-        fun pair(k: String) = Regex(""""$k"\s*:\s*\[\s*(\d+),\s*(\d+)""").find(scene)!!.groupValues.let { it[1].toInt() to it[2].toInt() }
-        assertEquals(3, num("version"))
-        val tx = num("tilesX"); val ty = num("tilesY")
-        for (set in listOf("c", "n")) {
-            for (y in 0 until ty) for (x in 0 until tx) {
-                val b = pak.read("$set/${x}_$y.webp")
-                assertEquals("RIFF", String(b, 0, 4, Charsets.US_ASCII)); assertEquals("WEBP", String(b, 8, 4, Charsets.US_ASCII))
-            }
-        }
-        for (q in listOf("c_q.webp", "n_q.webp", "b_q.webp", "walk_q.png")) assertTrue("缺 $q", pak.has(q))
-        assertEquals(2 * tx * ty + 5, pak.size)
-        // 灯位：每盏灯都有 3D 位置、半径、颜色
-        val lamps = Regex(""""pos"\s*:\s*\[""").findAll(scene).count()
-        assertTrue("灯太少：$lamps", lamps >= 10)
-        assertEquals(lamps, Regex(""""range"\s*:""").findAll(scene).count())
-        val walk = PngGray.decode(pak.read("walk_q.png"))
-        val wq = pair("walkQuarter")
-        assertEquals(wq.first, walk.width); assertEquals(wq.second, walk.height)
-        assertTrue("可走遮罩是空的", walk.samples.count { it.toInt() and 0xFF == 255 } > 1000)
     }
 }

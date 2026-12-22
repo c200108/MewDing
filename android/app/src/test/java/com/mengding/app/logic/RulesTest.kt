@@ -135,6 +135,15 @@ class RulesTest {
         assertEquals("临时动作盖过一切", "pet", act(ok.copy(sleeping = true)))
     }
 
+    /** 状态卡上的字要和画面里一致：叫醒了、刚走到新场景的不说「正在沉睡」，哄睡的不说「体力耗尽」 */
+    @Test fun describeWhileSleeping() {
+        val p = Pet("p", "cat", "咪", stamina = 5f, satiety = 90f, hydration = 90f, sleeping = true)
+        assertEquals("体力耗尽，正在沉睡", PetSim.describe(p))
+        assertEquals("困得不行，想睡一会儿", PetSim.describe(p, woken = true))
+        assertEquals("睡着了", PetSim.describe(p.copy(stamina = 60f)))
+        assertEquals("有点犯困", PetSim.describe(p.copy(sleeping = false), woken = true))
+    }
+
     @Test fun sleepWindowMakesPetSleep() {
         val now = Time.dateTimeOf(Time.now()).toLocalTime()
         val st = ConfigState().let { it.copy(profile = it.profile.copy(sleep = Time.fmt(now.minusHours(1)), wake = Time.fmt(now.plusHours(1)))) }

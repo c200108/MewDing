@@ -1,6 +1,7 @@
 package com.mengding.app.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import com.mengding.app.unity.PngGray
 import kotlinx.serialization.json.Json
@@ -31,6 +32,24 @@ class WorldMapTest {
         // 小镇在屏幕中间附近
         val c = v.toScreen(Offset(640f, 500f))
         assertEquals(540f, c.x, 2f); assertEquals(960f, c.y, 2f)
+    }
+
+    /** 4.0.27：打开地图时，四个能去的地方都在屏幕里（竖屏、横屏、细长屏）；实在放不下就对准现在所在的地方 */
+    @Test fun openShowsEveryPlayableLandmark() {
+        val art = IntSize(1402, 1122)
+        val goals = listOf(Offset(908f, 622f), Offset(767f, 435f), Offset(1018f, 412f), Offset(635f, 161f))
+        val pad = Rect(80f, 42f, 80f, 105f)
+        for (sz in listOf(IntSize(1080, 2340), IntSize(1080, 2520), IntSize(2340, 1080), IntSize(1600, 2560), IntSize(2208, 1840))) {
+            val v = MapView.open(sz, art, goals[3], goals, 2.2f, pad)
+            for (g in goals) {
+                val p = v.toScreen(g)
+                assertTrue("$sz $g → $p", p.x >= pad.left - 1f && p.x <= sz.width - pad.right + 1f && p.y >= pad.top - 1f && p.y <= sz.height - pad.bottom + 1f)
+            }
+            // 不露底
+            assertTrue(v.offset.x <= .5f && v.offset.y <= .5f && v.offset.x + art.width * v.scale >= sz.width - .5f && v.offset.y + art.height * v.scale >= sz.height - .5f)
+        }
+        val narrow = IntSize(400, 2400)
+        assertEquals(MapView.initial(narrow, art, goals[0], 2.2f), MapView.open(narrow, art, goals[0], goals, 2.2f, pad))
     }
 
     @Test fun pinchKeepsCentroidAndClamps() {

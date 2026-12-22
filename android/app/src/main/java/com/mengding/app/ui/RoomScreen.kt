@@ -59,9 +59,10 @@ fun RoomScreen() {
         Box(
             Modifier.fillMaxWidth().height(170.dp).coachTarget("room_house").clip(RoundedCornerShape(26.dp)),
         ) {
-            Image(painterResource(R.drawable.room_background), null, Modifier.fillMaxWidth().height(170.dp), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxWidth().height(170.dp).background(Color.White.copy(alpha = .12f)))
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(46.dp).background(Color(0xFFE9C9A0)))
+            // 4.0.27：换成重做的部屋（壁炉前），白天夜里各一张；贴着下沿裁，屏幕再宽脚下也是地板
+            val hour = remember { java.time.LocalTime.now().hour }
+            Image(painterResource(if (hour >= 19 || hour < 6) R.drawable.room_hd2d_night else R.drawable.room_hd2d_day), null,
+                Modifier.fillMaxWidth().height(170.dp), alignment = Alignment.BottomCenter, contentScale = ContentScale.Crop)
             Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy((-14).dp)) {
                 cfg.pets.filter { it.id != cfg.outingId }.take(5).forEach { p ->
                     PetSprite(p.species, PetFx.actionFor(p, cfg, isOuting = false), 80.dp, outfits = p.worn, modifier =
@@ -70,7 +71,8 @@ fun RoomScreen() {
             }
             Text(
                 if (cfg.pets.size <= 1) "屋里空空的，领养一只新伙伴吧" else "出门的那只不在屋里",
-                Modifier.align(Alignment.TopStart).padding(14.dp), fontSize = 13.sp, color = Color(0xFF8C6A4A),
+                Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xCCFFFFFF))
+                    .padding(horizontal = 9.dp, vertical = 4.dp), fontSize = 12.sp, color = P.ink,
             )
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {

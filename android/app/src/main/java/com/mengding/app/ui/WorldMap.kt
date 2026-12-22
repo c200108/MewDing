@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -94,6 +95,20 @@ data class MapView(val scale: Float, val offset: Offset) {
             val s = max(cover, fit * zoom)
             val f = focus ?: Offset(map.width / 2f, map.height / 2f)
             return MapView(s, Offset(view.width / 2f, view.height / 2f) - f * s).clamped(view, map)
+        }
+
+        /**
+         * 打开地图时的取景：能去的地方（goals）放得进一屏就让它们都露出来，四周按 pad 留出地名和标题的位置（宁可缩小一点，但不小于铺满）；
+         * 放不下就照旧对准 here。4.0.27：以前只对准现在所在的地方，竖屏时别的地标可能在屏幕外
+         */
+        fun open(view: IntSize, map: IntSize, here: Offset?, goals: List<Offset>, zoom: Float, pad: Rect): MapView {
+            val base = initial(view, map, here, zoom)
+            if (goals.size < 2) return base
+            val l = goals.minOf { it.x }; val r = goals.maxOf { it.x }; val t = goals.minOf { it.y }; val b = goals.maxOf { it.y }
+            val w = view.width - pad.left - pad.right; val h = view.height - pad.top - pad.bottom
+            val s = min(base.scale, min(w / max(1f, r - l), h / max(1f, b - t)))
+            if (s < max(view.width / map.width.toFloat(), view.height / map.height.toFloat())) return base
+            return MapView(s, Offset(pad.left + w / 2 - (l + r) / 2 * s, pad.top + h / 2 - (t + b) / 2 * s)).clamped(view, map)
         }
 
         /** 点到哪个地标：屏幕上离得最近、且在 radiusPx 以内的 */
@@ -201,7 +216,8 @@ private fun MapCanvas(image: ImageBitmap, marks: List<WorldLandmark>, current: S
     BoxWithConstraints(Modifier.fillMaxSize().onSizeChanged { sz ->
         viewSize = sz
         minScale = max(sz.width / mapSize.width.toFloat(), sz.height / mapSize.height.toFloat())
-        view = MapView.initial(sz, mapSize, town?.let { Offset(it.x, it.y) }, 2.2f)
+        view = with(density) { MapView.open(sz, mapSize, town?.let { Offset(it.x, it.y) }, marks.filter { it.playable }.map { Offset(it.x, it.y) }, 2.2f,
+            Rect(30.dp.toPx(), 16.dp.toPx(), 30.dp.toPx(), 40.dp.toPx())) }
     }.pointerInput(mapSize) {
         detectTransformGestures { centroid, pan, zoom, _ ->
             val v = view ?: return@detectTransformGestures

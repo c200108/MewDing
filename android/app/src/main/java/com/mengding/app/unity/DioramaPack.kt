@@ -5,131 +5,28 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.SystemClock
 import android.util.Log
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import org.json.JSONObject
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.nio.channels.FileChannel
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 
 /**
- * HD-2D 场景资源包（立体小镇的烘焙瓦片；地图模块的世界地图）。不联网。
- *
- * 小镇（rikatown，4.0.14 起是整张地图的正交烘焙；4.0.15 起包格式 version 3 = G-buffer（底色 + 高度、法线 + 自发光、灯位），运行时打光，见 unity_diorama/Tools~/pack_light.py）：
- * 安装包里是 assets/hd2d/rikatown.pak（zip，只存不压；build.gradle 里 pak 设了 noCompress，所以在 APK 里也是原样）。
- * 不再整包解压成原始像素（4.0.13 要占 59 MB），而是用 openFd 直接从 APK 里按偏移读条目：
- * Unity 要哪块瓦片，就在后台线程把那块 WebP 解成 RGBA 字节，Unity 取走后直接上传显存。
- * 缓存占用 0（个别机型 openFd 不行时退回复制一份 pak 到私有目录，约 10 MB）。
- *
- * 世界地图（worldmap，version 1）：仍按老办法第一次用时解到 files/hd2d/worldmap/（几十 KB）。
+ * 世界地图「晨风岛」的资源包 assets/hd2d/worldmap.pak（zip：地图图片 + landmarks.json）。不联网。
+ * 第一次用时解到 files/hd2d/worldmap/，换了新包（大小或校验值变了）再重解。
+ * 五个大场景的数据在 Unity 自己的资源里（unity/Assets/PixelWorld），不经过这里。
  */
 object DioramaPack {
     private const val TAG = "DioramaPack"
-    enum class State { Idle, Working, Ready, Failed }
-
-    /** 首页小镇（rikatown）这个包的状态：Failed 时首页退回 2D 动态场景 */
-    var state by mutableStateOf(State.Idle)
-        private set
-    /** 打开小镇资源包（读目录 + 校验 scene.json）用了多少毫秒 */
-    var lastOpenMs = 0L
-        private set
-
-    const val TOWN = "rikatown"
     const val WORLD = "worldmap"
 
     fun dir(ctx: Context, id: String) = File(ctx.filesDir, "hd2d/$id")
 
-    @Volatile private var town: Pak? = null
-    private val pool = Executors.newFixedThreadPool(2) { r -> Thread(r, "hd2d-tile").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
-    private val pending = ConcurrentHashMap<String, Boolean>()
-    private val done = ConcurrentHashMap<String, ByteArray>()
-
-    /** 首页要用 Unity 小镇时调用：后台打开资源包，不阻塞界面 */
-    fun prepareAsync(ctx: Context) {
-        if (state == State.Working || state == State.Ready) return
-        state = State.Working
-        val app = ctx.applicationContext
-        Thread({
-            val ok = runCatching { openTown(app) != null }.onFailure { Log.e(TAG, "open $TOWN failed", it) }.getOrDefault(false)
-            state = if (ok) State.Ready else State.Failed
-        }, "hd2d-open").start()
-    }
-
-    /** Unity 报告读不了烘焙资源：首页换回 2D（下次启动再试） */
-    fun markBroken(ctx: Context) {
-        runCatching { File(ctx.filesDir, "hd2d/$TOWN.pak").delete() }
-        town = null
-        state = State.Failed
-    }
-
-    @Synchronized
-    fun openTown(ctx: Context): Pak? {
-        town?.let { return it }
-        val t0 = SystemClock.elapsedRealtime()
-        // 4.0.13 解出来的原始像素缓存（约 59 MB）用不上了，删掉
-        runCatching { dir(ctx, TOWN).takeIf { it.exists() }?.deleteRecursively() }
-        val pak = runCatching { Pak.fromAsset(ctx, "hd2d/$TOWN.pak") }.getOrElse {
-            Log.w(TAG, "openFd failed, copying pak", it)
-            val bytes = ctx.assets.open("hd2d/$TOWN.pak").use { s -> s.readBytes() }
-            val f = File(ctx.filesDir, "hd2d/$TOWN.pak")
-            if (!f.exists() || f.length() != bytes.size.toLong()) { f.parentFile?.mkdirs(); f.writeBytes(bytes) }
-            Pak.fromFile(f)
-        }
-        val scene = JSONObject(String(pak.read("scene.json"), Charsets.UTF_8))
-        require(scene.optInt("version") == 3) { "rikatown.pak version ${scene.optInt("version")}" }
-        town = pak
-        lastOpenMs = SystemClock.elapsedRealtime() - t0
-        Log.i(TAG, "opened $TOWN: ${pak.size} entries in $lastOpenMs ms")
-        return pak
-    }
-
-    /** scene.json 原文（Unity 读相机参数、瓦片表）；打不开返回 "" */
-    fun townScene(ctx: Context): String = runCatching { String(openTown(ctx)!!.read("scene.json"), Charsets.UTF_8) }.getOrDefault("")
-
-    /** 让后台线程解码一张图（瓦片或 1/4 分辨率图）；已在解或已解好就忽略 */
-    fun request(ctx: Context, name: String) {
-        if (done.containsKey(name) || pending.putIfAbsent(name, true) != null) return
-        pool.execute {
-            try {
-                val pak = openTown(ctx) ?: return@execute
-                done[name] = decodeRgba(pak.read(name))
-            } catch (e: Throwable) {
-                Log.e(TAG, "decode $name failed", e)
-            } finally { pending.remove(name) }
-        }
-    }
-
-    /** 取走解好的图：RGBA 字节（上行在前）；没好返回 null */
-    fun take(name: String): ByteArray? = done.remove(name)
-
-    /** 不要了的请求（镜头已经移走）：解好的直接丢掉 */
-    fun drop(name: String) { done.remove(name) }
-
-    /** 同步解一张（Unity 起来时要的 1/4 分辨率总览、遮罩；只在 Unity 线程调，图都很小） */
-    fun decodeNow(ctx: Context, name: String): ByteArray? = runCatching { decodeRgba(openTown(ctx)!!.read(name)) }
-        .onFailure { Log.e(TAG, "decode $name failed", it) }.getOrNull()
-
-    /** WebP / PNG → RGBA 字节，上行在前。不预乘：瓦片的 Alpha 里存的是高度，颜色不能被它乘掉 */
-    private fun decodeRgba(bytes: ByteArray): ByteArray {
-        val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888; inPremultiplied = false; inScaled = false }
-        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: error("decode failed")
-        try {
-            val out = ByteArray(bmp.width * bmp.height * 4)
-            val src = if (bmp.config == Bitmap.Config.ARGB_8888) bmp else bmp.copy(Bitmap.Config.ARGB_8888, false)
-            src.copyPixelsToBuffer(ByteBuffer.wrap(out))   // ARGB_8888 在内存里就是 R、G、B、A 字节顺序
-            if (src !== bmp) src.recycle()
-            return out
-        } finally { bmp.recycle() }
+    /** 5.0.0 起不再用的旧小镇烘焙缓存（老版本解出来的，最多几十 MB），升级后清掉。别在主线程调 */
+    fun cleanOld(ctx: Context) {
+        runCatching { dir(ctx, "rikatown").deleteRecursively(); File(ctx.filesDir, "hd2d/rikatown.pak").delete() }
     }
 
     /** 确保 <id>（世界地图）已经解好（同步，耗时操作，别在主线程调） */
@@ -207,76 +104,6 @@ object DioramaPack {
             val c = px[i]
             out[o] = (c shr 16).toByte(); out[o + 1] = (c shr 8).toByte(); out[o + 2] = c.toByte()
             o += 3
-        }
-    }
-}
-
-/**
- * 只存不压的 zip，按偏移随机读条目（FileChannel 定位读，线程安全）。
- * 不用 java.util.zip.ZipFile：它要一个独立文件，而 APK 里的资产只给 (fd, 起始偏移, 长度)。纯 JVM，单测直接跑。
- */
-class Pak private constructor(private val ch: FileChannel, private val base: Long, private val length: Long, @Suppress("unused") private val keep: Any?) {
-    private class Entry(val offset: Long, val size: Int)
-    private val entries = HashMap<String, Entry>()
-    val size get() = entries.size
-    val names: Set<String> get() = entries.keys
-
-    init { index() }
-
-    private fun readAt(pos: Long, n: Int): ByteBuffer {
-        val b = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
-        var p = pos
-        while (b.hasRemaining()) { val k = ch.read(b, base + p); require(k > 0) { "short read at $p" }; p += k }
-        b.flip(); return b
-    }
-
-    private fun index() {
-        // 末尾的「中央目录结束记录」：22 字节 + 注释（打包脚本不写注释，保险起见往前找 64 KB）
-        val tailLen = minOf(length, 22L + 65535).toInt()
-        val tail = readAt(length - tailLen, tailLen)
-        var eocd = -1
-        for (i in tailLen - 22 downTo 0) if (tail.getInt(i) == 0x06054b50) { eocd = i; break }
-        require(eocd >= 0) { "not a zip" }
-        val count = tail.getShort(eocd + 10).toInt() and 0xFFFF
-        val cdSize = tail.getInt(eocd + 12).toLong() and 0xFFFFFFFFL
-        val cdOff = tail.getInt(eocd + 16).toLong() and 0xFFFFFFFFL
-        val cd = readAt(cdOff, cdSize.toInt())
-        var p = 0
-        repeat(count) {
-            require(cd.getInt(p) == 0x02014b50) { "bad central dir" }
-            val method = cd.getShort(p + 10).toInt()
-            val csize = cd.getInt(p + 20)
-            val nlen = cd.getShort(p + 28).toInt() and 0xFFFF
-            val xlen = cd.getShort(p + 30).toInt() and 0xFFFF
-            val clen = cd.getShort(p + 32).toInt() and 0xFFFF
-            val local = cd.getInt(p + 42).toLong() and 0xFFFFFFFFL
-            val nameBytes = ByteArray(nlen).also { for (i in 0 until nlen) it[i] = cd.get(p + 46 + i) }
-            require(method == 0) { "entry ${String(nameBytes)} is compressed" }
-            val lh = readAt(local, 30)
-            require(lh.getInt(0) == 0x04034b50) { "bad local header" }
-            val dataOff = local + 30 + (lh.getShort(26).toInt() and 0xFFFF) + (lh.getShort(28).toInt() and 0xFFFF)
-            entries[String(nameBytes, Charsets.UTF_8)] = Entry(dataOff, csize)
-            p += 46 + nlen + xlen + clen
-        }
-    }
-
-    fun has(name: String) = entries.containsKey(name)
-
-    fun read(name: String): ByteArray {
-        val e = entries[name] ?: error("no entry $name")
-        val b = readAt(e.offset, e.size)
-        return ByteArray(e.size).also { b.get(it) }
-    }
-
-    companion object {
-        fun fromAsset(ctx: Context, path: String): Pak {
-            val afd = ctx.assets.openFd(path)
-            val fis = FileInputStream(afd.fileDescriptor)
-            return Pak(fis.channel, afd.startOffset, afd.length, listOf(afd, fis))
-        }
-        fun fromFile(f: File): Pak {
-            val fis = FileInputStream(f)
-            return Pak(fis.channel, 0, f.length(), fis)
         }
     }
 }

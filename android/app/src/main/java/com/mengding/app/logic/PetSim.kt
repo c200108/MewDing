@@ -81,8 +81,10 @@ object PetSim {
         exp = p.exp + exp,
     )
 
-    /** 宠物状态的中文描述 */
-    fun describe(p: Pet): String = when {
+    /** 宠物状态的中文描述。woken = 刚被叫醒或刚走到新场景，正陪着主人（PetFx.wokenUntil 之前），这时不能说它「正在沉睡」 */
+    fun describe(p: Pet, woken: Boolean = false): String = when {
+        p.sleeping && woken -> "困得不行，想睡一会儿"
+        p.sleeping && p.stamina >= 30 -> "睡着了"   // 哄睡的，体力并没有耗尽
         p.sleeping -> "体力耗尽，正在沉睡"
         p.hydration < 30 -> "口渴了"
         p.satiety < 30 -> "肚子饿了"

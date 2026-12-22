@@ -50,6 +50,10 @@ object UnityHost {
     var ready by mutableStateOf(false)
         private set
 
+    /** Unity 报告场景数据读不出来：首页这次先用 2D 动态场景 */
+    var sceneBroken by mutableStateOf(false)
+        private set
+
     /** 现在在宠物部屋场景里（顶上的标题、相框铭牌跟着变） */
     var inPetRoom by mutableStateOf(false)
     /** 当前 HD-2D 场景 id（RikaTown / PetRoom / pineforest，4.0.23 起有松果林地）：铭牌、世界地图的「你在这里」跟着变 */
@@ -340,8 +344,8 @@ object UnityHost {
             "portal_request" -> portalRequest(evt.optString("text"))
             // 小镇边上的光圈（去其他大场景）：打开世界地图，其他大场景在地图上显示「敬请期待」
             "open_worldmap" -> worldMapRequests++
-            // Unity 读不了立体小镇的烘焙资源：清掉缓存，首页换回 2D 动态场景
-            "diorama_failed" -> DioramaPack.markBroken(com.mengding.app.MengDingApp.app)
+            // 场景数据读不出来（安装包损坏之类，极少见）：首页换回 2D 动态场景，下次启动再试
+            "scene_failed" -> sceneBroken = true
         }
         _events.tryEmit(evt)
     }
@@ -358,16 +362,5 @@ object UnityHost {
 object UnityBridge {
     @JvmStatic fun isEmbedded(): Boolean = true
     @JvmStatic fun sceneStyle(): String = UnityHost.launchStyle
-    /** HD-2D 资源包解压到的目录（files/hd2d），见 DioramaPack */
-    @JvmStatic fun hd2dDir(): String = java.io.File(com.mengding.app.MengDingApp.app.filesDir, "hd2d").absolutePath
-    /** 首页小镇资源包打开好了没有 */
-    @JvmStatic fun hd2dReady(): Boolean = DioramaPack.state == DioramaPack.State.Ready
-    // ---- 4.0.14 小镇瓦片（见 DioramaPack）：Unity 要哪块就请求，后台线程解成 RGBA 字节，Unity 取走上传显存 ----
-    /** scene.json 原文；打不开返回 "" */
-    @JvmStatic fun hd2dScene(): String = DioramaPack.townScene(com.mengding.app.MengDingApp.app)
-    @JvmStatic fun hd2dRequest(name: String) = DioramaPack.request(com.mengding.app.MengDingApp.app, name)
-    @JvmStatic fun hd2dTake(name: String): ByteArray? = DioramaPack.take(name)
-    @JvmStatic fun hd2dDecodeNow(name: String): ByteArray? = DioramaPack.decodeNow(com.mengding.app.MengDingApp.app, name)
-    @JvmStatic fun hd2dDrop(name: String) = DioramaPack.drop(name)
     @JvmStatic fun onUnityMessage(json: String) { UnityHost.onMessage(json) }
 }

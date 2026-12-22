@@ -69,8 +69,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -142,10 +144,9 @@ fun HomeScreen() {
 
     // 首页 3D 小屋：Kotlin 管数据，Unity 管场景（JSON 协议见 unity/UnityHost.kt）。
     // 首页 UI ↔ 房间家具：体力 ↔ 床，喂食 / 饮水 / 喝水打卡 ↔ 食盆水碗，换装 ↔ 衣柜，时间天气 ↔ 窗外和院子的天空，便签 / 解压游戏 ↔ 书桌电脑。
-    // 立体小镇的烘焙资源包：第一次进首页时后台解压（几百毫秒到一两秒，Unity 那边等着）；解压失败就退回 2D 动态场景
-    val wantUnity = UnityHost.supported && cfg.settings.home3d
-    LaunchedEffect(wantUnity) { if (wantUnity) com.mengding.app.unity.DioramaPack.prepareAsync(ctx) }
-    val use3d = wantUnity && com.mengding.app.unity.DioramaPack.state != com.mengding.app.unity.DioramaPack.State.Failed
+    // 场景数据都在 Unity 自己的资源里；万一读不出来（Unity 报 scene_failed），退回 2D 动态场景
+    val use3d = UnityHost.supported && cfg.settings.home3d && !UnityHost.sceneBroken
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { com.mengding.app.unity.DioramaPack.cleanOld(ctx.applicationContext) } }
     var deskChooser by remember { mutableStateOf(false) }
     // 3D 小屋里换装要先去衣柜：小蜜走到衣柜前、打开衣柜（Unity 回 wardrobe_opened）后才弹衣柜面板，穿上 / 脱下都在衣柜前完成；
     // 面板关上时衣柜也关上，小蜜出来转一圈。喂食 / 饮水打开面板时它先走到食盆边等着。
@@ -243,12 +244,19 @@ fun HomeScreen() {
     }
     BackHandler(use3d && UnityHost.expanded) { UnityHost.collapse() }
     // 全屋展开时横屏铺满（顺手藏掉状态栏），收起或离开首页恢复竖屏
+    // 4.0.27：手机收起后直接转回竖屏（以前交给系统，手机还横着拿时首页会一直横着）；平板和折叠屏内屏照旧跟随系统，离开首页也放开
     val activity = ctx as? android.app.Activity
     val roomExpanded = use3d && UnityHost.expanded
+    val isPhone = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp < 600
+    var wasExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(roomExpanded) {
         val a = activity ?: return@LaunchedEffect
-        a.requestedOrientation = if (roomExpanded) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (roomExpanded) wasExpanded = true
+        a.requestedOrientation = when {
+            roomExpanded -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            wasExpanded && isPhone -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
         val bars = androidx.core.view.WindowCompat.getInsetsController(a.window, a.window.decorView)
         bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (roomExpanded) bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
@@ -315,7 +323,7 @@ fun HomeScreen() {
         } else Gap(8.dp)
 
         // 宠物舞台
-        if (pet != null) PetStage(pet.name, pet.species, action, PetSim.describe(pet), bubble, pet.worn, Outfits.cuteness(ctx, pet.worn),
+        if (pet != null) PetStage(pet.name, pet.species, action, PetSim.describe(pet, now < PetFx.wokenUntil), bubble, pet.worn, Outfits.cuteness(ctx, pet.worn),
             onPress = { PetVoice.play(ctx, pet.species) },
             onTap = { Actions.petPet(ctx); bubble = Speech.bubble(pet, com.mengding.app.pet.Emotes.has(ctx, pet.species)) }, onLong = { menu = true }, stageHeight = frameHeight, use3d = use3d,
             expanded = expanded, onInventory = openPanel)
@@ -489,9 +497,10 @@ fun PetStage(
             bubbleStyle = cfg.settings.bubbleStyle, tap = sceneTap)
         FrameMask(Modifier.matchParentSize())
         // HD-2D 小镇：小喇叭，开关首页背景音乐（4.0.24 从左下角挪到右上角：收起时在「萌度」下面，展开时在右上角原来「互动」的位置）
+        // 4.0.27：收起时再往下挪一点，不压住「萌度」
         if (use3d) {
             val musicOn = cfg.settings.homeMusic
-            Box(Modifier.align(Alignment.TopEnd).padding(top = if (expanded) 12.dp else 44.dp, end = if (expanded) 12.dp else 10.dp).size(34.dp)
+            Box(Modifier.align(Alignment.TopEnd).padding(top = if (expanded) 12.dp else 58.dp, end = if (expanded) 12.dp else 10.dp).size(34.dp)
                 .clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xCCFFFFFF))
                 .clickable { Store.update { it.copy(settings = it.settings.copy(homeMusic = !musicOn)) } },
                 contentAlignment = Alignment.Center) {
@@ -518,7 +527,15 @@ fun PetStage(
                     onDisabledPress = { toast("先去宠物部屋带一只宠物出门，才能用遥控杆") }) { x, y -> UnityHost.stick(x, y) }
             }
         }
-        if (expanded) ExpandedChrome(name, onInventory = onInventory, onMap = if (use3d) ({ showMap = true }) else null)
+        // 4.0.27：展开后顶上写现在在哪（以前不管在哪都写「某某的家」），提示也按场景来
+        if (expanded) ExpandedChrome(
+            title = when { !use3d -> "${name}的家"; UnityHost.inPetRoom && showPet -> "${name}的宠物屋"; else -> UnityHost.sceneTitle() },
+            tip = when {
+                !showPet -> "单指拖动看四周 · 双指放大"
+                UnityHost.inPetRoom -> "点地面走过去 · 走到门口的光圈回小镇 · 双指放大"
+                else -> "点地面走过去 · 走进光圈去别的地方 · 双指放大"
+            },
+            onInventory = onInventory, onMap = if (use3d) ({ showMap = true }) else null)
         else {
         // 名字和状态放在半透明小底上，什么背景都看得清
         Column(Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(14.dp))
@@ -538,7 +555,7 @@ fun PetStage(
             fontSize = 11.sp, color = if (light) Color(0xFFDDE2F6) else P.sub)
         }
         }
-        // 相框铭牌把场景和首页其它卡片分开，也让当前场景始终可识别（全屋横屏时顶上已经有「某某的家」，不再挂）。
+        // 相框铭牌把场景和首页其它卡片分开，也让当前场景始终可识别（全屋横屏时顶上已经有场景名，不再挂）。
         // HD-2D：铭牌就是地图入口（带小地图图标），点它打开世界地图
         if (!expanded) Row(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp)
@@ -796,7 +813,7 @@ private fun FrameMask(modifier: Modifier) {
 
 /** 全场景：卧室 + 客厅 + 庭院 / 露台的控件层。竖屏下一次看到一两个房间，左右拖动看全屋，双指缩放。 */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.ExpandedChrome(name: String, onInventory: (String) -> Unit,
+private fun androidx.compose.foundation.layout.BoxScope.ExpandedChrome(title: String, tip: String, onInventory: (String) -> Unit,
                                                                        onMap: (() -> Unit)? = null) {
     var hint by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(4000); hint = false }
@@ -809,7 +826,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ExpandedChrome(name: Str
             .then(if (onMap != null) Modifier.clickable { onMap() } else Modifier)
             .padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onMap != null) { Icon(Ic.Map, "打开地图", Modifier.size(16.dp), tint = P.mintDeep); Spacer(Modifier.width(5.dp)) }
-            Text(if (UnityHost.inPetRoom) "${name}的宠物屋" else "${name}的家", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = P.ink)
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = P.ink)
             if (onMap != null) Text(" ›", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = P.sub)
         }
         Spacer(Modifier.weight(1f))
@@ -819,7 +836,7 @@ private fun androidx.compose.foundation.layout.BoxScope.ExpandedChrome(name: Str
     Text("收起", Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 14.dp).clip(RoundedCornerShape(10.dp))
         .background(Color(0xCCFFFFFF)).clickable { UnityHost.collapse() }.padding(horizontal = 9.dp, vertical = 4.dp),
         fontSize = 11.sp, color = P.ink)
-    if (hint) Text("点家具试试 · 点门厅的门进宠物屋 · 双指放大", Modifier.align(Alignment.TopCenter).padding(top = 60.dp)
+    if (hint) Text(tip, Modifier.align(Alignment.TopCenter).padding(top = 60.dp)
         .clip(RoundedCornerShape(10.dp)).background(Color(0x99141432)).padding(horizontal = 10.dp, vertical = 4.dp),
         fontSize = 12.sp, color = Color.White)
 }
