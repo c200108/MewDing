@@ -52,8 +52,8 @@ MewDing is an Android app. You adopt a small pixel pet that lives on your phone 
 - No account is needed, records stay on your phone, and there are no ads.
 
 <p align="center">
-  <img src="docs/assets/previews/walk.webp" alt="Animation: the cat steps into a light portal in Pinecone Woods and arrives at Coral Harbor" width="100%">
-  <br><sub>From Pinecone Woods to Coral Harbor through a light portal, recorded in the app</sub>
+  <img src="docs/assets/previews/walk.webp" alt="Animation: the cat leaves the pet house and walks onto a stone bridge" width="100%">
+  <br><sub>Leaving the pet house and crossing the bridge, recorded in the app</sub>
 </p>
 
 ## Features
@@ -68,13 +68,13 @@ Log water, meals and sleep with one tap, and see how far you are from today's go
 
 Reminders fit around the times you wake up, sleep and eat, and you can check in or snooze from the notification. Add your own for medicine, stretching, eye breaks or skincare. A built-in check-up shows what might be blocking reminders on your phone.
 
-<img src="docs/assets/previews/reminder.webp" alt="Reminder settings, custom reminders and the reminder check-up" width="100%">
+<img src="docs/assets/previews/reminder.webp" alt="Reminder settings, a reminder as it pops up, and custom reminders" width="100%">
 
 ### A pet of your own
 
 Feed it, dress it up and give it a pat. Each pet has its own sound, movements and favourite food, talks to you in small speech bubbles, and levels up over time.
 
-<img src="docs/assets/previews/pet.webp" alt="Feeding, the pet house and outfits" width="100%">
+<img src="docs/assets/previews/pet.webp" alt="A dressed-up cat, the pet house and the wardrobe" width="100%">
 
 There are 15 kinds of pet. Choose one to start with and adopt the others with points.
 
@@ -96,7 +96,7 @@ Three small games earn points: a maze game, a side-scrolling adventure and a til
 
 Five colour themes, four interface styles, dark mode, and 11 optional fonts.
 
-<img src="docs/assets/previews/themes.webp" alt="Four colour themes" width="100%">
+<img src="docs/assets/previews/themes.webp" alt="Three colour themes and the interface style settings" width="100%">
 
 ### And more
 
@@ -107,6 +107,8 @@ Five colour themes, four interface styles, dark mode, and 11 optional fonts.
 | **Period tracking** | Record and predict cycles, for yourself or someone you care for. Predictions are for reference only |
 | **Statistics and badges** | A water calendar, meal and sleep records, and badges for keeping it up |
 | **Privacy lock** | Require fingerprint, face or screen lock to open the app |
+
+<img src="docs/assets/previews/more.webp" alt="Notes list, a note, statistics and badges" width="100%">
 
 ## Download and install
 

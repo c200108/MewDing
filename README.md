@@ -50,8 +50,8 @@
 - 不用注册账号，记录只保存在你的手机里，没有广告
 
 <p align="center">
-  <img src="docs/assets/previews/walk.webp" alt="动态演示：小猫从松果林地走进光圈，来到珊瑚港" width="100%">
-  <br><sub>从松果林地走进光圈，来到珊瑚港（应用内实录）</sub>
+  <img src="docs/assets/previews/walk.webp" alt="动态演示：小猫从宠物部屋门口走上石桥" width="100%">
+  <br><sub>从宠物部屋出门，走上石桥（应用内实录）</sub>
 </p>
 
 ## 核心功能
@@ -66,13 +66,13 @@
 
 提醒时间跟着你的起床、睡觉和三餐时间走，在通知里就能直接打卡或稍后再说。吃药、久坐、护眼、护肤也能自己添加。担心收不到提醒，可以用「提醒体检」逐项检查。
 
-<img src="docs/assets/previews/reminder.webp" alt="提醒设置、自定义提醒和提醒体检" width="100%">
+<img src="docs/assets/previews/reminder.webp" alt="提醒设置、到点弹出的提醒和自定义提醒" width="100%">
 
 ### 养一只自己的小宠物
 
 喂食、喝水、换装、摸摸它。每只宠物有自己的叫声、小动作和爱吃的东西，会说几句应景的话，也会慢慢升级。
 
-<img src="docs/assets/previews/pet.webp" alt="喂食、宠物部屋和换装" width="100%">
+<img src="docs/assets/previews/pet.webp" alt="穿好衣服的小猫、宠物部屋和衣柜" width="100%">
 
 一共 15 种小伙伴，挑一只带回家，其他的以后用萌点领养。
 
@@ -94,7 +94,7 @@
 
 5 套界面主题、4 种界面风格、深色模式，还有 11 款可选字体。
 
-<img src="docs/assets/previews/themes.webp" alt="四套不同配色的界面主题" width="100%">
+<img src="docs/assets/previews/themes.webp" alt="经典薄荷、蓝天铃铛猫、软萌三套主题，以及界面风格设置" width="100%">
 
 ### 还有这些
 
@@ -105,6 +105,8 @@
 | **经期记录** | 记录和预测经期，也能帮家人、伴侣记着，到时提醒你多照顾 TA。预测仅供参考 |
 | **统计与徽章** | 喝水日历、吃饭和睡眠记录，坚持下来会点亮成就徽章 |
 | **隐私锁** | 打开应用要验证指纹、面容或锁屏密码 |
+
+<img src="docs/assets/previews/more.webp" alt="便签列表、便签详情、统计和成就徽章" width="100%">
 
 ## 下载与安装
 
@@ -172,7 +174,7 @@
 <summary><b>正式版为什么显示「5.0.0-test」？</b></summary>
 <br>
 
-5.0.0 先以测试版发布，之后转为正式版，安装包没有变，所以应用内和文件名还保留着 `-test`。从下一个版本开始，正式版不再带这个后缀。
+5.0.0 先以测试版发布，之后转为正式版，安装包没有变，所以应用内和文件名还保留着 `-test`，不影响使用和更新。
 </details>
 
 <details>
