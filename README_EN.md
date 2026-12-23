@@ -146,7 +146,7 @@ The full [privacy policy](docs/legal/privacy.html) is in Chinese.
 | Done | In progress | Later |
 |:--|:--|:--|
 | Five rebuilt locations | Compatibility and smoothness across phone brands | More places on the island |
-| Verified in-app updates | A new app icon | New pet actions as they level up |
+| Verified in-app updates | A clearer app icon at small sizes | New pet actions as they level up |
 | Themes, fonts and styles | A smaller download | Optional cloud sync |
 
 Plans may change with feedback, and we do not commit to dates.
