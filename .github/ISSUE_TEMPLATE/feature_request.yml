@@ -1,0 +1,28 @@
+name: 功能建议
+description: 想要的新功能，或者可以做得更好的地方
+title: "[建议] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前可以先看看[开发计划](https://github.com/c200108/MewDing/blob/main/docs/roadmap.md)，也许已经在做了。
+  - type: textarea
+    id: scene
+    attributes:
+      label: 你在什么时候会用到它
+      description: 说说具体的场景，以及现在卡在哪里
+      placeholder: 我上夜班，睡觉时间每周都在变，每次都要重新改作息
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 你希望它怎么做
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充说明
+      description: 参考图片，或者你现在用的替代办法

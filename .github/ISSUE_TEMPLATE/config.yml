@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 常见问题
+    url: https://github.com/c200108/MewDing/blob/main/docs/faq.md
+    about: 提醒不准、装不上、换手机等问题，先看看这里有没有答案
+  - name: 报告安全问题
+    url: https://github.com/c200108/MewDing/blob/main/SECURITY.md
+    about: 请不要公开描述安全问题，按这里的方式私下告诉我们

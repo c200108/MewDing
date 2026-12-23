@@ -1,0 +1,13 @@
+# 在 GitHub 点「Generate release notes」时，按标签给合并的 PR 分组
+changelog:
+  exclude:
+    labels: [ignore-for-release]
+  categories:
+    - title: 新增
+      labels: [enhancement]
+    - title: 修复
+      labels: [bug]
+    - title: 文档
+      labels: [documentation]
+    - title: 其他
+      labels: ["*"]

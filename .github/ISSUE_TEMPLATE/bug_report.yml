@@ -1,0 +1,79 @@
+name: 问题反馈
+description: 闪退、提醒不准、显示不对，或者用起来不正常
+title: "[问题] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        谢谢你告诉我们。提交前请先更新到[最新版](https://github.com/c200108/MewDing/releases/latest)，并确认[常见问题](https://github.com/c200108/MewDing/blob/main/docs/faq.md)里没有答案。
+
+        Issue 是公开的。请遮住截图里的昵称、健康记录和便签内容，不要上传备份文件。
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 你做了什么，看到了什么，原本希望看到什么
+      placeholder: 我点了首页的「喝水」，数字没有增加
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎样能再次出现
+      placeholder: |
+        1. 打开首页
+        2. 点「喝水」
+        3. 看到……
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: 和哪一部分有关
+      options:
+        - 提醒和通知
+        - 首页场景和宠物
+        - 桌面宠物、通知栏宠物或小组件
+        - 健康记录和经期
+        - 便签
+        - 小游戏
+        - 安装和更新
+        - 备份和隐私
+        - 其他
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 萌叮版本
+      description: 在「我的 → 关于萌叮」查看
+      placeholder: 5.0.0-test
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: 手机型号
+      placeholder: 例如 Pixel 8
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: 系统版本
+      placeholder: 例如 Android 15
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 截图或补充说明
+      description: 提醒相关的问题，附上「提醒体检」的截图会很有帮助
+  - type: checkboxes
+    id: check
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 截图和文字里没有个人信息和健康记录
+          required: true

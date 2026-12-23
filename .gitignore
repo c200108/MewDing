@@ -61,3 +61,17 @@ unity_diorama/UserSettings/
 unity_diorama/Bake/
 unity_diorama/Capture/
 unity/HD2DReport/diorama/
+# 密钥和环境变量
+.env
+.env.*
+*.p12
+*.pem
+# 临时文件和系统文件
+*.log
+*.tmp
+*.bak
+~$*
+Thumbs.db
+desktop.ini
+# 文档预览
+_prev.html
