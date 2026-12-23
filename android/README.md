@@ -1,46 +1,26 @@
-# 萌叮安卓 App（0.1.0）
+# 萌叮 Android 端
 
-Kotlin + Jetpack Compose，单模块，最低 Android 10（API 29），目标 Android 15（API 35）。
-需求以 [../需求汇总.md](../需求汇总.md) 为准。
+Kotlin + Jetpack Compose，单模块。最低 Android 10（API 29），目标 Android 15（API 35），仅 arm64-v8a。
 
-## 目录
+项目结构、技术选型和更新机制见[架构说明](../docs/architecture.md)。
 
-```
-app/src/main/
-├─ java/com/mengding/app/
-│  ├─ MengDingApp.kt / MainActivity.kt / ShortcutActivity.kt
-│  ├─ data/      Models.kt（三层数据：配置 / 个人敏感数据 / 公共资源）、Store.kt（本地存储，敏感数据用系统密钥加密）
-│  ├─ logic/     Time（按手机时区）、PetSim（体力饱食水分）、Economy（萌点）、Period（经期预测）、
-│  │             Actions（所有用户操作的唯一入口）、Species（图鉴、等级）、System（换图标、权限、备份）
-│  ├─ notify/    Reminders（提醒引擎：只排最近一个精确闹钟）、Notifier（通知和按钮）、Receivers
-│  ├─ pet/       Sprites（读精灵图）、PetFx（该播哪个动作）、PetService（常驻服务）、FloatingPet（悬浮宠物）
-│  ├─ widget/    PetWidget（桌面小组件）
-│  └─ ui/        各个界面（Compose），Icons.kt 是自绘线性图标
-├─ assets/pets/  像素宠物精灵图 + meta.json —— 由 美术/像素宠物/export_android.py 生成，不要手改
-└─ res/          图标、通知布局、小组件、提示音 ding.wav
+## 构建限制
+
+本仓库不包含美术、音乐、场景资源，也不包含 Unity 场景库和正式签名，因此**不能直接编译出完整的应用**。源码用于阅读和讨论。
+
+维护者在完整工程里构建时，需要 JDK 17、Android SDK（路径写在 `local.properties` 的 `sdk.dir`）和 `app/libs/` 下的 Unity 场景库：
+
+```bash
+./gradlew testDebugUnitTest   # 单元测试
+./gradlew assembleRelease     # 正式安装包，输出在 app/build/outputs/apk/release/
 ```
 
-## 改了宠物美术之后
+Gradle 已经配置了国内镜像。
 
-```bat
-cd ..\美术\像素宠物
-python export_android.py
-```
+## 约定
 
-会重新生成 `assets/pets/`、状态栏剪影、主题图标和换图标用的宠物图标。
-
-## 打包
-
-需要 JDK 17 和 Android SDK（`local.properties` 里的 `sdk.dir`）。国内镜像已配好（腾讯云 Gradle、阿里云 Maven）。
-
-```bat
-gradlew.bat assembleRelease
-```
-
-安装包在 `app/build/outputs/apk/release/app-release.apk`。
-
-## 签名
-
-`keystore.properties` 和 `keystore/mengding-release.jks` 是正式签名，**一定要备份好**：
-以后每一版都必须用同一把钥匙签名，丢了的话新版就没法覆盖安装，只能先卸载（会清空用户数据）。
-这两个文件不要发给别人、不要传到网上。
+- 所有改数据的操作都走 `logic/Actions.kt`，界面里不直接写存储。
+- `assets/pets/` 由美术工程导出，不手工修改。
+- 新增第三方库或网络请求时，同步更新应用内隐私政策、`docs/legal/privacy.html` 和[第三方许可](../docs/third-party-licenses.md)。
+- 签名文件和密码不进版本库。每一版都用同一份签名，否则用户无法覆盖安装。
+- 发版步骤见[发布规范](../docs/release-guide.md)。

@@ -1,0 +1,25 @@
+name: 文档检查
+
+on:
+  push:
+    branches: [main]
+    paths: ["**.md", "docs/**", ".github/**", "update.json"]
+  pull_request:
+  schedule:
+    - cron: "0 1 1 * *" # 每月 1 日检查一次外部链接
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: 检查文档、图片和更新清单
+        run: python3 .github/scripts/check_docs.py
+      - name: 检查外部链接
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: python3 .github/scripts/check_docs.py --external
