@@ -10,7 +10,7 @@
   <img alt="支持 Android 10 及以上" src="https://img.shields.io/badge/Android-10%2B-2FB58C?labelColor=17473D">
   <a href="https://github.com/c200108/MewDing/releases"><img alt="累计下载" src="https://img.shields.io/github/downloads/c200108/MewDing/total?label=%E7%B4%AF%E8%AE%A1%E4%B8%8B%E8%BD%BD&color=F2A93B&labelColor=17473D"></a>
   <img alt="最近更新" src="https://img.shields.io/github/last-commit/c200108/MewDing?label=%E6%9C%80%E8%BF%91%E6%9B%B4%E6%96%B0&color=F2A93B&labelColor=17473D">
-  <a href="https://github.com/c200108/MewDing/stargazers"><img alt="GitHub Stars" src="https://img.shields.io/github/stars/c200108/MewDing?label=Stars&style=flat&color=F2A93B&labelColor=17473D"></a>
+  <img alt="GitHub Stars" src="https://img.shields.io/github/stars/c200108/MewDing?label=Stars&style=flat&color=F2A93B&labelColor=17473D">
 </p>
 
 <p align="center">

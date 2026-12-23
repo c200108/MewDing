@@ -10,7 +10,7 @@
   <img alt="Android 10 or later" src="https://img.shields.io/badge/Android-10%2B-2FB58C?labelColor=17473D">
   <a href="https://github.com/c200108/MewDing/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/c200108/MewDing/total?label=Downloads&color=F2A93B&labelColor=17473D"></a>
   <img alt="Last commit" src="https://img.shields.io/github/last-commit/c200108/MewDing?label=Updated&color=F2A93B&labelColor=17473D">
-  <a href="https://github.com/c200108/MewDing/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/c200108/MewDing?label=Stars&style=flat&color=F2A93B&labelColor=17473D"></a>
+  <img alt="GitHub stars" src="https://img.shields.io/github/stars/c200108/MewDing?label=Stars&style=flat&color=F2A93B&labelColor=17473D">
 </p>
 
 <p align="center">
