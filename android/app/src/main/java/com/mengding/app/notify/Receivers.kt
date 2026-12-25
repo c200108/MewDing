@@ -1,5 +1,7 @@
 package com.mengding.app.notify
 
+import com.mengding.app.logic.tr
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -13,6 +15,7 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (!com.mengding.app.logic.Consent.allowsBackground(ctx)) return
         Reminders.fire(ctx)
+        com.mengding.app.widget.Refresh.all(ctx)   // 「下次提醒」小组件换成下一条
     }
 }
 
@@ -53,9 +56,9 @@ class ActionReceiver : BroadcastReceiver() {
                 val kind = parts[0]
                 val minutes = if (kind == Kind.WATER.name || kind == Kind.CUSTOM.name) 10 else 15
                 Actions.snooze(ctx, kind, minutes, parts.getOrElse(1) { "" })
-                "$minutes 分钟后再提醒你"
+                tr("{0} 分钟后再提醒你", minutes)
             }
-            WATER_OFF -> { Actions.waterOffToday(ctx); "今天不再提醒喝水" }
+            WATER_OFF -> { Actions.waterOffToday(ctx); tr("今天不再提醒喝水") }
             ATE -> Actions.eat(ctx, extra, fromReminder = true)
             SLEEP -> Actions.goSleep(ctx, fromReminder = true)
             WAKE -> Actions.wakeUp(ctx, extra.toIntOrNull() ?: 2)
@@ -65,6 +68,7 @@ class ActionReceiver : BroadcastReceiver() {
             else -> null
         }
         Notifier.cancel(ctx, id)
-        msg?.let { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
+        val shown = if (msg != null && com.mengding.app.data.Store.saveFailed.value) com.mengding.app.ui.SAVE_FAILED else msg
+        shown?.let { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
     }
 }

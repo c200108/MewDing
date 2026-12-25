@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -129,7 +131,7 @@ fun VibrateToggle() {
     val cfg by Store.config.collectAsState()
     val on = cfg.settings.gameVibrate
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    Icon(Ic.Vibrate, if (on) "关掉按键震动" else "打开按键震动",
+    Icon(Ic.Vibrate, if (on) tr("关掉按键震动") else tr("打开按键震动"),
         Modifier.size(26.dp).clickable {
             Store.update { it.copy(settings = it.settings.copy(gameVibrate = !on)) }
             // 打开时立刻震一下，用户马上知道这台手机能不能震
@@ -143,7 +145,7 @@ fun VibrateToggle() {
 fun SoundToggle() {
     val cfg by Store.config.collectAsState()
     val on = cfg.settings.gameSound
-    Icon(if (on) Ic.Sound else Ic.Mute, if (on) "关掉声音" else "打开声音",
+    Icon(if (on) Ic.Sound else Ic.Mute, if (on) tr("关掉声音") else tr("打开声音"),
         Modifier.size(26.dp).clickable { Store.update { it.copy(settings = it.settings.copy(gameSound = !on)) } },
         tint = if (on) P.mintDeep else P.sub)
 }

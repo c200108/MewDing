@@ -1,7 +1,7 @@
 package com.mengding.app.ui
 
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,7 +41,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -51,17 +49,17 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.imageResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -120,15 +118,10 @@ fun Modifier.mdBar(top: Boolean = true): Modifier {
             pathEffect = if (dash) PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx())) else null)
     }
     return when (Md.kind) {
-        MdKind.CREAM -> {
-            val shape = if (top) RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp) else RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
-            this.shadow(10.dp, shape, ambientColor = p.pink, spotColor = p.pink).clip(shape)
-                .background(if (dark) SolidColor(p.card) else Brush.verticalGradient(listOf(Color(0xFFFFF8EC), Color(0xFFFFF0F4))))
-                .border(1.5.dp, if (dark) p.mint.copy(alpha = 0.4f) else p.edge, shape)
-        }
-        MdKind.COMIC -> this.background(mdSurface()).edge(mdOutline(), 2.5.dp)
-        MdKind.LINE -> this.background(mdSurface()).edge(p.edgeDeep.copy(alpha = 0.6f), 1.dp)
-        MdKind.PIXEL -> this.background(MdWoodDark).edge(MdWoodLight, 3.dp)
+        MdKind.CREAM -> this.drawBehind { drawCreamBar(dark, p.card, top) }
+        MdKind.COMIC -> this.background(mdSurface()).halftone(if (dark) p.mint.copy(alpha = .16f) else Color(0xFFF6DFB2), 110.dp).edge(mdOutline(), 2.5.dp)
+        MdKind.LINE -> this.background(mdSurface()).edge(penInk().copy(alpha = 0.55f), 1.dp)
+        MdKind.PIXEL -> this.drawBehind { drawPxPlanks(top) }
     }
 }
 
@@ -136,55 +129,19 @@ fun Modifier.mdBar(top: Boolean = true): Modifier {
 @Composable
 fun MdNavBar(content: @Composable RowScope.() -> Unit) {
     Row(
-        Modifier.fillMaxWidth().mdBar(top = true).navigationBarsPadding().height(66.dp),
+        Modifier.fillMaxWidth().then(if (Md.kind == MdKind.PIXEL) Modifier.drawBehind { drawPxBar() } else Modifier.mdBar(top = true))
+            .navigationBarsPadding().height(66.dp),
         horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically, content = content,
     )
 }
 
 /**
- * 底部导航一格。art 是界面主题的彩色图标（有就用它，没有用线条图标）。
- * 奶油：选中在下面垫一块粉色气泡；漫画：图标装进贴纸方块，选中变黄、跳起、歪一下；
- * 线条：选中变薄荷色，下面一个小圆点；像素：木条上的羊皮纸图标，选中套金框并抬高。
+ * 底部导航一格。四种风格的图标都是整套自己画的：像素是木板上的彩色小物（px），选中套金框并抬高，见 PxNavItem；
+ * 奶油、漫画、线条见 StyleNavItem。
  */
 @Composable
-fun RowScope.MdNavItem(selected: Boolean, label: String, icon: ImageVector, art: Int?, onClick: () -> Unit) {
-    val k = Md.kind
-    val p = P
-    val lift by animateDpAsState(if (selected && (k == MdKind.COMIC || k == MdKind.PIXEL)) (-5).dp else 0.dp,
-        spring(dampingRatio = 0.5f), label = "lift")
-    val fg = when {
-        k == MdKind.PIXEL -> if (selected) MdGold else MdParchment
-        k == MdKind.COMIC -> if (selected) mdOutline() else p.sub
-        selected -> if (k == MdKind.CREAM) p.mintDeep else p.mint
-        else -> p.sub
-    }
-    Column(
-        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).mdPressable(RoundedCornerShape(16.dp), onClick = onClick).padding(vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        val box = when (k) {
-            MdKind.CREAM -> Modifier.clip(RoundedCornerShape(50)).background(if (selected) p.pinkSoft else Color.Transparent)
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-            MdKind.COMIC -> Modifier.offset(y = lift).graphicsLayer { rotationZ = if (selected) -5f else 0f }
-                .then(if (selected) Modifier.hardShadow(RoundedCornerShape(10.dp), mdOutline(), 2.dp, 2.dp) else Modifier)
-                .clip(RoundedCornerShape(10.dp)).background(if (selected) MdYellow else mdSurface())
-                .border(2.dp, mdOutline().copy(alpha = if (selected) 1f else 0.45f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 10.dp, vertical = 3.dp)
-            MdKind.LINE -> Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
-            MdKind.PIXEL -> Modifier.offset(y = lift)
-                .then(if (selected) Modifier.clip(CutCornerShape(3.dp)).background(MdParchment).border(2.dp, MdGold, CutCornerShape(3.dp)) else Modifier)
-                .padding(horizontal = 12.dp, vertical = 3.dp)
-        }
-        Box(box, contentAlignment = Alignment.Center) {
-            val tint = if (k == MdKind.PIXEL && selected) MdWoodDark else fg
-            if (art != null) Image(painterResource(art), label,
-                Modifier.size(24.dp).graphicsLayer { alpha = if (selected) 1f else 0.6f; scaleX = if (selected) 1.1f else 1f; scaleY = scaleX })
-            else MdIcon(icon, label, Modifier.size(22.dp), tint)
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 11.sp, color = fg, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-        if (k == MdKind.LINE) Box(Modifier.padding(top = 1.dp).size(4.dp).clip(CircleShape).background(if (selected) p.mint else Color.Transparent))
-    }
+internal fun RowScope.MdNavItem(selected: Boolean, label: String, px: PxArt, icon: StyleIcon, onClick: () -> Unit) {
+    if (Md.kind == MdKind.PIXEL) PxNavItem(selected, label, px, onClick) else StyleNavItem(selected, label, icon, onClick)
 }
 
 // ---------------- 顶栏 ----------------
@@ -201,8 +158,9 @@ fun MdBackButton(onClick: () -> Unit) {
             Modifier.mdPressScale(press).size(if (k == MdKind.LINE) 44.dp else 38.dp)
                 .then(if (k == MdKind.COMIC) Modifier.hardShadow(shape, mdOutline(), 2.dp, 2.dp) else Modifier)
                 .clip(shape)
-                .background(when (k) { MdKind.CREAM -> p.mintSoft; MdKind.COMIC -> mdSurface(); MdKind.PIXEL -> MdParchment; else -> Color.Transparent })
+                .background(when (k) { MdKind.CREAM -> Color.Transparent; MdKind.COMIC -> mdSurface(); MdKind.PIXEL -> MdParchment; else -> Color.Transparent })
                 .then(when (k) {
+                    MdKind.CREAM -> Modifier.creamPuff(shape, creamTone(), lip = 3.dp, elevation = 0.dp)
                     MdKind.COMIC -> Modifier.border(2.dp, mdOutline(), shape)
                     MdKind.PIXEL -> Modifier.border(2.dp, MdWoodDark, shape)
                     else -> Modifier
@@ -210,7 +168,7 @@ fun MdBackButton(onClick: () -> Unit) {
                 .mdPressRipple(press, shape)
                 .mdClick(press, onClick = onClick),
             contentAlignment = Alignment.Center,
-        ) { MdIcon(Ic.Back, "返回", Modifier.size(if (k == MdKind.LINE) 22.dp else 20.dp), if (k == MdKind.PIXEL) MdWoodDark else p.ink) }
+        ) { MdIcon(Ic.Back, tr("返回"), Modifier.size(if (k == MdKind.LINE) 22.dp else 20.dp), if (k == MdKind.PIXEL) MdWoodDark else p.ink) }
     }
 }
 
@@ -238,11 +196,11 @@ fun MdPageTitle(title: String, modifier: Modifier = Modifier) {
 /** 顶栏：返回键 + 标题 + 右侧按钮；线条风下面一道细线 */
 @Composable
 fun MdTopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
-    val topEdge = P.edgeDeep
+    val topEdge = penHair()
     Row(
         Modifier.fillMaxWidth().height(58.dp)
             .then(if (Md.kind == MdKind.LINE) Modifier.drawBehind {
-                drawLine(topEdge.copy(alpha = 0.35f), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx())
+                drawLine(topEdge, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1.dp.toPx())
             } else Modifier)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -265,7 +223,7 @@ fun MdTopIcon(icon: ImageVector, desc: String?, tint: Color, onClick: () -> Unit
 
 // ---------------- 分组标题、分割线 ----------------
 
-/** 分组标题：奶油带小铃铛，漫画是小黄贴纸，线条一条薄荷竖线，像素 ▶ 光标 */
+/** 分组标题：奶油带小爪印，漫画是小黄贴纸，线条一条薄荷竖线，像素 ▶ 光标 */
 @Composable
 fun MdSectionTitle(text: String, modifier: Modifier = Modifier) {
     val k = Md.kind
@@ -273,13 +231,13 @@ fun MdSectionTitle(text: String, modifier: Modifier = Modifier) {
     Row(modifier.padding(start = 4.dp, top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         when (k) {
             MdKind.CREAM -> {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(MdGold).border(1.5.dp, p.mint, CircleShape))
-                Spacer(Modifier.width(6.dp))
+                Box(Modifier.size(15.dp).drawBehind { pawPrint(Offset(size.width / 2, size.height * .56f), 3.4.dp.toPx(), p.mint) })
+                Spacer(Modifier.width(5.dp))
                 Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = p.sub)
             }
             MdKind.COMIC -> Box(
-                Modifier.graphicsLayer { rotationZ = -1.5f }.clip(RoundedCornerShape(6.dp)).background(MdYellow)
-                    .border(1.5.dp, mdOutline(), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 1.dp),
+                Modifier.graphicsLayer { rotationZ = -1.5f }.hardShadow(WobbleShape(7.dp, .9.dp), mdOutline(), 1.5.dp, 1.5.dp).clip(WobbleShape(7.dp, .9.dp)).background(MdYellow)
+                    .border(1.6.dp, mdOutline(), WobbleShape(7.dp, .9.dp)).padding(horizontal = 8.dp, vertical = 1.dp),
             ) { Text(text, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MdInk) }
             MdKind.LINE -> {
                 Box(Modifier.width(3.dp).height(13.dp).clip(RoundedCornerShape(2.dp)).background(p.mint))
@@ -296,14 +254,14 @@ fun MdSectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * 分割线三种：variant 0 列表里用的细线（奶油渐变线 / 漫画粗虚线 / 线条发丝线 / 像素点线），
+ * 分割线三种：variant 0 列表里用的细线（奶油一排糖珠 / 漫画粗虚线 / 线条发丝线 / 像素点线），
  * 1 波浪线（漫画是折线），2 一排小爪印
  */
 @Composable
 fun MdDivider(variant: Int = 0, modifier: Modifier = Modifier) {
     val k = Md.kind
     val p = P
-    val c = when (k) { MdKind.COMIC -> mdOutline().copy(alpha = 0.55f); MdKind.PIXEL -> MdWoodLight; MdKind.LINE -> p.edgeDeep.copy(alpha = 0.35f); else -> p.mint.copy(alpha = 0.5f) }
+    val c = when (k) { MdKind.COMIC -> mdOutline().copy(alpha = 0.55f); MdKind.PIXEL -> MdWoodLight; MdKind.LINE -> penHair(); else -> creamTone().lip }
     Box(modifier.fillMaxWidth().height(if (variant == 0) 6.dp else 14.dp).drawBehind {
         val y = size.height / 2
         when (variant) {
@@ -322,11 +280,10 @@ fun MdDivider(variant: Int = 0, modifier: Modifier = Modifier) {
                 while (x < size.width) { pawPrint(Offset(x, y), 4.dp.toPx(), if (k == MdKind.CREAM) p.pink.copy(alpha = 0.6f) else c); x += gap }
             }
             else -> when (k) {
-                MdKind.CREAM -> drawLine(Brush.horizontalGradient(listOf(p.mint.copy(alpha = 0.15f), p.mint.copy(alpha = 0.45f), p.pink.copy(alpha = 0.45f), p.pink.copy(alpha = 0.15f))),
-                    Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx())
+                MdKind.CREAM -> { val r = 1.dp.toPx(); var x = r; while (x < size.width) { drawCircle(c, r, Offset(x, y)); x += 6.dp.toPx() } }
                 MdKind.COMIC -> drawLine(c, Offset(0f, y), Offset(size.width, y), 2.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 6.dp.toPx())))
-                MdKind.LINE -> drawLine(c, Offset(0f, y), Offset(size.width, y), 1f)
+                MdKind.LINE -> drawLine(c, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
                 MdKind.PIXEL -> { val s = 2.dp.toPx(); var x = 0f; while (x < size.width) { drawRect(c, Offset(x, y - s / 2), Size(s, s)); x += s * 3 } }
             }
         }
@@ -347,20 +304,34 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.pawPrint(c: Offset,
 fun MdRowIcon(icon: ImageVector, accent: Color = P.mintDeep, size: Dp = 36.dp) {
     val k = Md.kind
     val p = P
-    val shape: Shape = when (k) { MdKind.CREAM -> CircleShape; MdKind.COMIC -> RoundedCornerShape(size * 0.28f); MdKind.LINE -> CircleShape; MdKind.PIXEL -> CutCornerShape(size * 0.09f) }
+    val shape: Shape = when (k) { MdKind.CREAM -> RoundedCornerShape(size * 0.36f); MdKind.COMIC -> WobbleShape(size * 0.28f, 1.dp); MdKind.LINE -> CircleShape; MdKind.PIXEL -> CutCornerShape(size * 0.09f) }
+    val dark = isSystemInDarkTheme()
+    // 奶油、漫画：按图标名固定挑一种颜色，一列里不会全是一个色
+    val pick = (icon.name.fold(7) { a, ch -> a * 31 + ch.code } and 0x7fffffff) % 4
+    val creamFace = if (dark) p.mintSoft else listOf(Color(0xFFFFE9B8), p.mintSoft, Color(0xFFFFD9E0), Color(0xFFD9ECFC))[pick]
+    val creamLipC = if (dark) lerp(p.mintSoft, Color.Black, .35f) else listOf(Color(0xFFF2C877), lerp(p.mintSoft, p.mint, .45f), Color(0xFFF5AFBE), Color(0xFFA6CFF0))[pick]
+    val comicFace = listOf(Color(0xFFFFE27A), Color(0xFFA9DDFB), Color(0xFFBFE8A6), Color(0xFFFFB9B0))[pick]
+    val tint = penTint(a = .7f)
     Box(
         Modifier.size(size)
             .then(if (k == MdKind.COMIC && size > 40.dp) Modifier.hardShadow(shape, mdOutline(), 3.dp, 3.dp) else Modifier)
-            .clip(shape)
-            .background(when (k) { MdKind.LINE -> Color.Transparent; MdKind.PIXEL -> MdParchment; MdKind.COMIC -> Color(0xFFFFEFA8); else -> p.mintSoft })
+            .then(if (k == MdKind.CREAM) Modifier.creamPuff(shape, CreamTone(creamFace, creamLipC, Color.Transparent), lip = size * .07f, elevation = 0.dp) else Modifier.clip(shape))
+            .background(when (k) { MdKind.LINE, MdKind.CREAM -> Color.Transparent; MdKind.PIXEL -> MdParchment; MdKind.COMIC -> comicFace })
             .then(when (k) {
                 MdKind.COMIC -> Modifier.border(2.dp, mdOutline(), shape)
-                MdKind.LINE -> Modifier.border(1.dp, p.mint, shape)
+                // 线条：没有圈，图标后面错开垫一团淡色
+                MdKind.LINE -> Modifier.drawBehind { drawCircle(tint, this.size.minDimension * .31f, Offset(this.size.width * .58f, this.size.height * .6f)) }
                 MdKind.PIXEL -> Modifier.border(2.dp, MdWoodDark, shape)
                 else -> Modifier
             }),
         contentAlignment = Alignment.Center,
-    ) { MdIcon(icon, null, Modifier.size(size * 0.55f), if (k == MdKind.PIXEL) MdWoodDark else if (k == MdKind.COMIC) MdInk else accent) }
+    ) { MdIcon(icon, null, Modifier.size(size * 0.55f), when {
+        k == MdKind.PIXEL -> MdWoodDark
+        k == MdKind.COMIC -> MdInk
+        k == MdKind.LINE -> if (accent == p.mintDeep) penInk() else accent
+        dark || accent != p.mintDeep -> accent
+        else -> listOf(Color(0xFFB9791F), p.mintDeep, Color(0xFFD9587E), Color(0xFF3F7FB5))[pick]
+    }) }
 }
 
 /** 便签卡片 4 色（按便签 id 固定一种），奶油和像素顶上别一个小铃铛 */
@@ -370,15 +341,17 @@ fun MdNoteCard(seed: String, modifier: Modifier = Modifier, content: @Composable
     val p = P
     val dark = isSystemInDarkTheme()
     val i = (seed.hashCode() and 0x7fffffff) % 4
-    val shape = when (k) { MdKind.CREAM -> RoundedCornerShape(24.dp); MdKind.COMIC -> RoundedCornerShape(14.dp); MdKind.LINE -> RoundedCornerShape(12.dp); MdKind.PIXEL -> CutCornerShape(5.dp) }
+    val shape = when (k) { MdKind.CREAM -> RoundedCornerShape(24.dp); MdKind.COMIC -> WobbleShape(15.dp); MdKind.LINE -> RoundedCornerShape(12.dp); MdKind.PIXEL -> CutCornerShape(5.dp) }
     val fill = if (dark) p.card else when (k) {
-        MdKind.CREAM -> listOf(Color(0xFFFFF8EC), Color(0xFFFFE6EE), Color(0xFFE1F4EE), Color(0xFFFFF0C9))[i]
+        MdKind.CREAM -> listOf(Color(0xFFFFFDF8), Color(0xFFFFE9EC), Color(0xFFE6F5EE), Color(0xFFFFF1CF))[i]
         MdKind.COMIC -> listOf(Color(0xFFFFEFA8), Color(0xFFCDE9FC), Color(0xFFFFD0D0), Color(0xFFD5F2D5))[i]
         MdKind.LINE -> Color.White
         MdKind.PIXEL -> listOf(MdParchment, Color(0xFFF7D2DD), Color(0xFFCDEBDD), Color(0xFFF6E2A6))[i]
     }
     val edge = listOf(Color(0xFF71BCA8), Color(0xFFF4A7B9), Color(0xFFD9C3A0), Color(0xFF8FC4E8))[i]
     val pin = k == MdKind.CREAM || k == MdKind.PIXEL
+    val ui = LocalUiTheme.current
+    val bellPal = remember(ui.key, dark) { StylePal.of(MdKind.CREAM, ui, dark, false, false) }
     Column(
         modifier.fillMaxWidth().padding(top = if (pin) 6.dp else 0.dp)
             .graphicsLayer { if (k == MdKind.COMIC) rotationZ = if (i % 2 == 0) -0.6f else 0.6f }
@@ -393,24 +366,22 @@ fun MdNoteCard(seed: String, modifier: Modifier = Modifier, content: @Composable
                         drawRect(MdWoodDark, Offset(cx - s * 0.5f, s * 1.2f), Size(s, s))
                         drawRect(Color(0xFFE5606F), Offset(cx - s * 2f, -s * 1.6f), Size(s * 4, s * 0.7f))
                     } else {
-                        drawCircle(Color(0xFFE5606F), 3.dp.toPx(), Offset(cx - 5.dp.toPx(), -1.dp.toPx()))
-                        drawCircle(Color(0xFFE5606F), 3.dp.toPx(), Offset(cx + 5.dp.toPx(), -1.dp.toPx()))
-                        drawCircle(MdGold, 5.dp.toPx(), Offset(cx, 3.dp.toPx()))
-                        drawCircle(Color(0xFFB8860B), 1.2.dp.toPx(), Offset(cx, 5.dp.toPx()))
+                        val s = 22.dp.toPx()
+                        withTransform({ translate(cx - s / 2, -s * .27f) }) { drawVArt(StyleIcons.Bell.cream, bellPal, s) }
                     }
                 }
             }
             .then(when (k) {
-                MdKind.CREAM -> Modifier.shadow(3.dp, shape, ambientColor = p.pink, spotColor = p.pink)
+                MdKind.CREAM -> Modifier.creamPuff(shape, if (dark) creamTone() else CreamTone(fill, listOf(Color(0xFFEFD9BC), Color(0xFFF3BFC9), Color(0xFFB5DCCB), Color(0xFFEFCB83))[i], Color.Transparent), lip = 4.dp)
                 MdKind.COMIC -> Modifier.hardShadow(shape, mdOutline(), 3.dp, 3.dp)
                 MdKind.PIXEL -> Modifier.hardShadow(shape, Color.Black.copy(alpha = 0.3f), 3.dp, 3.dp)
                 else -> Modifier
             })
-            .clip(shape).background(fill)
+            .clip(shape).then(if (k == MdKind.CREAM) Modifier else Modifier.background(fill))
             .then(when (k) {
-                MdKind.CREAM -> Modifier.border(1.5.dp, if (dark) p.mint.copy(alpha = 0.4f) else p.edge, shape)
-                MdKind.COMIC -> Modifier.border(2.5.dp, mdOutline(), shape)
-                MdKind.LINE -> Modifier.border(1.dp, edge.copy(alpha = 0.5f), shape).drawBehind {
+                MdKind.CREAM -> Modifier
+                MdKind.COMIC -> Modifier.halftone(if (dark) p.mint.copy(alpha = .16f) else lerp(fill, MdInk, .14f)).border(2.5.dp, mdOutline(), shape)
+                MdKind.LINE -> Modifier.border(1.dp, penHair(), shape).drawBehind {
                     drawRect(edge, Offset.Zero, Size(size.width, 3.dp.toPx()))
                 }
                 MdKind.PIXEL -> Modifier.border(3.dp, MdWoodDark, shape)
@@ -428,8 +399,9 @@ fun Modifier.mdBlock(accent: Color = P.mint): Modifier {
     val dark = isSystemInDarkTheme()
     val shape = when (k) { MdKind.CREAM -> RoundedCornerShape(18.dp); MdKind.COMIC -> RoundedCornerShape(12.dp); MdKind.LINE -> RoundedCornerShape(10.dp); MdKind.PIXEL -> CutCornerShape(3.dp) }
     return when (k) {
-        MdKind.CREAM -> this.clip(shape).background(if (dark) p.mintSoft else accent.copy(alpha = 0.16f)).border(1.5.dp, accent.copy(alpha = 0.45f), shape)
-        MdKind.COMIC -> this.hardShadow(shape, mdOutline(), 2.dp, 2.dp).clip(shape).background(if (dark) p.card else accent.copy(alpha = 0.22f)).border(2.dp, mdOutline(), shape)
+        MdKind.CREAM -> this.creamPuff(shape, if (dark) CreamTone(p.mintSoft, lerp(p.mintSoft, Color.Black, .3f), Color.Transparent)
+            else CreamTone(lerp(accent, Color.White, .84f), lerp(accent, Color.White, .58f), Color.Transparent), lip = 2.5.dp, elevation = 0.dp)
+        MdKind.COMIC -> this.hardShadow(shape, mdOutline(), 2.dp, 2.dp).clip(shape).background(if (dark) p.card else lerp(accent, Color.White, .74f)).border(2.dp, mdOutline(), shape)
         MdKind.LINE -> this.clip(shape).background(mdSurface()).border(1.dp, accent.copy(alpha = 0.6f), shape)
         MdKind.PIXEL -> this.clip(shape).background(if (dark) MdNight else MdParchment).border(2.dp, MdWoodDark, shape)
     }
@@ -446,19 +418,23 @@ fun Modifier.mdTile(selected: Boolean = false, accent: Color = P.mint, radius: D
     val dark = isSystemInDarkTheme()
     val shape: Shape = when (k) {
         MdKind.CREAM -> RoundedCornerShape(radius + 4.dp)
-        MdKind.COMIC -> RoundedCornerShape(radius * 0.65f)
+        MdKind.COMIC -> WobbleShape(radius * 0.7f, 1.dp)
         MdKind.LINE -> RoundedCornerShape(radius * 0.6f)
         MdKind.PIXEL -> CutCornerShape(4.dp)
     }
     return when (k) {
-        MdKind.CREAM -> this.shadow(if (selected) 6.dp else 2.dp, shape, ambientColor = p.pink, spotColor = p.pink).clip(shape)
-            .background(if (selected) SolidColor(accent.copy(alpha = 0.16f)) else if (dark) SolidColor(p.card) else Brush.verticalGradient(listOf(Color(0xFFFFF8EC), Color(0xFFFFF0F4))))
-            .border(if (selected) 2.5.dp else 1.5.dp, if (selected) accent else (if (dark) p.line else p.edge.copy(alpha = 0.55f)), shape)
+        MdKind.CREAM -> {
+            // 选中：整块换成主题色的软糖，下沿更厚，不描边
+            this.creamPuff(shape, if (!selected) creamTone() else CreamTone(if (accent == p.mint && !dark) p.mintSoft else lerp(accent, if (dark) p.card else Color.White, .76f), lerp(accent, if (dark) Color.Black else Color.White, .16f), Color.Transparent),
+                lip = if (selected) 6.dp else 4.dp, elevation = if (selected) 5.dp else 2.dp)
+                .then(if (selected) Modifier.drawBehind { candyShine((radius + 4.dp).toPx(), 4.5.dp.toPx(), 2.2.dp.toPx(), if (dark) .22f else .9f) } else Modifier)
+        }
         MdKind.COMIC -> this.hardShadow(shape, mdOutline(), if (selected) 4.dp else 2.dp, if (selected) 4.dp else 2.dp).clip(shape)
-            .background(if (selected) (if (dark) accent.copy(alpha = 0.3f) else MdYellow) else mdSurface())
+            .background(if (!selected) mdSurface() else if (dark) lerp(p.card, accent, .3f) else if (accent == p.mint) MdYellow else lerp(accent, Color.White, .74f))
             .border(if (selected) 2.5.dp else 2.dp, mdOutline(), shape)
-        MdKind.LINE -> this.clip(shape).background(if (selected) accent.copy(alpha = 0.08f) else mdSurface())
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else p.edgeDeep.copy(alpha = 0.35f), shape)
+        // 选中：墨线框，右下露出一条错开的主题色
+        MdKind.LINE -> if (selected) this.hardShadow(shape, penTint(accent, if (dark) .35f else .3f), 3.dp, 3.dp).clip(shape).background(mdSurface()).border(1.3.dp, penInk(), shape)
+            else this.clip(shape).background(mdSurface()).border(1.dp, penHair(), shape)
         MdKind.PIXEL -> this.hardShadow(shape, Color.Black.copy(alpha = 0.28f), 3.dp, 3.dp).clip(shape)
             .background(if (dark) MdNight else if (selected) Color(0xFFF8EBC4) else MdParchment)
             .border(if (selected) 3.dp else 2.dp, if (selected) MdGold else MdWoodDark, shape)
@@ -469,12 +445,15 @@ fun Modifier.mdTile(selected: Boolean = false, accent: Color = P.mint, radius: D
 @Composable
 fun Modifier.mdTag(accent: Color = P.mint): Modifier {
     val k = Md.kind
-    val shape: Shape = when (k) { MdKind.PIXEL -> CutCornerShape(2.dp); MdKind.COMIC -> RoundedCornerShape(6.dp); MdKind.LINE -> RoundedCornerShape(4.dp); else -> RoundedCornerShape(50) }
+    val p = P
+    val dark = isSystemInDarkTheme()
+    val shape: Shape = when (k) { MdKind.PIXEL -> CutCornerShape(2.dp); MdKind.COMIC -> WobbleShape(10.dp, .9.dp); MdKind.LINE -> RoundedCornerShape(7.dp); else -> RoundedCornerShape(50) }
     return when (k) {
-        MdKind.CREAM -> this.clip(shape).background(accent.copy(alpha = 0.18f))
-        MdKind.COMIC -> this.clip(shape).background(MdYellow).border(1.5.dp, mdOutline(), shape)
-        MdKind.LINE -> this.clip(shape).border(1.dp, accent, shape)
-        MdKind.PIXEL -> this.clip(shape).background(MdParchment).border(1.5.dp, MdWoodDark, shape)
+        MdKind.CREAM -> this.creamPuff(shape, if (dark) CreamTone(lerp(accent, p.card, .72f), lerp(accent, Color(0xFF182220), .7f), Color.Transparent)
+            else CreamTone(lerp(accent, Color.White, .8f), lerp(accent, Color.White, .5f), Color.Transparent), lip = 2.dp, elevation = 0.dp)
+        MdKind.COMIC -> this.hardShadow(shape, mdOutline(), 1.5.dp, 1.5.dp).clip(shape).background(if (dark) Color(0xFF574A33) else MdYellow).border(1.8.dp, mdOutline(), shape)
+        MdKind.LINE -> this.clip(shape).background(mdSurface()).border(1.dp, penInk().copy(alpha = .5f), shape)
+        MdKind.PIXEL -> this.clip(PxNotch).pxPaper(night = isSystemInDarkTheme())
     }
 }
 
@@ -487,7 +466,7 @@ fun MdTabs(options: List<Pair<String, String>>, selected: String, modifier: Modi
     val p = P
     Row(
         modifier.fillMaxWidth()
-            .then(if (k == MdKind.CREAM) Modifier.clip(RoundedCornerShape(50)).background(p.mintSoft.copy(alpha = 0.6f)).padding(4.dp) else Modifier)
+            .then(if (k == MdKind.CREAM) Modifier.clip(RoundedCornerShape(50)).background(if (isSystemInDarkTheme()) p.line else Color(0xFFF5E8D6)).padding(4.dp) else Modifier)
             .then(if (k == MdKind.LINE) Modifier.drawBehind {
                 drawLine(p.line, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
             } else Modifier),
@@ -507,12 +486,14 @@ fun MdTabs(options: List<Pair<String, String>>, selected: String, modifier: Modi
                     .then(if (k == MdKind.COMIC && on) Modifier.hardShadow(shape, mdOutline(), 2.dp, 2.dp) else Modifier)
                     .clip(shape)
                     .background(when (k) {
-                        MdKind.CREAM -> if (on) p.mint else Color.Transparent
+                        MdKind.CREAM -> Color.Transparent
                         MdKind.COMIC -> if (on) MdYellow else mdSurface()
                         MdKind.LINE -> Color.Transparent
                         MdKind.PIXEL -> if (on) MdParchment else MdWoodLight.copy(alpha = 0.55f)
                     })
                     .then(when (k) {
+                        MdKind.CREAM -> if (on) Modifier.creamPuff(shape, CreamTone(p.mint, lerp(p.mint, Color.Black, .2f), Color.Transparent), lip = 3.dp, elevation = 0.dp)
+                            .drawBehind { candyShine(size.height / 2) } else Modifier
                         MdKind.COMIC -> Modifier.border(2.dp, mdOutline(), shape)
                         MdKind.PIXEL -> Modifier.border(2.dp, MdWoodDark, shape)
                         MdKind.LINE -> if (on) Modifier.drawBehind {
@@ -561,11 +542,12 @@ fun MdMeter(value: Float, color: Color, modifier: Modifier = Modifier, warnBelow
     val p = P
     val f = (value / 100f).coerceIn(0f, 1f)
     val c = if (value < warnBelow) p.danger else color
-    val h = when (k) { MdKind.LINE -> 4.dp; MdKind.PIXEL -> 10.dp; MdKind.COMIC -> 11.dp; else -> 6.dp }
+    val h = when (k) { MdKind.LINE -> 4.dp; MdKind.PIXEL -> 10.dp; MdKind.COMIC -> 11.dp; else -> 8.dp }
+    val dark = isSystemInDarkTheme()
     val shape: Shape = if (k == MdKind.PIXEL) CutCornerShape(2.dp) else RoundedCornerShape(50)
     Box(
         modifier.fillMaxWidth().height(h).clip(shape)
-            .background(when (k) { MdKind.PIXEL -> MdNight; MdKind.CREAM -> p.mintSoft.copy(alpha = 0.7f); else -> p.line })
+            .background(when (k) { MdKind.PIXEL -> MdNight; MdKind.CREAM -> if (dark) p.line else Color(0xFFF3E6D4); else -> p.line })
             .then(when (k) {
                 MdKind.COMIC -> Modifier.border(1.5.dp, mdOutline(), shape)
                 MdKind.PIXEL -> Modifier.border(1.5.dp, MdWoodDark, shape)
@@ -581,7 +563,8 @@ fun MdMeter(value: Float, color: Color, modifier: Modifier = Modifier, warnBelow
                     }
                     else -> {
                         val w = size.width * f
-                        drawRoundRect(c, Offset.Zero, Size(w, size.height), CornerRadius(size.height / 2))
+                        if (k == MdKind.CREAM) drawRoundRect(lerp(c, Color.Black, .16f), Offset.Zero, Size(w, size.height), CornerRadius(size.height / 2))
+                        drawRoundRect(c, Offset.Zero, Size(w, if (k == MdKind.CREAM) size.height * .76f else size.height), CornerRadius(size.height / 2))
                         if (k == MdKind.COMIC) {
                             val step = 7.dp.toPx(); var x = -size.height
                             while (x < w) {
@@ -590,8 +573,8 @@ fun MdMeter(value: Float, color: Color, modifier: Modifier = Modifier, warnBelow
                             }
                         }
                         if (k == MdKind.CREAM && w > size.height)
-                            drawRoundRect(Color.White.copy(alpha = 0.4f), Offset(size.height * 0.5f, size.height * 0.2f),
-                                Size((w - size.height).coerceAtLeast(0f) * 0.6f, size.height * 0.22f), CornerRadius(size.height))
+                            drawRoundRect(Color.White.copy(alpha = 0.55f), Offset(size.height * 0.55f, size.height * 0.17f),
+                                Size(((w - size.height) * .5f).coerceIn(0f, 12.dp.toPx()), size.height * 0.2f), CornerRadius(size.height))
                     }
                 }
             },
@@ -612,11 +595,11 @@ fun Modifier.mdSheet(): Modifier {
     }
     val bg = when (k) { MdKind.PIXEL -> if (dark) MdNight else MdParchment; MdKind.LINE -> mdSurface(); MdKind.COMIC -> mdSurface(); else -> p.cream }
     return this.shadow(if (k == MdKind.LINE) 4.dp else 12.dp, shape).clip(shape)
-        .background(if (k == MdKind.CREAM && !dark) Brush.verticalGradient(listOf(Color(0xFFFFF8EC), Color(0xFFFFF0F4))) else SolidColor(bg))
+        .background(if (k == MdKind.CREAM && !dark) Color(0xFFFFFDF9) else bg)
         .then(when (k) {
-            MdKind.CREAM -> Modifier.border(2.dp, if (dark) p.mint.copy(alpha = 0.4f) else p.edge, shape)
+            MdKind.CREAM -> Modifier.border(3.dp, creamTone().lip, shape)
             MdKind.COMIC -> Modifier.border(3.dp, mdOutline(), shape)
-            MdKind.LINE -> Modifier.border(1.dp, p.edgeDeep.copy(alpha = 0.6f), shape)
+            MdKind.LINE -> Modifier.border(1.1.dp, penInk().copy(alpha = 0.6f), shape)
             MdKind.PIXEL -> Modifier.border(3.dp, MdWoodDark, shape)
         })
 }
@@ -627,7 +610,7 @@ fun MdGrabber(modifier: Modifier = Modifier) {
     val p = P
     Box(modifier.padding(top = 8.dp).size(if (k == MdKind.PIXEL) 30.dp else 38.dp, if (k == MdKind.PIXEL) 6.dp else 5.dp)
         .clip(if (k == MdKind.PIXEL) CutCornerShape(1.dp) else RoundedCornerShape(3.dp))
-        .background(when (k) { MdKind.PIXEL -> MdWoodLight; MdKind.COMIC -> mdOutline(); MdKind.CREAM -> p.edge; else -> p.line }))
+        .background(when (k) { MdKind.PIXEL -> MdWoodLight; MdKind.COMIC -> mdOutline(); MdKind.CREAM -> creamTone().lip; else -> p.line }))
 }
 
 /** 像素风的「加载中」：4 帧奔跑小猫（D 控件表裁出） */
@@ -636,5 +619,5 @@ fun MdPixelCatRunner(modifier: Modifier = Modifier) {
     var f by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(120); f = (f + 1) % 4 } }
     val ids = listOf(R.drawable.md_pixel_cat0, R.drawable.md_pixel_cat1, R.drawable.md_pixel_cat2, R.drawable.md_pixel_cat3)
-    Image(ImageBitmap.imageResource(ids[f]), "加载中", modifier, filterQuality = FilterQuality.None)
+    Image(ImageBitmap.imageResource(ids[f]), tr("加载中"), modifier, filterQuality = FilterQuality.None)
 }

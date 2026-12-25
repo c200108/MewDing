@@ -23,18 +23,18 @@ import javax.crypto.spec.SecretKeySpec
 /** 换桌面图标（需求 I1）：启用一个 activity-alias，停用其余 */
 object IconSwitcher {
     val options = listOf(
-        "default" to "默认（白猫）",
-        "cat" to "像素小猫", "dog" to "像素小狗", "guinea_pig" to "像素豚鼠",
-        "sugar_glider" to "像素蜜袋鼯", "snake" to "像素小蛇", "lizard" to "像素蜥蜴",
-        "chinchilla" to "像素龙猫",
-        "hamster" to "像素仓鼠",
-        "turtle" to "像素小乌龟",
-        "bunny" to "像素小兔",
-        "clownfish" to "像素小丑鱼",
-        "hedgehog" to "像素刺猬",
-        "swan" to "像素天鹅",
-        "pig" to "像素小香猪",
-        "tarantula" to "像素毒蛛",
+        "default" to tr("默认（白猫）"),
+        "cat" to tr("像素小猫"), "dog" to tr("像素小狗"), "guinea_pig" to tr("像素豚鼠"),
+        "sugar_glider" to tr("像素蜜袋鼯"), "snake" to tr("像素小蛇"), "lizard" to tr("像素蜥蜴"),
+        "chinchilla" to tr("像素龙猫"),
+        "hamster" to tr("像素仓鼠"),
+        "turtle" to tr("像素小乌龟"),
+        "bunny" to tr("像素小兔"),
+        "clownfish" to tr("像素小丑鱼"),
+        "hedgehog" to tr("像素刺猬"),
+        "swan" to tr("像素天鹅"),
+        "pig" to tr("像素小香猪"),
+        "tarantula" to tr("像素毒蛛"),
     )
 
     /** 宠物 key -> activity-alias 名字：cat -> LauncherCat，guinea_pig -> LauncherGuineaPig */
@@ -117,9 +117,9 @@ object Perms {
     }
 
     fun vendorName(): String = when (Build.MANUFACTURER.lowercase()) {
-        "xiaomi", "redmi" -> "小米"
-        "huawei", "honor" -> "华为/荣耀"
-        "oppo", "realme", "oneplus" -> "OPPO/一加/真我"
+        "xiaomi", "redmi" -> tr("小米")
+        "huawei", "honor" -> tr("华为/荣耀")
+        "oppo", "realme", "oneplus" -> tr("OPPO/一加/真我")
         "vivo", "iqoo" -> "vivo/iQOO"
         else -> Build.MANUFACTURER
     }
@@ -132,7 +132,7 @@ object Backup {
         val version: Int = 1,
         val config: ConfigState,
         val private: PrivateState,
-        /** 便签只备份文字，图片和录音不在备份里 */
+        /** 便签只备份文字，图片和录音不在备份里，回收站也不备份 */
         val notes: com.mengding.app.data.NotesState = com.mengding.app.data.NotesState(),
     )
 
@@ -144,7 +144,7 @@ object Backup {
     )
 
     fun export(pw: String): ByteArray {
-        val plain = Store.json.encodeToString(Payload.serializer(), Payload(config = Store.cfg, private = Store.priv, notes = Store.notesNow)).toByteArray()
+        val plain = Store.json.encodeToString(Payload.serializer(), Payload(config = Store.cfg, private = Store.priv, notes = com.mengding.app.data.NotesState(Store.notesNow.notes))).toByteArray()
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -152,23 +152,46 @@ object Backup {
         return MAGIC.toByteArray() + salt + iv + c.doFinal(plain)
     }
 
-    /** 成功返回 null，失败返回原因 */
-    fun import(data: ByteArray, pw: String): String? {
-        if (data.size < 5 + 28 || String(data, 0, 5) != MAGIC) return "这不是萌叮的备份文件"
+    /** 打开备份文件的结果：payload 和 error 只有一个不为空 */
+    class Opened(val payload: Payload?, val error: String?)
+
+    /** 只解密、不改任何数据，先给用户看里面有什么 */
+    fun open(data: ByteArray, pw: String): Opened {
+        if (data.size < 5 + 28 || String(data, 0, 5) != MAGIC) return Opened(null, tr("这不是萌叮的备份文件"))
         val salt = data.copyOfRange(5, 21)
         val iv = data.copyOfRange(21, 33)
         val plain = runCatching {
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.DECRYPT_MODE, key(pw, salt), GCMParameterSpec(128, iv))
             c.doFinal(data, 33, data.size - 33)
-        }.getOrNull() ?: return "密码不对"
-        val p = runCatching { Store.json.decodeFromString(Payload.serializer(), String(plain)) }.getOrNull()
-            ?: return "备份文件损坏"
-        Store.replaceAll(p.config.copy(lastAlarmCheck = 0, snoozes = emptyList()), p.private)
-        if (p.notes.notes.isNotEmpty()) Store.updateNotes { old ->
-            val ids = old.notes.map { it.id }.toSet()
-            old.copy(notes = old.notes + p.notes.notes.filter { it.id !in ids })
-        }
-        return null
+        }.getOrNull() ?: return Opened(null, tr("密码不对"))
+        return runCatching { Store.json.decodeFromString(Payload.serializer(), String(plain)) }
+            .fold({ Opened(it, null) }, { Opened(null, tr("备份文件损坏")) })
+    }
+
+    /** 备份里有什么，确认导入时给用户看 */
+    fun summary(p: Payload): String =
+        tr("{0} 只宠物、{1} 萌点、{2} 条健康记录、{3} 条便签", p.config.pets.size, p.config.economy.points, p.private.water.size + p.private.meals.size + p.private.sleeps.size, p.notes.notes.size)
+
+    /** 换成备份里的数据。宠物、萌点、设置、健康记录整个换掉；便签只补上手机里没有的 */
+    fun apply(p: Payload) {
+        Store.replaceAll(p.config.copy(lastAlarmCheck = 0, snoozes = emptyList(), lastBackupAt = Time.now(), seenVersion = Store.cfg.seenVersion), p.private)
+        if (p.notes.notes.isNotEmpty()) Store.updateNotes { merge(it, p.notes.notes) }
+    }
+
+    /** 备份里有、又在回收站里的便签：放回列表，图片和录音还在，不能再按过期删掉 */
+    fun merge(old: com.mengding.app.data.NotesState, from: List<com.mengding.app.data.Note>): com.mengding.app.data.NotesState {
+        val have = old.notes.map { it.id }.toSet()
+        val add = from.filter { it.id !in have }
+        val ids = add.map { it.id }.toSet()
+        return old.copy(notes = old.notes + add, trash = old.trash.filterNot { it.note.id in ids })
+    }
+
+    private const val DAY = 86_400_000L
+
+    /** 首页要不要提示备份：用了两周以上、30 天没备份过、上次点掉提示也过了两周 */
+    fun shouldAsk(st: ConfigState, now: Long): Boolean {
+        val since = st.pets.map { it.adoptedAt }.filter { it > 0 }.minOrNull() ?: return false
+        return st.profile.onboarded && now - since > 14 * DAY && now - st.lastBackupAt > 30 * DAY && now - st.backupAskAt > 14 * DAY
     }
 }

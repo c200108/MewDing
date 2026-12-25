@@ -33,6 +33,9 @@ object Time {
 
     fun hm(ms: Long): String = fmt(dateTimeOf(ms).toLocalTime())
 
+    /** 场景算不算夜里：发给 Unity 的 night、名字牌的深浅、宠物部屋的图都用这一个判断 */
+    fun isNight(hour: Int): Boolean = hour >= 19 || hour < 6
+
     /** t 是否落在 [start, end) 这个每天重复的时段里（可以跨午夜） */
     fun inWindow(t: LocalTime, start: LocalTime, end: LocalTime): Boolean =
         if (start <= end) t >= start && t < end else t >= start || t < end

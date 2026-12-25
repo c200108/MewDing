@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -62,10 +64,10 @@ import kotlin.math.sin
 object Scenes {
     /** 场景 key → 名字（设置里手动选用；相框铭牌也显示这个） */
     val ALL = linkedMapOf(
-        "dawn_cottage" to "清晨·春日小屋", "river_spring" to "上午·樱花天鹅游船", "village" to "下午·雨天小街",
-        "autumn" to "傍晚·红枫大道", "night_bridge" to "夜晚·霓虹跨海大桥", "night_river" to "夜晚·铁塔摩天轮",
-        "moon_swing" to "月夜·花拱秋千", "bedroom" to "深夜·千禧少女房间",
-        "snow_park" to "雪夜公园", "christmas" to "圣诞客厅",
+        "dawn_cottage" to tr("清晨·春日小屋"), "river_spring" to tr("上午·樱花天鹅游船"), "village" to tr("下午·雨天小街"),
+        "autumn" to tr("傍晚·红枫大道"), "night_bridge" to tr("夜晚·霓虹跨海大桥"), "night_river" to tr("夜晚·铁塔摩天轮"),
+        "moon_swing" to tr("月夜·花拱秋千"), "bedroom" to tr("深夜·千禧少女房间"),
+        "snow_park" to tr("雪夜公园"), "christmas" to tr("圣诞客厅"),
     )
 
     /** 自动：下雪天 → 雪夜公园；12 月傍晚到深夜 → 圣诞客厅；其余按钟点 */
@@ -195,7 +197,7 @@ object Scenes {
         val tint = android.graphics.Color.rgb((t.getDouble(0) * 255).roundToInt().coerceIn(0, 255),
             (t.getDouble(1) * 255).roundToInt().coerceIn(0, 255), (t.getDouble(2) * 255).roundToInt().coerceIn(0, 255))
         val focus = j.getJSONArray("focus")
-        return Scene(key, j.optString("name"), w, h, focus.getDouble(0).toFloat(), focus.getDouble(1).toFloat(), base, water, props,
+        return Scene(key, tr(j.optString("name")), w, h, focus.getDouble(0).toFloat(), focus.getDouble(1).toFloat(), base, water, props,
             lights, particles, spots, tint, col(j.optString("shadow", "#40000000")), j.optString("text") == "light",
             j.optBoolean("indoor"))
     }

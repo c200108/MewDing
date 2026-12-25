@@ -32,7 +32,7 @@
 >
 > When work and study take over, MewDing reminds you to drink water, eat and rest. While you look after your pet, remember to look after yourself.
 
-**Language note:** the app interface and the documents in `docs/` are currently in Chinese only.
+**Language note:** the app is available in English and Chinese. The documents in `docs/` are in Chinese only.
 
 ## Meet MewDing
 
@@ -48,7 +48,7 @@ MewDing is an Android app. You adopt a small pixel pet that lives on your phone 
 **What makes it different**
 
 - The reminder comes from someone with a name who gets hungry and sleepy, not from a plain notification.
-- Pets have a world of their own: five places to walk around, with light that follows the time on your phone.
+- Pets have a world of their own: five places to walk around and 29 rooms to visit, with light that follows the time on your phone.
 - No account is needed, records stay on your phone, and there are no ads.
 
 <p align="center">
@@ -82,7 +82,7 @@ There are 15 kinds of pet. Choose one to start with and adopt the others with po
 
 ### Walk around the island
 
-A town, a forest, a harbour, a desert and the pet house are all connected. Morning, day, dusk and night each look different, and windows, street lamps and campfires light up after dark. With local weather turned on, rain and snow outside show up on the island too.
+A town, a forest, a harbour, a desert and the pet house are all connected, and you can step inside the bakery, the library, the tree house, the lighthouse and more. Morning, day, dusk and night each look different, and windows, street lamps and campfires light up after dark. With local weather turned on, rain and snow outside show up on the island too.
 
 <img src="docs/assets/previews/scenes-en.webp" alt="MewDing Town, Pinecone Woods, Coral Harbor, Golden Sands, the pet house, and the town at night" width="100%">
 
@@ -117,7 +117,7 @@ Five colour themes, four interface styles, dark mode, and 11 optional fonts.
 </p>
 
 - **Requirements**: Android 10 or later on a 64-bit ARM device
-- **Download size**: About 61 MB
+- **Download size**: About 72 MB
 - **Where to get it**: Only from [Releases](https://github.com/c200108/MewDing/releases) in this repository. MewDing is not on any app store yet
 
 1. Download `MewDing-<version>.apk` from [Releases](https://github.com/c200108/MewDing/releases/latest).
@@ -147,7 +147,7 @@ The full [privacy policy](docs/legal/privacy.html) is in Chinese.
 
 | Done | In progress | Later |
 |:--|:--|:--|
-| Five rebuilt locations | Compatibility and smoothness across phone brands | More places on the island |
+| Five locations and 29 interiors | Compatibility and smoothness across phone brands | More places on the island |
 | Verified in-app updates | A clearer app icon at small sizes | New pet actions as they level up |
 | Themes, fonts and styles | A smaller download | Optional cloud sync |
 

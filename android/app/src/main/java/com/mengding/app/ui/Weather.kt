@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -41,6 +43,9 @@ object Weather {
     var tempC by androidx.compose.runtime.mutableStateOf<Int?>(null)
         private set
 
+    /** 上次查到的天气还算不算「现在」：3 小时内。App 一直开着没再查时，宠物不拿旧天气说话 */
+    val recent: Boolean get() = cache?.let { System.currentTimeMillis() - it.at in 0..3 * 3_600_000L } == true
+
     fun rainy(c: Int? = code) = c != null && (c in 51..67 || c in 80..82 || c in 95..99)
     fun snowy(c: Int? = code) = c != null && (c in 71..77 || c in 85..86)
 
@@ -50,8 +55,8 @@ object Weather {
     /** 读当前位置并查天气；30 分钟内重复调用直接用上次的结果。拿不到返回说明文字 */
     suspend fun local(ctx: Context, force: Boolean = false): String {
         cache?.let { if (!force && System.currentTimeMillis() - it.at < 30 * 60_000L) return it.text }
-        if (!permitted(ctx)) return "没有位置权限"
-        val loc = location(ctx) ?: return "暂时拿不到位置"
+        if (!permitted(ctx)) return tr("没有位置权限")
+        val loc = location(ctx) ?: return tr("暂时拿不到位置")
         val text = withContext(Dispatchers.IO) {
             runCatching {
                 // 坐标只保留两位小数（约 1 公里），够查天气，也不暴露精确位置
@@ -65,7 +70,7 @@ object Weather {
                 this@Weather.tempC = Math.round(cur.getDouble("temperature_2m")).toInt()
                 "${icon(code)} ${name(code)} ${Math.round(cur.getDouble("temperature_2m"))}℃"
             }.getOrNull()
-        } ?: return "天气暂不可用"
+        } ?: return tr("天气暂不可用")
         cache = Now(text, System.currentTimeMillis())
         return text
     }
@@ -116,11 +121,11 @@ object Weather {
     }
 
     private fun icon(code: Int) = when (code) {
-        0 -> "☀"; 1, 2 -> "⛅"; 3 -> "☁"; 45, 48 -> "〰"; in 51..67, in 80..82 -> "☂"; in 71..77, in 85..86 -> "❄"; in 95..99 -> "⚡"; else -> "☁"
+        0 -> "☀"; 1, 2 -> "⛅"; 3 -> "☁"; 45, 48 -> tr("〰"); in 51..67, in 80..82 -> "☂"; in 71..77, in 85..86 -> "❄"; in 95..99 -> "⚡"; else -> "☁"
     }
 
     fun name(code: Int) = when (code) {
-        0 -> "晴"; 1 -> "晴间多云"; 2 -> "多云"; 3 -> "阴"; 45, 48 -> "雾"; in 51..57 -> "毛毛雨"; in 61..67 -> "雨"
-        in 71..77 -> "雪"; in 80..82 -> "阵雨"; in 85..86 -> "阵雪"; in 95..99 -> "雷雨"; else -> ""
+        0 -> tr("晴"); 1 -> tr("晴间多云"); 2 -> tr("多云"); 3 -> tr("阴"); 45, 48 -> tr("雾"); in 51..57 -> tr("毛毛雨"); in 61..67 -> tr("雨")
+        in 71..77 -> tr("雪"); in 80..82 -> tr("阵雨"); in 85..86 -> tr("阵雪"); in 95..99 -> tr("雷雨"); else -> ""
     }
 }

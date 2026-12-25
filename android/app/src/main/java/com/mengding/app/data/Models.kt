@@ -1,5 +1,7 @@
 package com.mengding.app.data
 
+import com.mengding.app.logic.tr
+
 import kotlinx.serialization.Serializable
 
 /**
@@ -10,10 +12,10 @@ import kotlinx.serialization.Serializable
  */
 
 @Serializable
-enum class Gender(val label: String) { UNSET("未填写"), FEMALE("女"), MALE("男"), PRIVATE("不愿透露") }
+enum class Gender(val label: String) { UNSET(tr("未填写")), FEMALE(tr("女")), MALE(tr("男")), PRIVATE(tr("不愿透露")) }
 
 @Serializable
-enum class SoundMode(val label: String) { SOFT("轻柔提示音"), DING("萌叮铃铛声"), PET("宠物叫声"), SILENT("静音（只震动）") }
+enum class SoundMode(val label: String) { SOFT(tr("轻柔提示音")), DING(tr("萌叮铃铛声")), PET(tr("宠物叫声")), SILENT(tr("静音（只震动）")) }
 
 @Serializable
 data class Meal(val label: String, val time: String)
@@ -45,6 +47,10 @@ data class Settings(
     val waterGoalMl: Int = 2000,
     val cupMl: Int = 250,
     val waterIntervalMin: Int = 90,
+    /** 喝水按进度提醒：从上一杯起算，剩的时间不够就勤一点（logic/WaterPlan.kt）；关掉就是固定间隔 */
+    val waterSmart: Boolean = true,
+    /** 自动食盆：部屋里的宠物饿了自己吃库存（logic/Feeding.kt） */
+    val autoBowl: Boolean = false,
     val waterOn: Boolean = true,
     val mealOn: Boolean = true,
     val sleepOn: Boolean = true,
@@ -77,8 +83,8 @@ data class Settings(
     val phrases: List<String> = DEFAULT_PHRASES,
     /** 界面主题，见 ui/Themes.kt */
     val uiTheme: String = "classic",
-    /** 弹窗、提示、按钮、开关等控件的画风：cream 奶油气泡 / comic 漫画贴纸 / line 清新线条 / pixel 像素游戏（ui/Md.kt） */
-    val uiStyle: String = "cream",
+    /** 弹窗、提示、按钮、开关等控件的画风：cream 奶油气泡 / comic 漫画贴纸 / line 清新线条 / pixel 像素游戏（ui/Md.kt）。5.0.2 起新装默认像素，老用户存着自己选的，不受影响 */
+    val uiStyle: String = "pixel",
     /** 饭点时桌面宠物冒气泡提醒（点气泡就记这一餐） */
     val mealBubble: Boolean = true,
     /** 桌面宠物怎么跑：off 不跑；cross 横穿屏幕；edges 绕屏幕四条边跑 */
@@ -144,6 +150,8 @@ data class Pet(
     val hydration: Float = 80f,
     val exp: Int = 0,
     val sleeping: Boolean = false,
+    /** 是你哄睡的：睡到精神好（体力 80）才自己醒；累趴下的睡到 30 就醒 */
+    val lulled: Boolean = false,
     val adoptedAt: Long = 0,
     /** 旧版（0.3.0 开发中）的单件服装字段，读到后会迁移到 wearing */
     val outfit: String? = null,
@@ -187,6 +195,9 @@ data class Economy(
     val points: Int = 0,
     val lastCheckIn: String? = null,
     val checkInStreak: Int = 0,
+    /** 补签卡：哪个月（yyyy-MM）用了几张，每月 2 张、不累积（logic/Economy.kt） */
+    val makeupMonth: String = "",
+    val makeupUsed: Int = 0,
     val waterStreak: Int = 0,
     val lastWaterGoalDay: String? = null,
     val sleepStreak: Int = 0,
@@ -218,6 +229,13 @@ data class Economy(
 @Serializable
 data class Snooze(val kind: String, val at: Long, val extra: String = "")
 
+/** 回忆相册的一条（logic/PetGrowth.kt）。名字、物种、穿着存当时的；title 为空的只是占位，不显示 */
+@Serializable
+data class PetMemory(
+    val key: String, val t: Long, val petId: String, val name: String, val species: String,
+    val title: String = "", val worn: List<String> = emptyList(),
+)
+
 @Serializable
 data class ConfigState(
     val profile: Profile = Profile(),
@@ -234,12 +252,19 @@ data class ConfigState(
     val alarmAt: Long = 0,
     /** 最近一次排闹钟是什么时候（判断「应响未响」时，这之前改过的提醒不算漏） */
     val scheduledAt: Long = 0,
+    /** 最近一次导出（或导入）备份的时间；首页的备份提示上次点掉的时间 */
+    val lastBackupAt: Long = 0,
+    val backupAskAt: Long = 0,
+    /** 回忆相册 */
+    val album: List<PetMemory> = emptyList(),
+    /** 看过（或装的时候就是）哪一版的更新日志；和现在的版本不同就弹一次「更新了什么」 */
+    val seenVersion: String = "",
 )
 
 // ---------------- 个人敏感数据 ----------------
 
 @Serializable
-data class WaterLog(val t: Long, val ml: Int)
+data class WaterLog(val t: Long, val ml: Int, /** 喝的是什么，见 logic/WaterPlan.kt 的 Drinks */ val kind: String = "water")
 
 @Serializable
 data class MealLog(val day: String, val label: String, val t: Long, val note: String = "")
@@ -282,7 +307,7 @@ data class PrivateState(
 
 /**
  * 自定义提醒（需求 C）。时间方式二选一：fixed 每天几个固定时刻（times）；interval 在 from–to 时段里每隔 everyMin 分钟。
- * 重复：daily 每天 / workdays 工作日 / weekdays 自选周几（1 = 周一 … 7 = 周日）。endDate 之后不再提醒。
+ * 重复：daily 每天 / workdays 工作日（含法定放假和调休，logic/Workdays.kt） / weekdays 自选周几（1 = 周一 … 7 = 周日）。endDate 之后不再提醒。
  */
 @Serializable
 data class CustomReminder(
@@ -345,11 +370,11 @@ data class Block(
 
 @Serializable
 enum class Repeat(val label: String) {
-    ONCE("仅一次"), DAILY("每天"), WORKDAYS("工作日"), WEEKENDS("休息日"), DATES("特定日期")
+    ONCE(tr("仅一次")), DAILY(tr("每天")), WORKDAYS(tr("工作日")), WEEKENDS(tr("休息日")), DATES(tr("特定日期"))
 }
 
 @Serializable
-enum class RemindMode(val label: String) { BUBBLE("仅弹气泡"), BUBBLE_SOUND("气泡 + 叫声 + 震动") }
+enum class RemindMode(val label: String) { BUBBLE(tr("仅弹气泡")), BUBBLE_SOUND(tr("气泡 + 叫声 + 震动")) }
 
 @Serializable
 data class NoteReminder(
@@ -376,5 +401,9 @@ data class Note(
     val reminder: NoteReminder? = null,
 )
 
+/** 回收站里的便签（logic/NoteTrash.kt） */
 @Serializable
-data class NotesState(val notes: List<Note> = emptyList())
+data class TrashedNote(val note: Note, val deletedAt: Long)
+
+@Serializable
+data class NotesState(val notes: List<Note> = emptyList(), val trash: List<TrashedNote> = emptyList())

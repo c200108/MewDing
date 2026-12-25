@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -54,7 +56,7 @@ fun Joystick(
     val mint = P.mint
     Canvas(
         modifier.size(size)
-            .semantics { contentDescription = if (enabled) "遥控杆：按住拖动让宠物行走" else "遥控杆：先带一只宠物出门" }
+            .semantics { contentDescription = if (enabled) tr("遥控杆：按住拖动让宠物行走") else tr("遥控杆：先带一只宠物出门") }
             .pointerInput(enabled) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)

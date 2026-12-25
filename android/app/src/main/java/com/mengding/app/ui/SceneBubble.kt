@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -190,7 +192,7 @@ class AssetSkin(
 
 /** 气泡样式表：五套都从 assets/bubbles/<key>/ 读；读不到（文件缺了、坏了）就退回代码画的奶油 CreamSkin */
 object BubbleSkins {
-    val styles = listOf("cream" to "奶油可爱", "comic" to "卡通漫画", "line" to "简约线条", "ink" to "国漫水墨", "pixel" to "像素复古")
+    val styles = listOf("cream" to tr("奶油可爱"), "comic" to tr("卡通漫画"), "line" to tr("简约线条"), "ink" to tr("国漫水墨"), "pixel" to tr("像素复古"))
     private val cache = HashMap<String, BubbleSkin>()
 
     fun of(ctx: android.content.Context, key: String): BubbleSkin = synchronized(cache) {

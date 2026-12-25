@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
@@ -46,16 +48,16 @@ import com.mengding.app.pet.PetService
 
 /** 提醒类型的中文名（体检里「下一个闹钟是什么提醒」） */
 private fun kindName(k: Kind, extra: String): String = when (k) {
-    Kind.WATER -> "喝水"
-    Kind.MEAL -> extra.ifBlank { "吃饭" }
-    Kind.SLEEP_PRE -> "睡前 30 分钟"
-    Kind.SLEEP -> "睡觉"
-    Kind.MORNING -> "早上补记睡眠"
-    Kind.PERIOD_SOON, Kind.PERIOD_CARE -> "经期"
-    Kind.CARE_SOON, Kind.CARE_TIP -> "关心 TA"
-    Kind.NOTE -> "便签"
-    Kind.CUSTOM -> Store.priv.customs.firstOrNull { it.id == extra.substringBefore('|') }?.name ?: "自定义"
-    Kind.TEST -> "测试"
+    Kind.WATER -> tr("喝水")
+    Kind.MEAL -> tr(extra).ifBlank { tr("吃饭") }
+    Kind.SLEEP_PRE -> tr("睡前 30 分钟")
+    Kind.SLEEP -> tr("睡觉")
+    Kind.MORNING -> tr("早上补记睡眠")
+    Kind.PERIOD_SOON, Kind.PERIOD_CARE -> tr("经期")
+    Kind.CARE_SOON, Kind.CARE_TIP -> tr("关心 TA")
+    Kind.NOTE -> tr("便签")
+    Kind.CUSTOM -> Store.priv.customs.firstOrNull { it.id == extra.substringBefore('|') }?.name ?: tr("自定义")
+    Kind.TEST -> tr("测试")
 }
 
 /**
@@ -71,12 +73,12 @@ fun HealthPage() {
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { tick++; Reminders.missedNotice.value = false; onPauseOrDispose { } }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
-    PageScaffold("提醒体检") { androidx.compose.runtime.key(tick) {
-        Text("红灯的点「去打开」修一下；全绿了提醒就能准时响。", fontSize = 13.sp, color = P.sub)
+    PageScaffold(tr("提醒体检")) { androidx.compose.runtime.key(tick) {
+        Text(tr("红灯的点「去打开」修一下；全绿了提醒就能准时响。"), fontSize = 13.sp, color = P.sub)
         Gap(10.dp)
         MCard(padding = 12.dp) {
             val notif = Perms.notifications(ctx)
-            Check("通知权限", if (notif) "已允许" else "关着的话所有提醒都看不到", notif) {
+            Check(tr("通知权限"), if (notif) tr("已允许") else tr("关着的话所有提醒都看不到"), notif) {
                 if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 else runCatching { ctx.startActivity(Perms.notifSettingsIntent(ctx)) }
             }
@@ -87,13 +89,13 @@ fun HealthPage() {
             val silentMode = cfg.settings.sound == SoundMode.SILENT
             val chOff = ch == null || ch.importance == NotificationManager.IMPORTANCE_NONE
             val chQuiet = !chOff && !silentMode && (ch!!.importance < NotificationManager.IMPORTANCE_DEFAULT || ch.sound == null)
-            listOf("喝水", "吃饭", "睡觉", "经期", "自定义").forEach { k ->
+            listOf(tr("喝水"), tr("吃饭"), tr("睡觉"), tr("经期"), tr("自定义")).forEach { k ->
                 Divider()
-                Check("$k 提醒渠道",
+                Check(tr("{0} 提醒渠道", k),
                     when {
-                        chOff -> "「${ch?.name ?: "提醒"}」被关掉了"
-                        chQuiet -> "「${ch!!.name}」被设成静音或低优先级"
-                        else -> "「${ch!!.name}」正常" + if (silentMode) "（你选了静音，只震动）" else ""
+                        chOff -> tr("「{0}」被关掉了", ch?.name ?: tr("提醒"))
+                        chQuiet -> tr("「{0}」被设成静音或低优先级", ch!!.name)
+                        else -> tr("「{0}」正常", ch!!.name) + if (silentMode) tr("（你选了静音，只震动）") else ""
                     }, !chOff && !chQuiet) {
                     runCatching {
                         ctx.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
@@ -103,58 +105,58 @@ fun HealthPage() {
             }
             Divider()
             val exact = Perms.exactAlarm(ctx)
-            Check("精确闹钟", if (exact) "已允许，提醒准点响" else "没开的话可能晚几分钟到十几分钟", exact) {
+            Check(tr("精确闹钟"), if (exact) tr("已允许，提醒准点响") else tr("没开的话可能晚几分钟到十几分钟"), exact) {
                 runCatching { ctx.startActivity(Perms.exactAlarmIntent(ctx)) }
             }
             Divider()
             val battery = Perms.battery(ctx)
-            Check("忽略电池优化", if (battery) "已允许" else "省电时系统可能把提醒关掉", battery) {
+            Check(tr("忽略电池优化"), if (battery) tr("已允许") else tr("省电时系统可能把提醒关掉"), battery) {
                 runCatching { ctx.startActivity(Perms.batteryIntent(ctx)) }
             }
         }
-        SectionTitle("后台和闹钟")
+        SectionTitle(tr("后台和闹钟"))
         MCard(padding = 12.dp) {
             val wanted = PetService.wanted()
             val running = PetService.instance != null
-            Check("常驻宠物服务", when {
-                !wanted -> "没开通知栏宠物 / 桌面宠物（不影响提醒）"
-                running -> "正在运行"
-                else -> "没在运行，桌面宠物和到点气泡出不来"
-            }, if (!wanted) null else running, action = "一键重启") {
-                PetService.sync(ctx); tick++; toast("已经重新启动")
+            Check(tr("常驻宠物服务"), when {
+                !wanted -> tr("没开通知栏宠物 / 桌面宠物（不影响提醒）")
+                running -> tr("正在运行")
+                else -> tr("没在运行，桌面宠物和到点气泡出不来")
+            }, if (!wanted) null else running, action = tr("一键重启")) {
+                PetService.sync(ctx); tick++; toast(tr("已经重新启动"))
             }
             Divider()
             val pending = Reminders.alarmPending(ctx)
             val next = Reminders.upcoming(cfg, Store.priv, Time.now()).firstOrNull()
             val ok = pending && cfg.alarmAt > Time.now()
-            Check("下一个闹钟", when {
-                !ok -> "没排上（可能被系统清理了）"
-                next != null && next.at <= cfg.alarmAt + 60_000L -> "${Time.hm(next.at)} · ${kindName(next.kind, next.extra)}提醒"
-                else -> "${Time.hm(cfg.alarmAt)} 醒来检查一次（12 小时内没有提醒）"
-            }, ok, action = "一键重排") {
-                Reminders.reschedule(ctx); tick++; toast("已经重新排好")
+            Check(tr("下一个闹钟"), when {
+                !ok -> tr("没排上（可能被系统清理了）")
+                next != null && next.at <= cfg.alarmAt + 60_000L -> tr("{0} · {1}提醒", Time.hm(next.at), kindName(next.kind, next.extra))
+                else -> tr("{0} 醒来检查一次（12 小时内没有提醒）", Time.hm(cfg.alarmAt))
+            }, ok, action = tr("一键重排")) {
+                Reminders.reschedule(ctx); tick++; toast(tr("已经重新排好"))
             }
             Divider()
             // 模拟器、部分小牌子读到的厂商是 unknown / 空，就只写「手机」
-            val brand = Perms.vendorName().takeUnless { it.isBlank() || it.equals("unknown", true) } ?: "手机"
-            Check("$brand 自启动 / 后台锁定", if (cfg.settings.autostartChecked) "你已确认设置好" else
-                "系统不让 App 自己查，去设置页允许自启动、在最近任务里锁定萌叮，然后回来打勾",
-                cfg.settings.autostartChecked, action = "去设置") {
+            val brand = Perms.vendorName().takeUnless { it.isBlank() || it.equals("unknown", true) } ?: tr("手机")
+            Check(tr("{0} 自启动 / 后台锁定", brand), if (cfg.settings.autostartChecked) tr("你已确认设置好") else
+                tr("系统不让 App 自己查，去设置页允许自启动、在最近任务里锁定萌叮，然后回来打勾"),
+                cfg.settings.autostartChecked, action = tr("去设置")) {
                 runCatching { ctx.startActivity(Perms.vendorAutostart(ctx) ?: Perms.appDetails(ctx)) }
                     .onFailure { runCatching { ctx.startActivity(Perms.appDetails(ctx)) } }
             }
-            ToggleRow("我已经设置好自启动和后台锁定", checked = cfg.settings.autostartChecked) { v ->
+            ToggleRow(tr("我已经设置好自启动和后台锁定"), checked = cfg.settings.autostartChecked) { v ->
                 Store.update { it.copy(settings = it.settings.copy(autostartChecked = v)) }
             }
         }
-        SectionTitle("发一条测试提醒")
+        SectionTitle(tr("发一条测试提醒"))
         MCard(padding = 12.dp) {
-            Text("和真提醒走同一条路：排进系统闹钟 → 到点发通知、桌面宠物冒气泡。锁屏、切到桌面等它响，就知道提醒通不通。",
+            Text(tr("和真提醒走同一条路：排进系统闹钟 → 到点发通知、桌面宠物冒气泡。锁屏、切到桌面等它响，就知道提醒通不通。"),
                 fontSize = 13.sp, color = P.sub)
             Gap(10.dp)
             HRow {
-                Pill("10 秒后", false) { Reminders.test(ctx, 10); toast("10 秒后响，可以先回到桌面") }
-                Pill("1 分钟后", false) { Reminders.test(ctx, 60); toast("1 分钟后响，可以先锁屏") }
+                Pill(tr("10 秒后"), false) { Reminders.test(ctx, 10); toast(tr("10 秒后响，可以先回到桌面")) }
+                Pill(tr("1 分钟后"), false) { Reminders.test(ctx, 60); toast(tr("1 分钟后响，可以先锁屏")) }
             }
         }
     } }
@@ -162,7 +164,7 @@ fun HealthPage() {
 
 /** 一项检查：左边红 / 绿灯（null = 灰，不影响），右边「去打开」 */
 @Composable
-private fun Check(title: String, desc: String, ok: Boolean?, action: String = "去打开", onFix: () -> Unit) {
+private fun Check(title: String, desc: String, ok: Boolean?, action: String = tr("去打开"), onFix: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(12.dp).clip(CircleShape).background(when (ok) { true -> Color(0xFF3CC08A); false -> Color(0xFFE5606F); null -> P.line }))
         Spacer(Modifier.width(12.dp))
@@ -174,8 +176,8 @@ private fun Check(title: String, desc: String, ok: Boolean?, action: String = "�
         if (ok != true) Text(action, Modifier.mdTag(if (ok == false) P.pink else P.mint)
             .clickable(onClick = onFix).padding(horizontal = 10.dp, vertical = 5.dp),
             fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (ok == false) P.pink else P.mintDeep)
-        else Text(if (action == "一键重启" || action == "一键重排") action else "正常", Modifier.clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = action == "一键重启" || action == "一键重排", onClick = onFix).padding(horizontal = 10.dp, vertical = 5.dp),
+        else Text(if (action == tr("一键重启") || action == tr("一键重排")) action else tr("正常"), Modifier.clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = action == tr("一键重启") || action == tr("一键重排"), onClick = onFix).padding(horizontal = 10.dp, vertical = 5.dp),
             fontSize = 13.sp, color = P.mintDeep)
     }
 }

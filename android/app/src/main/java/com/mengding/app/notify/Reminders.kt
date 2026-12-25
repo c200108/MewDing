@@ -41,18 +41,7 @@ object Reminders {
 
             if (s.waterOn) {
                 val off = isToday && st.daily.date == day.toString() && st.daily.waterOff
-                val reached = isToday && p.water.filter { Time.dateOf(it.t) == today }.sumOf { it.ml } >= s.waterGoalMl
-                if (!off && !reached) {
-                    var t = wake.plusMinutes(s.waterIntervalMin.toLong())
-                    var guard = 0
-                    while (guard++ < 48 && Time.inWindow(t, wake, sleep.minusMinutes(20))) {
-                        val inQuiet = s.quietOn && Time.inWindow(t, Time.parse(s.quietStart), Time.parse(s.quietEnd))
-                        if (!inQuiet) out += Due(Kind.WATER, Time.at(day, t))
-                        val next = t.plusMinutes(s.waterIntervalMin.toLong())
-                        if (next < t) break
-                        t = next
-                    }
-                }
+                if (!off) com.mengding.app.logic.WaterPlan.times(s, p, day, wake, sleep).forEach { out += Due(Kind.WATER, it) }
             }
             if (s.mealOn) {
                 for (m in st.profile.meals) {
@@ -109,12 +98,16 @@ object Reminders {
         return out.filter { it.at > from && it.at <= until }.sortedBy { it.at }
     }
 
-    /** 便签提醒在这一天要不要响。工作日 = 周一到周五，休息日 = 周六周日（暂不含法定节假日调休） */
+    /** 打卡后，同一件事还没响的「稍后提醒」就不用再响了。extra 用来再挑是哪一餐、哪条自定义提醒 */
+    fun withoutSnooze(list: List<com.mengding.app.data.Snooze>, kinds: Set<Kind>, extra: (String) -> Boolean = { true }) =
+        list.filterNot { z -> kinds.any { it.name == z.kind } && extra(z.extra) }
+
+    /** 便签提醒在这一天要不要响。工作日和休息日按法定放假、调休算（logic/Workdays.kt） */
     fun noteOn(r: com.mengding.app.data.NoteReminder, day: LocalDate): Boolean = when (r.repeat) {
         com.mengding.app.data.Repeat.ONCE -> r.date == day.toString()
         com.mengding.app.data.Repeat.DAILY -> true
-        com.mengding.app.data.Repeat.WORKDAYS -> day.dayOfWeek.value <= 5
-        com.mengding.app.data.Repeat.WEEKENDS -> day.dayOfWeek.value >= 6
+        com.mengding.app.data.Repeat.WORKDAYS -> com.mengding.app.logic.Workdays.isWorkday(day)
+        com.mengding.app.data.Repeat.WEEKENDS -> !com.mengding.app.logic.Workdays.isWorkday(day)
         com.mengding.app.data.Repeat.DATES -> day.toString() in r.dates
     }
 
@@ -198,13 +191,18 @@ object Reminders {
 
     fun nextTime(): Long? = upcoming(Store.cfg, Store.priv, Time.now()).firstOrNull()?.at
 
+    /**
+     * 从哪个时刻往后找该响的。太久没检查（关机、被杀），只补发最近 10 分钟的，免得一下子弹一堆；
+     * 手机时间往回拨过（上次检查在「将来」）也按最近 10 分钟算，不然要等时间追上来才会再响。
+     */
+    fun fireFrom(lastCheck: Long, now: Long): Long = maxOf(lastCheck.takeIf { it <= now } ?: 0L, now - 10 * 60_000L)
+
     /** 闹钟响了：把到点的提醒都发出去 */
     fun fire(ctx: Context) {
         val now = Time.now()
         Store.update { PetSim.simulate(it, now) }
         val st = Store.cfg
-        // 太久没检查（关机、被杀），只补发最近 10 分钟的，免得一下子弹一堆
-        val from = maxOf(st.lastAlarmCheck, now - 10 * 60_000L)
+        val from = fireFrom(st.lastAlarmCheck, now)
         val due = upcoming(st, Store.priv, from).filter { it.at <= now + 60_000L }
         // 同类只发最新的一条
         due.groupBy { it.kind to it.extra }.values.map { it.last() }.forEach { Notifier.remind(ctx, it) }

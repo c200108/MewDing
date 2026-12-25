@@ -1,20 +1,27 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,12 +44,13 @@ import androidx.compose.ui.unit.sp
 import com.mengding.app.data.Store
 import com.mengding.app.logic.Actions
 import com.mengding.app.logic.Catalog
+import com.mengding.app.logic.Festivals
 import com.mengding.app.logic.PetSim
 import com.mengding.app.pet.Foods
 
 /**
  * 商店（底部标签）：食物 / 饮料 / 服装三类，每类一个像素分类图标。
- * 食物和饮料买了放进"库存"，喂宠物时先用库存；服装买了放进衣柜。价格按实际价值：清水 1 萌点、蛋糕 12 萌点、披风 200 萌点。
+ * 食物和饮料买了放进"库存"，喂宠物时先用库存；服装买了放进衣柜。价格按实际价值：清水 1 萌点、蛋糕 12 萌点、小皇冠 300 萌点。
  */
 @Composable
 fun ShopScreen() {
@@ -50,19 +58,19 @@ fun ShopScreen() {
     var cat by rememberSaveable { mutableStateOf(Nav.shopCategory) }
     // 从首页"食物 / 饮料 / 服装"按钮进来时切到对应分类
     androidx.compose.runtime.LaunchedEffect(Nav.shopCategory) { cat = Nav.shopCategory }
-    CoachFor("shop", listOf(Coach.Tip("shop_bulk", "一次买 5 个打八折，买了放进库存，喂宠物时先用库存")))
-    PageScaffold("商店") {
+    CoachFor("shop", listOf(Coach.Tip("shop_bulk", tr("一次买 5 个打八折，买了放进库存，喂宠物时先用库存"))))
+    PageScaffold(tr("商店")) {
         HRow {
-            Text("我的萌点", fontSize = 14.sp, color = P.sub)
-            PixelImg("adv_coin_0", 20.dp)
+            Text(tr("我的萌点"), fontSize = 14.sp, color = P.sub)
+            PointsIcon(20.dp)
             Text("${cfg.economy.points}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = P.ink)
             Spacer(Modifier.weight(1f))
-            Text("签到、打卡、玩小游戏攒萌点", fontSize = 11.sp, color = P.sub)
+            Text(tr("签到、打卡、玩小游戏攒萌点"), fontSize = 11.sp, color = P.sub)
         }
         Gap(10.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf(Triple("food", "食物", "cat_food"), Triple("drink", "饮料", "cat_drink"), Triple("outfit", "服装", "cat_outfit"),
-                Triple("game", "游戏", "cat_game"))
+            listOf(Triple("food", tr("食物"), "cat_food"), Triple("drink", tr("饮料"), "cat_drink"), Triple("outfit", tr("服装"), "cat_outfit"),
+                Triple("game", tr("游戏"), "cat_game"))
                 .forEach { (k, label, icon) ->
                     val sel = cat == k
                     Column(
@@ -72,7 +80,7 @@ fun ShopScreen() {
                     ) {
                         ShopIcon(icon, 44.dp)
                         Text(label, fontSize = 14.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                            color = if (sel) P.mintDeep else P.ink)
+                            color = if (sel) tagInk() else P.ink)
                     }
                 }
         }
@@ -96,43 +104,67 @@ private fun ShopIcon(name: String, size: androidx.compose.ui.unit.Dp) {
     Image(img, null, Modifier.size(size), filterQuality = FilterQuality.None)
 }
 
-/** 食物 / 饮料货架：像素图标、效果、谁最爱吃、价格、库存 */
+internal val FOOD_ALL = tr("全部")
+internal val FOOD_FAV = tr("最爱")
+
+internal fun Foods.Item.inGroup(g: String, species: String?) =
+    g == FOOD_ALL || (g == FOOD_FAV && species != null && species in favorite) || group == g
+
+/** 食物、饮料上面的一排筛选：全部 / 它最爱的 / 各个分组。货架和部屋里的喂食卡片共用 */
+@Composable
+internal fun FoodGroupPills(drink: Boolean, species: String?, picked: String, onPick: (String) -> Unit) {
+    val groups = Foods.groups(LocalContext.current, drink)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        (listOf(FOOD_ALL) + (if (species != null) listOf(FOOD_FAV) else emptyList()) + groups).forEach { g -> Pill(g, picked == g) { onPick(g) } }
+    }
+}
+
+/** 食物 / 饮料货架：分组筛选、像素图标、效果、谁最爱吃、价格、库存 */
 @Composable
 private fun FoodShop(drink: Boolean) {
     val ctx = LocalContext.current
     val toast = toaster()
     val cfg by Store.config.collectAsState()
     val pet = PetSim.outing(cfg)
-    Text(if (drink) "饮料补水分，有的还能补体力。" else "食物补饱食，蛋糕还能补体力。" +
-        " 买了放进库存，在宠物部屋喂它时先用库存；一次买 5 个打八折。", fontSize = 12.sp, color = P.sub)
+    var group by rememberSaveable(drink) { mutableStateOf(FOOD_ALL) }
+    Text((if (drink) tr("饮料补水分，有的还能补体力。") else tr("食物补饱食，甜点还能补体力。节日食物到了节日那几天半价。")) +
+        tr("买了放进库存，在宠物部屋喂它时先用库存；一次买 5 个打八折。"), fontSize = 12.sp, color = P.sub)
     Gap(8.dp)
-    val firstKey = Foods.all(ctx).filter { it.drink == drink }.minByOrNull { it.price }?.key
-    Foods.all(ctx).filter { it.drink == drink }.sortedBy { it.price }.chunked(2).forEach { pair ->
-      Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    FoodGroupPills(drink, pet?.species, group) { group = it }
+    Gap(10.dp)
+    val shelf = Foods.all(ctx).filter { it.drink == drink }.sortedBy { it.price }
+    val shown = shelf.filter { it.inGroup(group, pet?.species) }
+    val firstKey = shown.firstOrNull()?.key
+    shown.chunked(2).forEach { pair ->
+      Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         pair.forEach { f ->
             val have = cfg.economy.pantry[f.key] ?: 0
             val fav = pet != null && pet.species in f.favorite
+            val price = Foods.price(f)
+            val sale = Festivals.sale(f.key)?.let { tr(it) }
             Column(
-                Modifier.weight(1f).padding(end = 3.dp, bottom = 3.dp).mdTile(fav, P.pink, radius = 20.dp).padding(10.dp),
+                Modifier.weight(1f).fillMaxHeight().padding(end = 3.dp, bottom = 3.dp).mdTile(fav, P.pink, radius = 20.dp).padding(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
                     PixelIcon(f.key, 64.dp, food = true)
-                    if (have > 0) Text("×$have", Modifier.align(Alignment.BottomEnd).mdTag().padding(horizontal = 5.dp), fontSize = 11.sp, color = P.mintDeep)
-                    if (fav) Icon(Ic.Heart, "最爱", Modifier.align(Alignment.TopEnd).size(16.dp), tint = P.pink)
+                    if (have > 0) Text("×$have", Modifier.align(Alignment.BottomEnd).mdTag().padding(horizontal = 5.dp), fontSize = 11.sp, color = tagInk())
+                    if (fav) Icon(Ic.Heart, tr("最爱"), Modifier.align(Alignment.TopEnd).size(16.dp), tint = P.pink)
                 }
                 Text(f.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
                 Text(Foods.effect(f, pet?.species), fontSize = 11.sp, color = P.sub, textAlign = TextAlign.Center, maxLines = 2)
                 if (f.favorite.isNotEmpty()) {
-                    Text(f.favorite.joinToString("、") { Catalog.of(it).name } + "最爱", fontSize = 10.sp, color = P.pink,
+                    Text(f.favorite.joinToString(tr("、")) { Catalog.of(it).name } + tr("最爱"), fontSize = 10.sp, color = P.pink,
                         textAlign = TextAlign.Center, maxLines = 2)
                 }
+                if (sale != null) Text(tr("{0}半价，原价 {1}", sale, f.price), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = P.pink)
+                Spacer(Modifier.weight(1f))   // 同一排两张卡片一样高，价格按钮对齐
                 Gap(6.dp)
-                PriceButton(f.price, Modifier.fillMaxWidth()) { toast(Actions.buyFood(ctx, f.key, 1)) }
+                PriceButton(price, Modifier.fillMaxWidth()) { toast(Actions.buyFood(ctx, f.key, 1)) }
                 Gap(4.dp)
-                PriceButton(com.mengding.app.logic.Economy.bulkPrice(f.price, 5),
+                PriceButton(com.mengding.app.logic.Economy.bulkPrice(price, 5),
                     Modifier.fillMaxWidth().then(if (f.key == firstKey) Modifier.coachTarget("shop_bulk") else Modifier),
-                    label = "5个 八折", primary = false) {
+                    label = tr("5个 八折"), primary = false) {
                     toast(Actions.buyFood(ctx, f.key, 5))
                 }
             }
@@ -147,7 +179,7 @@ private fun FoodShop(drink: Boolean) {
 private fun GameItemShop() {
     val toast = toaster()
     val cfg by Store.config.collectAsState()
-    Text("萌宠连连看的道具。在这里买是原价，一次买 5 个打八折；游戏里用完了临时买要贵两成。", fontSize = 12.sp, color = P.sub)
+    Text(tr("萌宠连连看的道具。在这里买是原价，一次买 5 个打八折；游戏里用完了临时买要贵两成。"), fontSize = 12.sp, color = P.sub)
     Gap(8.dp)
     com.mengding.app.logic.GameItems.all.chunked(2).forEach { pair ->
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -159,20 +191,20 @@ private fun GameItemShop() {
                 ) {
                     Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                         PixelImg(it.icon, 56.dp)
-                        if (have > 0) Text("×$have", Modifier.align(Alignment.BottomEnd).mdTag().padding(horizontal = 5.dp), fontSize = 11.sp, color = P.mintDeep)
+                        if (have > 0) Text("×$have", Modifier.align(Alignment.BottomEnd).mdTag().padding(horizontal = 5.dp), fontSize = 11.sp, color = tagInk())
                     }
                     Text(it.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
                     Text(it.desc, fontSize = 11.sp, color = P.sub, textAlign = TextAlign.Center, maxLines = 2)
-                    Text("游戏里临时买 ${com.mengding.app.logic.GameItems.tempPrice(it)} 萌点", fontSize = 10.sp, color = P.pink)
+                    Text(tr("游戏里临时买 {0} 萌点", com.mengding.app.logic.GameItems.tempPrice(it)), fontSize = 10.sp, color = P.pink)
                     Gap(6.dp)
                     PriceButton(it.price, Modifier.fillMaxWidth()) {
                         val m = com.mengding.app.logic.GameItems.buy(it, 1); toast(m)
-                        if (m.startsWith("买了")) GameAudio.play("buy")
+                        if (m.startsWith(tr("买了"))) GameAudio.play("buy")
                     }
                     Gap(4.dp)
-                    PriceButton(com.mengding.app.logic.Economy.bulkPrice(it.price, 5), Modifier.fillMaxWidth(), label = "5个 八折", primary = false) {
+                    PriceButton(com.mengding.app.logic.Economy.bulkPrice(it.price, 5), Modifier.fillMaxWidth(), label = tr("5个 八折"), primary = false) {
                         val m = com.mengding.app.logic.GameItems.buy(it, 5); toast(m)
-                        if (m.startsWith("买了")) GameAudio.play("buy")
+                        if (m.startsWith(tr("买了"))) GameAudio.play("buy")
                     }
                 }
             }

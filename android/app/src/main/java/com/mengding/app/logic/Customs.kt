@@ -15,10 +15,10 @@ object Customs {
     data class Template(val name: String, val icon: String, val make: (String) -> CustomReminder)
 
     val templates = listOf(
-        Template("吃药", "pill") { CustomReminder(it, "吃药", "pill", times = listOf("08:30", "20:30")) },
-        Template("久坐起来动一动", "stretch") { CustomReminder(it, "久坐起来动一动", "stretch", mode = "interval", everyMin = 60, from = "09:00", to = "18:00", repeat = "workdays") },
-        Template("护眼休息", "eye") { CustomReminder(it, "护眼休息", "eye", mode = "interval", everyMin = 45, from = "09:00", to = "22:00") },
-        Template("护肤", "skin") { CustomReminder(it, "护肤", "skin", times = listOf("07:50", "22:30")) },
+        Template(tr("吃药"), "pill") { CustomReminder(it, tr("吃药"), "pill", times = listOf("08:30", "20:30")) },
+        Template(tr("久坐起来动一动"), "stretch") { CustomReminder(it, tr("久坐起来动一动"), "stretch", mode = "interval", everyMin = 60, from = "09:00", to = "18:00", repeat = "workdays") },
+        Template(tr("护眼休息"), "eye") { CustomReminder(it, tr("护眼休息"), "eye", mode = "interval", everyMin = 45, from = "09:00", to = "22:00") },
+        Template(tr("护肤"), "skin") { CustomReminder(it, tr("护肤"), "skin", times = listOf("07:50", "22:30")) },
     )
 
     val icons = listOf("pill", "stretch", "eye", "skin", "bell")
@@ -29,7 +29,7 @@ object Customs {
         r.endDate?.let { e -> runCatching { LocalDate.parse(e) }.getOrNull()?.let { if (day.isAfter(it)) return false } }
         val dow = day.dayOfWeek.value
         return when (r.repeat) {
-            "workdays" -> dow <= 5
+            "workdays" -> Workdays.isWorkday(day)
             "weekdays" -> dow in r.weekdays
             else -> true
         }
@@ -66,7 +66,7 @@ object Customs {
         p.customs.filter { activeOn(it, day) && pending(it, p, day).isNotEmpty() }
 
     /** 通知标题：短名字说「该吃药啦」，长的直接用名字 */
-    fun title(r: CustomReminder) = if (r.name.length <= 4) "叮～该${r.name}啦" else "叮～${r.name}"
+    fun title(r: CustomReminder) = if (r.name.length <= 4) tr("叮～该{0}啦", r.name) else tr("叮～{0}", r.name)
 
     /** 提前打勾 / 完成：固定型销掉最早没完成的那个时刻（或指定的 slot），间隔型记一次 */
     fun slotToMark(r: CustomReminder, p: PrivateState, day: LocalDate, slot: String?): String {

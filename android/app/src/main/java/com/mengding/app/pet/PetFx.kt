@@ -52,7 +52,9 @@ object PetFx {
         if (isOuting) _transient.value?.let { if (it.until > now) return it.action }
         if (pet == null) return "idle"
         val woken = now < wokenUntil
-        if (!woken && (pet.sleeping || pet.stamina < 10)) return "exhausted"
+        // 累趴下的才显示没电；你哄睡的只是在睡觉
+        if (!woken && (pet.stamina < 10 || (pet.sleeping && pet.stamina < 30 && !pet.lulled))) return "exhausted"
+        if (!woken && pet.sleeping) return "sleep"
         if (isOuting) {
             if (Period.enabled(st) && Period.forecast(Store.priv).current != null) return "period"
             if (charging) return "charge"

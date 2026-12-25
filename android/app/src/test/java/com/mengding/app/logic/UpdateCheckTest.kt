@@ -56,6 +56,18 @@ class UpdateCheckTest {
         assertFalse(UpdateCheck.isNewer(noCode, "4.0.6-test", 33))   // 老版本不提示
     }
 
+    /** 2026-12-25 版本号重排：4.0.x → 0.4.x、5.x → 1.x。名字变小了，要靠 versionCode 认出新版 */
+    @Test fun renumberedReleaseStillUpdatesOldInstalls() {
+        val list = UpdateCheck.parse("[" + rel("v5.0.0-test", "versionCode: 55") + "," + rel("v1.1.0", "- 新增甲\n<!-- versionCode: 60 -->\n<!-- sha256: ${"d".repeat(64)} -->") + "]")
+        val top = UpdateCheck.latest(list)!!
+        assertEquals("1.1.0", top.versionName)
+        assertEquals("d".repeat(64), top.sha256)
+        assertTrue(UpdateCheck.isNewer(top, "5.0.0-test", 55))
+        assertTrue(UpdateCheck.isNewer(top, "4.0.26-test", 53))
+        assertFalse(UpdateCheck.isNewer(top, "1.1.0", 60))
+        assertEquals("- 新增甲", UpdateCheck.readableNotes(top.notes))
+    }
+
     @Test fun badJsonIsEmpty() {
         assertTrue(UpdateCheck.parse("not json").isEmpty())
         assertTrue(UpdateCheck.parse("{\"message\":\"API rate limit exceeded\"}").isEmpty())

@@ -33,4 +33,34 @@
         android:maxLines="1"
         android:textColor="#4A2C3C"
         android:textSize="11sp" />
+
+    <LinearLayout
+        android:id="@+id/water"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="2dp"
+        android:visibility="gone">
+
+        <ProgressBar
+            android:id="@+id/bar"
+            style="@android:style/Widget.Material.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="10dp"
+            android:progressTint="#4AA3E0" />
+
+        <TextView
+            android:id="@+id/drink"
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:layout_marginTop="2dp"
+            android:background="@drawable/widget_btn"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp" />
+    </LinearLayout>
 </LinearLayout>

@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -75,12 +77,12 @@ fun ConsentGate(act: MainActivity) {
         ) {
             Image(painterResource(LocalUiTheme.current.logo), null, Modifier.size(120.dp).clip(RoundedCornerShape(32.dp)))
             Gap(16.dp)
-            Text("萌叮", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = P.ink)
+            Text(tr("萌叮"), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = P.ink)
         }
         reading?.let { r ->
             BackHandler { reading = null }
             Column(Modifier.fillMaxSize().background(P.cream).statusBarsPadding().navigationBarsPadding()) {
-                MdTopBar(if (r == "terms") "用户服务协议" else "隐私政策", { reading = null })
+                MdTopBar(if (r == "terms") tr("用户服务协议") else tr("隐私政策"), { reading = null })
                 if (r == "terms") Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
                     TermsBody()
                     Gap(28.dp)
@@ -92,38 +94,38 @@ fun ConsentGate(act: MainActivity) {
         val link = TextLinkStyles(SpanStyle(color = P.mintDeep, fontWeight = FontWeight.Bold))
         val text = buildAnnotatedString {
             if (step == Consent.Step.ASK) {
-                append(if (updated) "我们更新了" else "欢迎使用萌叮！在开始之前，请你仔细阅读并同意")
-                withLink(LinkAnnotation.Clickable("terms", link) { reading = "terms" }) { append("《用户服务协议》") }
-                append("和")
-                withLink(LinkAnnotation.Clickable("privacy", link) { reading = "privacy" }) { append("《隐私政策》") }
-                append(if (updated) "，请阅读后确认。\n\n" else "。\n\n")
-                append("· 萌叮不需要注册，你的记录只保存在这台手机上，不会上传到服务器。\n")
-                append("· 通知、位置、麦克风等权限只在你用到对应功能时才申请，可以拒绝。\n")
-                append("· 只有查天气、检查更新、下载字体时才会联网，都由你主动触发。\n")
-                append("· 你可以随时在「我的 → 注销账号」删除全部数据。\n\n")
-                append("点「同意并继续」表示你已阅读并同意上述协议。")
+                append(if (updated) tr("我们更新了") else tr("欢迎使用萌叮！在开始之前，请你仔细阅读并同意"))
+                withLink(LinkAnnotation.Clickable("terms", link) { reading = "terms" }) { append(tr("《用户服务协议》")) }
+                append(tr("和"))
+                withLink(LinkAnnotation.Clickable("privacy", link) { reading = "privacy" }) { append(tr("《隐私政策》")) }
+                append(if (updated) tr("，请阅读后确认。\n\n") else tr("。\n\n"))
+                append(tr("· 萌叮不需要注册，你的记录只保存在这台手机上，不会上传到服务器。\n"))
+                append(tr("· 通知、位置、麦克风等权限只在你用到对应功能时才申请，可以拒绝。\n"))
+                append(tr("· 只有查天气、检查更新、下载字体时才会联网，都由你主动触发。\n"))
+                append(tr("· 你可以随时在「我的 → 注销账号」删除全部数据。\n\n"))
+                append(tr("点「同意并继续」表示你已阅读并同意上述协议。"))
             } else {
-                append("萌叮需要你同意")
-                withLink(LinkAnnotation.Clickable("terms", link) { reading = "terms" }) { append("《用户服务协议》") }
-                append("和")
-                withLink(LinkAnnotation.Clickable("privacy", link) { reading = "privacy" }) { append("《隐私政策》") }
-                append("后才能为你提供服务。\n\n我们承诺：不收集与功能无关的信息，你的记录只存在本机。\n\n")
-                withStyle(SpanStyle(color = P.sub)) { append("如果仍不同意，萌叮将退出，并且不会收集你的任何信息。") }
+                append(tr("萌叮需要你同意"))
+                withLink(LinkAnnotation.Clickable("terms", link) { reading = "terms" }) { append(tr("《用户服务协议》")) }
+                append(tr("和"))
+                withLink(LinkAnnotation.Clickable("privacy", link) { reading = "privacy" }) { append(tr("《隐私政策》")) }
+                append(tr("后才能为你提供服务。\n\n我们承诺：不收集与功能无关的信息，你的记录只存在本机。\n\n"))
+                withStyle(SpanStyle(color = P.sub)) { append(tr("如果仍不同意，萌叮将退出，并且不会收集你的任何信息。")) }
             }
         }
         MdDialog(
             onDismissRequest = { decline() },      // 返回键 = 不同意
             dismissOnOutside = false,
-            title = { Text(if (step == Consent.Step.ASK) (if (updated) "协议更新提示" else "用户协议与隐私政策") else "温馨提示") },
+            title = { Text(if (step == Consent.Step.ASK) (if (updated) tr("协议更新提示") else tr("用户协议与隐私政策")) else tr("温馨提示")) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(text, fontSize = 14.sp, color = P.ink, lineHeight = 21.sp)
                 }
             },
-            confirmButton = { TextButton({ agree() }) { Text("同意并继续") } },
+            confirmButton = { TextButton({ agree() }) { Text(tr("同意并继续")) } },
             dismissButton = {
                 TextButton({ decline() }) {
-                    Text(if (step == Consent.Step.ASK) "不同意" else "不同意并退出", color = Color.Unspecified)
+                    Text(if (step == Consent.Step.ASK) tr("不同意") else tr("不同意并退出"), color = Color.Unspecified)
                 }
             },
         )
@@ -136,36 +138,36 @@ fun EraseAccountPage() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var confirm by remember { mutableStateOf(false) }
     var working by remember { mutableStateOf(false) }
-    PageScaffold("注销账号") {
+    PageScaffold(tr("注销账号")) {
         MCard {
-            Text("萌叮的账号就是这台手机上的本机档案。注销后会彻底删除下面这些内容，并且无法恢复：",
+            Text(tr("萌叮的账号就是这台手机上的本机档案。注销后会彻底删除下面这些内容，并且无法恢复："),
                 fontSize = 14.sp, color = P.ink, fontWeight = FontWeight.Bold)
             Legal.ERASE_ITEMS.forEach { Gap(6.dp); Text("· $it", fontSize = 13.sp, color = P.ink) }
         }
         Gap(14.dp)
         MCard {
-            Text("云端数据", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = P.ink)
+            Text(tr("云端数据"), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = P.ink)
             Gap(4.dp)
-            Text("萌叮目前没有服务器，云端没有保存你的任何数据，注销后无需另外处理。", fontSize = 13.sp, color = P.sub)
+            Text(tr("萌叮目前没有服务器，云端没有保存你的任何数据，注销后无需另外处理。"), fontSize = 13.sp, color = P.sub)
             Gap(10.dp)
-            Text("注销完成后", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = P.ink)
+            Text(tr("注销完成后"), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = P.ink)
             Gap(4.dp)
-            Text("所有提醒、通知栏宠物和桌面悬浮宠物会立刻停止，萌叮会重新启动并回到首次使用的状态（会再次询问是否同意协议）。",
+            Text(tr("所有提醒、通知栏宠物和桌面悬浮宠物会立刻停止，萌叮会重新启动并回到首次使用的状态（会再次询问是否同意协议）。"),
                 fontSize = 13.sp, color = P.sub)
         }
         Gap(14.dp)
-        Text("想换手机或留个底，可以先去「隐私与数据」导出备份。", fontSize = 12.sp, color = P.sub)
+        Text(tr("想换手机或留个底，可以先去「隐私与数据」导出备份。"), fontSize = 12.sp, color = P.sub)
         Gap(8.dp)
-        GhostButton("先去导出备份", Modifier.fillMaxWidth(), icon = Ic.Box) { Nav.go("privacy") }
+        GhostButton(tr("先去导出备份"), Modifier.fillMaxWidth(), icon = Ic.Box) { Nav.go("privacy") }
         Gap(10.dp)
         MdButton({ confirm = true }, Modifier.fillMaxWidth().padding(top = 2.dp), enabled = !working, role = MdRole.PRIMARY) {
-            Text("注销账号", color = P.danger, fontWeight = FontWeight.Bold)
+            Text(tr("注销账号"), color = P.danger, fontWeight = FontWeight.Bold)
         }
     }
     if (confirm) MdConfirm(
-        title = "确定注销账号？",
-        message = "宠物、萌点、便签及图片视频、经期等健康记录、提醒和所有设置都会被永久删除，无法恢复。",
-        confirm = "确认注销", danger = true,
+        title = tr("确定注销账号？"),
+        message = tr("宠物、萌点、便签及图片视频、经期等健康记录、提醒和所有设置都会被永久删除，无法恢复。"),
+        confirm = tr("确认注销"), danger = true,
         onDismiss = { confirm = false },
         onConfirm = {
             confirm = false; working = true

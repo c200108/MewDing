@@ -1,5 +1,7 @@
 package com.mengding.app.notify
 
+import com.mengding.app.logic.tr
+
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -38,26 +40,26 @@ object Notifier {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         val ding = Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${ctx.packageName}/${R.raw.ding}")
         nm.createNotificationChannels(listOf(
-            NotificationChannel(CH_SOFT, "提醒（轻柔提示音）", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "喝水、吃饭、睡觉、经期提醒"
+            NotificationChannel(CH_SOFT, tr("提醒（轻柔提示音）"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = tr("喝水、吃饭、睡觉、经期提醒")
                 enableVibration(true)
             },
-            NotificationChannel(CH_DING, "提醒（萌叮铃铛声）", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "喝水、吃饭、睡觉、经期提醒"
+            NotificationChannel(CH_DING, tr("提醒（萌叮铃铛声）"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = tr("喝水、吃饭、睡觉、经期提醒")
                 setSound(ding, attrs)
                 enableVibration(true)
             },
-            NotificationChannel(CH_SILENT, "提醒（静音）", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "只震动，不出声"
+            NotificationChannel(CH_SILENT, tr("提醒（静音）"), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = tr("只震动，不出声")
                 setSound(null, null)
                 enableVibration(true)
             },
-            NotificationChannel(CH_PET, "通知栏宠物", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "通知栏里常驻的小宠物"
+            NotificationChannel(CH_PET, tr("通知栏宠物"), NotificationManager.IMPORTANCE_LOW).apply {
+                description = tr("通知栏里常驻的小宠物")
                 setShowBadge(false)
             },
-            NotificationChannel(CH_NOTE_QUIET, "便签提醒（仅气泡）", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "设成「仅弹气泡」的便签提醒，在通知栏留一条，不出声"
+            NotificationChannel(CH_NOTE_QUIET, tr("便签提醒（仅气泡）"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = tr("设成「仅弹气泡」的便签提醒，在通知栏留一条，不出声")
                 setSound(null, null)
                 enableVibration(false)
             },
@@ -66,8 +68,8 @@ object Notifier {
         // 到点既不响也不震（2026-10-22 小米 17 上反馈的问题）
         val names = com.mengding.app.logic.Catalog.all.associate { it.key to it.name }
         nm.createNotificationChannels(names.map { (k, n) ->
-            NotificationChannel(petChannel(k), "提醒（${n}叫声）", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "用${n}叫声 + 震动提醒"
+            NotificationChannel(petChannel(k), tr("提醒（{0}叫声）", n), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = tr("用{0}叫声 + 震动提醒", n)
                 setSound(Uri.parse("${ContentResolver.SCHEME_ANDROID_RESOURCE}://${ctx.packageName}/${com.mengding.app.pet.PetVoice.raw(k)}"), attrs)
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 140, 90, 200)
@@ -113,7 +115,7 @@ object Notifier {
         val note = Store.notesNow.notes.firstOrNull { it.id == noteId } ?: return
         val r = note.reminder ?: return
         val text = r.text.ifBlank { note.title }.ifBlank {
-            note.blocks.firstOrNull { it.text.isNotBlank() }?.text?.take(40) ?: "便签提醒"
+            note.blocks.firstOrNull { it.text.isNotBlank() }?.text?.take(40) ?: tr("便签提醒")
         }
         val sound = r.mode == com.mengding.app.data.RemindMode.BUBBLE_SOUND
         // 桌面宠物在的话冒气泡；叫声和震动一律交给系统通知（宠物叫声渠道）来放：
@@ -131,7 +133,7 @@ object Notifier {
             .setSmallIcon(R.drawable.ic_stat_pet)
             .setColor(0xFF2FB38C.toInt())
             .setAutoCancel(true)
-            .setContentTitle("叮～${pet?.name ?: "萌叮"} 提醒你")
+            .setContentTitle(tr("叮～{0} 提醒你", pet?.name ?: tr("萌叮")))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openNote(ctx, note.id))
@@ -157,7 +159,7 @@ object Notifier {
         if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return
         val st = Store.cfg
         val pet = PetSim.outing(st)
-        val petName = pet?.name ?: "萌叮"
+        val petName = pet?.name ?: tr("萌叮")
         val disguise = st.settings.disguise
         val quiet = st.settings.quietOn && Time.inWindow(due.at, st.settings.quietStart, st.settings.quietEnd)
         val id = idFor(due.kind, due.extra)
@@ -177,57 +179,57 @@ object Notifier {
             Kind.WATER -> {
                 val total = Actions.todayWater()
                 petAction = "drink"
-                b.setContentTitle("叮～该喝水啦")
-                    .setContentText("$petName 提醒你：今天喝了 ${total}ml，目标 ${st.settings.waterGoalMl}ml")
-                    .addAction(0, "喝了 ${cup}ml", action(ctx, ActionReceiver.DRINK, id))
-                    .addAction(0, "稍后 10 分钟", action(ctx, ActionReceiver.SNOOZE, id, Kind.WATER.name))
-                    .addAction(0, "今天不提醒", action(ctx, ActionReceiver.WATER_OFF, id))
+                b.setContentTitle(tr("叮～该喝水啦"))
+                    .setContentText(tr("{0} 提醒你：今天喝了 {1}ml，目标 {2}ml", petName, total, st.settings.waterGoalMl))
+                    .addAction(0, tr("喝了 {0}ml", cup), action(ctx, ActionReceiver.DRINK, id))
+                    .addAction(0, tr("稍后 10 分钟"), action(ctx, ActionReceiver.SNOOZE, id, Kind.WATER.name))
+                    .addAction(0, tr("今天不提醒"), action(ctx, ActionReceiver.WATER_OFF, id))
             }
             Kind.MEAL -> {
                 petAction = "eat"
                 // 需求 V8a：宠物饿了渴了，合并到你的饭点一起说
                 val petNeed = when {
                     pet == null -> ""
-                    pet.satiety < 50 && pet.hydration < 50 -> "${pet.name} 又饿又渴，"
-                    pet.satiety < 50 -> "${pet.name} 饿啦，"
-                    pet.hydration < 50 -> "${pet.name} 渴啦，"
+                    pet.satiety < 50 && pet.hydration < 50 -> tr("{0} 又饿又渴，", pet.name)
+                    pet.satiety < 50 -> tr("{0} 饿啦，", pet.name)
+                    pet.hydration < 50 -> tr("{0} 渴啦，", pet.name)
                     else -> ""
                 }
-                b.setContentTitle("叮～${due.extra}时间到")
-                    .setContentText("${petNeed}你也该吃饭了")
-                    .addAction(0, "吃了", action(ctx, ActionReceiver.ATE, id, due.extra))
-                    .addAction(0, "稍后 15 分钟", action(ctx, ActionReceiver.SNOOZE, id, Kind.MEAL.name + "|" + due.extra))
+                b.setContentTitle(tr("叮～{0}时间到", tr(due.extra)))
+                    .setContentText(tr("{0}你也该吃饭了", petNeed))
+                    .addAction(0, tr("吃了"), action(ctx, ActionReceiver.ATE, id, due.extra))
+                    .addAction(0, tr("稍后 15 分钟"), action(ctx, ActionReceiver.SNOOZE, id, Kind.MEAL.name + "|" + due.extra))
             }
             Kind.SLEEP_PRE -> {
                 petAction = "tired"
-                b.setContentTitle("叮～还有 30 分钟就该睡觉啦")
-                    .setContentText("$petName 开始打哈欠了，放下手机准备洗漱吧")
+                b.setContentTitle(tr("叮～还有 30 分钟就该睡觉啦"))
+                    .setContentText(tr("{0} 开始打哈欠了，放下手机准备洗漱吧", petName))
             }
             Kind.SLEEP -> {
                 petAction = "sleep"
-                b.setContentTitle("叮～该睡觉啦")
-                    .setContentText("按时睡觉，$petName 今晚体力恢复翻倍")
-                    .addAction(0, "去睡了", action(ctx, ActionReceiver.SLEEP, id))
-                    .addAction(0, "再等 15 分钟", action(ctx, ActionReceiver.SNOOZE, id, Kind.SLEEP.name))
+                b.setContentTitle(tr("叮～该睡觉啦"))
+                    .setContentText(tr("按时睡觉，{0} 今晚体力恢复翻倍", petName))
+                    .addAction(0, tr("去睡了"), action(ctx, ActionReceiver.SLEEP, id))
+                    .addAction(0, tr("再等 15 分钟"), action(ctx, ActionReceiver.SNOOZE, id, Kind.SLEEP.name))
             }
             Kind.MORNING -> {
                 petAction = "energetic"
-                b.setContentTitle("叮～早上好")
-                    .setContentText("昨晚睡得怎么样？")
-                    .addAction(0, "睡得好", action(ctx, ActionReceiver.WAKE, id, "3"))
-                    .addAction(0, "一般", action(ctx, ActionReceiver.WAKE, id, "2"))
-                    .addAction(0, "没睡好", action(ctx, ActionReceiver.WAKE, id, "1"))
+                b.setContentTitle(tr("叮～早上好"))
+                    .setContentText(tr("昨晚睡得怎么样？"))
+                    .addAction(0, tr("睡得好"), action(ctx, ActionReceiver.WAKE, id, "3"))
+                    .addAction(0, tr("一般"), action(ctx, ActionReceiver.WAKE, id, "2"))
+                    .addAction(0, tr("没睡好"), action(ctx, ActionReceiver.WAKE, id, "1"))
             }
             Kind.PERIOD_SOON -> {
                 petAction = "period"
                 val days = st.settings.periodAdvanceDays
-                if (disguise) b.setContentTitle("叮～该照顾自己啦").setContentText("最近几天注意休息")
-                else b.setContentTitle("叮～大姨妈大概还有 $days 天").setContentText("提前备好用品，少吃生冷")
+                if (disguise) b.setContentTitle(tr("叮～该照顾自己啦")).setContentText(tr("最近几天注意休息"))
+                else b.setContentTitle(tr("叮～大姨妈大概还有 {0} 天", days)).setContentText(tr("提前备好用品，少吃生冷"))
             }
             Kind.PERIOD_CARE -> {
                 petAction = "period"
                 val tip = Period.tipOfDay(Period.careTips)
-                b.setContentTitle(if (disguise) "叮～该照顾自己啦" else "叮～经期关怀").setContentText(tip)
+                b.setContentTitle(if (disguise) tr("叮～该照顾自己啦") else tr("叮～经期关怀")).setContentText(tip)
             }
             Kind.NOTE -> return
             Kind.CUSTOM -> {
@@ -236,24 +238,24 @@ object Notifier {
                 val r = Store.priv.customs.firstOrNull { it.id == rid } ?: return
                 val done = com.mengding.app.logic.Customs.doneCount(Store.priv, rid, Time.today())
                 b.setContentTitle(com.mengding.app.logic.Customs.title(r))
-                    .setContentText("$petName 陪你一起" + if (r.mode == "interval") "，今天已经完成 $done 次" else "（$slot）")
-                    .addAction(0, "完成了", action(ctx, ActionReceiver.CUSTOM_DONE, id, due.extra))
-                    .addAction(0, "稍后 10 分钟", action(ctx, ActionReceiver.SNOOZE, id, Kind.CUSTOM.name + "|" + due.extra))
-                    .addAction(0, "今天跳过", action(ctx, ActionReceiver.CUSTOM_SKIP, id, rid))
+                    .setContentText(tr("{0} 陪你一起", petName) + if (r.mode == "interval") tr("，今天已经完成 {0} 次", done) else tr("（{0}）", slot))
+                    .addAction(0, tr("完成了"), action(ctx, ActionReceiver.CUSTOM_DONE, id, due.extra))
+                    .addAction(0, tr("稍后 10 分钟"), action(ctx, ActionReceiver.SNOOZE, id, Kind.CUSTOM.name + "|" + due.extra))
+                    .addAction(0, tr("今天跳过"), action(ctx, ActionReceiver.CUSTOM_SKIP, id, rid))
             }
             Kind.TEST -> {
                 petAction = "energetic"
-                b.setContentTitle("叮～这是一条测试提醒")
-                    .setContentText("能看到、听到它，说明$petName 的提醒通路是好的")
+                b.setContentTitle(tr("叮～这是一条测试提醒"))
+                    .setContentText(tr("能看到、听到它，说明{0} 的提醒通路是好的", petName))
             }
             Kind.CARE_SOON, Kind.CARE_TIP -> {
                 petAction = "pet"
                 val person = Store.priv.care.firstOrNull { it.id == due.extra } ?: return
                 if (due.kind == Kind.CARE_SOON) {
-                    b.setContentTitle(if (disguise) "叮～关心一下 ${person.name}" else "叮～${person.name} 的经期大概还有 2 天")
-                        .setContentText("记得备点红糖，少惹 TA 生气")
+                    b.setContentTitle(if (disguise) tr("叮～关心一下 {0}", person.name) else tr("叮～{0} 的经期大概还有 2 天", person.name))
+                        .setContentText(tr("记得备点红糖，少惹 TA 生气"))
                 } else {
-                    b.setContentTitle("叮～关心一下 ${person.name}").setContentText(Period.tipOfDay(Period.careTaTips))
+                    b.setContentTitle(tr("叮～关心一下 {0}", person.name)).setContentText(Period.tipOfDay(Period.careTaTips))
                 }
             }
         }
@@ -275,10 +277,10 @@ object Notifier {
         val quiet = st.settings.quietOn && Time.inWindow(due.at, st.settings.quietStart, st.settings.quietEnd)
         val need = when {
             pet == null -> ""
-            pet.satiety < 50 -> "我肚子也饿了，"
+            pet.satiety < 50 -> tr("我肚子也饿了，")
             else -> ""
         }
-        val text = "叮～${due.extra}时间到啦！${need}一起去吃饭吧～\n（吃完点我记一下）"
+        val text = tr("叮～{0}时间到啦！{1}一起去吃饭吧～\n（吃完点我记一下）", tr(due.extra), need)
         com.mengding.app.pet.PetService.instance?.speak(text, sound = false, durationMs = 10 * 60_000L, action = "eat", onTap = {
             val msg = Actions.eat(ctx, due.extra, fromReminder = true)
             cancel(ctx, idFor(Kind.MEAL, due.extra))
@@ -289,12 +291,12 @@ object Notifier {
     /** 自定义提醒 / 测试提醒到点：桌面宠物冒气泡（和饭点气泡一样），点气泡 = 完成了 */
     private fun customBubble(ctx: Context, due: Reminders.Due) {
         if (due.kind == Kind.TEST) {
-            com.mengding.app.pet.PetService.instance?.speak("叮～这是一条测试提醒，提醒通路是好的", sound = false, durationMs = 30_000L)
+            com.mengding.app.pet.PetService.instance?.speak(tr("叮～这是一条测试提醒，提醒通路是好的"), sound = false, durationMs = 30_000L)
             return
         }
         val (rid, slot) = due.extra.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
         val r = Store.priv.customs.firstOrNull { it.id == rid } ?: return
-        val text = com.mengding.app.logic.Customs.title(r) + "\n（做完了点我打个勾）"
+        val text = com.mengding.app.logic.Customs.title(r) + tr("\n（做完了点我打个勾）")
         com.mengding.app.pet.PetService.instance?.speak(text, sound = false, durationMs = 10 * 60_000L, onTap = {
             val msg = Actions.customDone(ctx, rid, slot.ifBlank { null }, fromReminder = true)
             cancel(ctx, idFor(Kind.CUSTOM, due.extra))

@@ -3,6 +3,7 @@ package com.mengding.app.ui
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 4.0.24：小地图换算、单指划动判定（拖镜头 / 滚首页） */
@@ -36,6 +37,51 @@ class MiniMapMathTest {
         assertEquals(4, q!!.size)
         assertEquals(-10f, q[0].x, eps); assertEquals(50f, q[0].y, eps)
         assertEquals(110f, q[2].x, eps); assertEquals(0f, q[2].y, eps)
+    }
+
+    /** 大地图只露一块：宠物在中间；走到地图边上时贴着边，不露底 */
+    @Test fun paneFollowsThePet() {
+        val mid = MiniMapMath.pane(720, 480, 132f, 92f, 2.4f, .5f, .5f)
+        assertEquals(132f, mid.w, eps); assertEquals(92f, mid.h, eps)
+        val c = mid.at(.5f, .5f)!!
+        assertEquals(66f, c.x, eps); assertEquals(46f, c.y, eps)
+        for (u in listOf(0f, .03f, .4f, .97f, 1f)) for (v in listOf(0f, .1f, .6f, 1f)) {
+            val p = MiniMapMath.pane(720, 480, 132f, 92f, 2.4f, u, v)
+            assertTrue(p.x <= eps && p.y <= eps && p.x + p.artW >= p.w - eps && p.y + p.artH >= p.h - eps)
+            val at = p.at(u, v)!!
+            assertTrue("$u $v → $at", at.x in -eps..p.w + eps && at.y in -eps..p.h + eps)
+        }
+        // 左上角（uv 是左下原点）
+        val corner = MiniMapMath.pane(720, 480, 132f, 92f, 2.4f, 0f, 1f)
+        assertEquals(0f, corner.x, eps); assertEquals(0f, corner.y, eps)
+    }
+
+    /** 不放大就是整张，和以前一样大 */
+    @Test fun paneWithoutZoomIsTheWholeMap() {
+        val p = MiniMapMath.pane(320, 93, 132f, 92f, 1f, .1f, .9f)
+        val (w, h) = MiniMapMath.fit(320, 93, 132f, 92f)
+        assertEquals(w, p.w, eps); assertEquals(h, p.h, eps); assertEquals(0f, p.x, eps); assertEquals(0f, p.y, eps)
+        assertEquals(0f, MiniMapMath.pane(0, 10, 132f, 92f, 2f, .5f, .5f).w, eps)
+    }
+
+    /** 细长的地图：放大后比盒子矮，盒子跟着矮，照样不露底 */
+    @Test fun paneOfALongMap() {
+        val p = MiniMapMath.pane(720, 120, 132f, 92f, 2.4f, .5f, .5f)
+        assertEquals(132f, p.w, eps); assertEquals(120f * 132 / 720 * 2.4f, p.h, eps); assertEquals(0f, p.y, eps)
+    }
+
+    @Test fun gatesOutsideStickToTheEdge() {
+        val p = MiniMapMath.pane(720, 480, 132f, 92f, 2.4f, .2f, .2f)
+        val q = p.pin(p.at(.95f, .5f)!!, 7f)
+        assertEquals(132f - 7f, q.x, eps); assertTrue(q.y in 7f..92f - 7f)
+    }
+
+    @Test fun focusFallsBackToTheCamera() {
+        val quad = floatArrayOf(.2f, .1f, .6f, .1f, .6f, .5f, .2f, .5f)
+        assertEquals(.3f to .7f, MiniMapMath.focus(floatArrayOf(.3f, .7f) + quad))
+        val (u, v) = MiniMapMath.focus(floatArrayOf(-1f, -1f) + quad)
+        assertEquals(.4f, u, eps); assertEquals(.3f, v, eps)
+        assertEquals(.5f to .5f, MiniMapMath.focus(null))
     }
 
     @Test fun dragIntent() {

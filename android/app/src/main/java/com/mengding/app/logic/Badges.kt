@@ -13,20 +13,20 @@ object Badges {
     data class Def(val key: String, val name: String, val what: String, val unit: String,
                    val levels: List<Int>, val rewards: List<Int>, val img: List<String>)
 
-    val bell = Def("checkin", "铃铛奖章", "累计签到", "天", listOf(1, 7, 30, 100), listOf(5, 15, 30, 50),
+    val bell = Def("checkin", tr("铃铛奖章"), tr("累计签到"), tr("天"), listOf(1, 7, 30, 100), listOf(5, 15, 30, 50),
         listOf("badge_day_1", "badge_day_2", "badge_day_3", "badge_day_4"))
 
     private fun col(i: Int) = List(4) { "badge_collection_$i" }
 
     val collection = listOf(
-        Def("water", "水杯", "喝水达标", "天", listOf(1, 7, 30, 100), listOf(10, 20, 35, 50), col(1)),
-        Def("sleep", "月亮太阳", "按时睡觉", "天", listOf(1, 7, 30, 100), listOf(10, 20, 35, 50), col(2)),
-        Def("meals", "饭碗", "三餐全打卡", "天", listOf(1, 7, 30, 100), listOf(10, 20, 35, 50), col(3)),
-        Def("notes", "便签本", "便签", "条", listOf(1, 10, 50, 200), listOf(5, 15, 30, 50), col(4)),
-        Def("pets", "彩色爪印", "拥有宠物", "种", listOf(2, 5, 10, 15), listOf(10, 25, 40, 50), col(5)),
-        Def("outfits", "围巾衣架", "拥有衣服", "件", listOf(1, 3, 6, 10), listOf(5, 15, 30, 50), col(6)),
-        Def("games", "游戏手柄", "小游戏领到萌点", "次", listOf(1, 10, 50, 200), listOf(5, 15, 30, 50), col(7)),
-        Def("love", "爱心", "摸摸宠物", "次", listOf(10, 100, 500, 2000), listOf(5, 15, 30, 50), col(8)),
+        Def("water", tr("水杯"), tr("喝水达标"), tr("天"), listOf(1, 7, 30, 100), listOf(10, 20, 35, 50), col(1)),
+        Def("sleep", tr("月亮太阳"), tr("按时睡觉"), tr("天"), listOf(1, 7, 30, 100), listOf(10, 20, 35, 50), col(2)),
+        Def("meals", tr("饭碗"), tr("三餐全打卡"), tr("天"), listOf(1, 7, 30, 100), listOf(10, 20, 35, 50), col(3)),
+        Def("notes", tr("便签本"), tr("便签"), tr("条"), listOf(1, 10, 50, 200), listOf(5, 15, 30, 50), col(4)),
+        Def("pets", tr("彩色爪印"), tr("拥有宠物"), tr("种"), listOf(2, 5, 10, 15), listOf(10, 25, 40, 50), col(5)),
+        Def("outfits", tr("围巾衣架"), tr("拥有衣服"), tr("件"), listOf(1, 3, 6, 10), listOf(5, 15, 30, 50), col(6)),
+        Def("games", tr("游戏手柄"), tr("小游戏领到萌点"), tr("次"), listOf(1, 10, 50, 200), listOf(5, 15, 30, 50), col(7)),
+        Def("love", tr("爱心"), tr("摸摸宠物"), tr("次"), listOf(10, 100, 500, 2000), listOf(5, 15, 30, 50), col(8)),
     )
 
     val all = listOf(bell) + collection
@@ -78,5 +78,26 @@ object Badges {
         if (got.isEmpty()) return st to got
         val pts = got.sumOf { it.pts }
         return st.copy(economy = st.economy.copy(points = st.economy.points + pts, badges = badges)) to got
+    }
+
+    /**
+     * 撤销打卡：只因为那次打卡才够的等级连同萌点一起退回，以后真达到了还能再得。
+     * before = 打卡前的状态（那时已有的等级不动）；with / without = 有这条记录和去掉它之后的记录。
+     * 萌点已经花掉、退不起的等级就留着：留着就不会再发一次，来回打卡撤销刷不出萌点。
+     */
+    fun revert(st0: ConfigState, before: ConfigState, with: PrivateState, without: PrivateState): ConfigState {
+        val vWith = values(st0, with, 0); val vWithout = values(st0, without, 0)
+        var points = st0.economy.points
+        var badges = st0.economy.badges
+        all.forEach { d ->
+            val have = badges[d.key] ?: 0
+            val left = level(d, vWithout[d.key] ?: 0)
+            if (left >= level(d, vWith[d.key] ?: 0)) return@forEach       // 不是这次打卡带来的
+            val keep = maxOf(left, before.economy.badges[d.key] ?: 0)
+            var lv = have
+            while (lv > keep && points >= d.rewards[lv - 1].coerceAtMost(50)) { points -= d.rewards[lv - 1].coerceAtMost(50); lv-- }
+            if (lv < have) badges = if (lv == 0) badges - d.key else badges + (d.key to lv)
+        }
+        return st0.copy(economy = st0.economy.copy(points = points, badges = badges))
     }
 }

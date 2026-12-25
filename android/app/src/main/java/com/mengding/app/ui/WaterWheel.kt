@@ -1,6 +1,9 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -18,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -54,7 +58,13 @@ fun NumberWheel(values: List<Int>, initial: Int, unit: String, onChange: (Int) -
     LaunchedEffect(Unit) { snapshotFlow { center }.collect { onChange(values[it]) } }
     Box(modifier.fillMaxWidth().height(itemH * 5), contentAlignment = Alignment.Center) {
         // 中间的选中条
-        Box(Modifier.fillMaxWidth().height(itemH).clip(RoundedCornerShape(14.dp)).background(P.mintSoft))
+        val comic = Md.kind == MdKind.COMIC
+        Box(Modifier.fillMaxWidth().height(itemH).then(when (Md.kind) {
+            MdKind.COMIC -> Modifier.clip(WobbleShape(12.dp, 1.dp)).background(MdYellow).border(2.dp, mdOutline(), WobbleShape(12.dp, 1.dp))
+            MdKind.LINE -> Modifier.offPrint(RoundedCornerShape(10.dp), P.mintSoft, penInk())
+            MdKind.CREAM -> Modifier.clip(RoundedCornerShape(50)).background(P.mintSoft)
+            MdKind.PIXEL -> Modifier.clip(RoundedCornerShape(14.dp)).background(P.mintSoft)
+        }))
         LazyColumn(
             Modifier.fillMaxWidth().height(itemH * 5),
             state = state,
@@ -73,7 +83,7 @@ fun NumberWheel(values: List<Int>, initial: Int, unit: String, onChange: (Int) -
                         Modifier.alpha(when (d) { 0 -> 1f; 1 -> 0.55f; else -> 0.25f }),
                         fontSize = if (d == 0) 24.sp else 18.sp,
                         fontWeight = if (d == 0) FontWeight.Bold else FontWeight.Normal,
-                        color = if (d == 0) P.mintDeep else P.ink,
+                        color = if (d == 0) (if (comic) MdInk else P.mintDeep) else P.ink,
                     )
                 }
             }
@@ -84,25 +94,37 @@ fun NumberWheel(values: List<Int>, initial: Int, unit: String, onChange: (Int) -
 /** 单次饮水量：100~400ml，每格 10ml */
 val CUP_CHOICES = (100..400 step 10).toList()
 
+/** 喝的是什么：每次打开都先选「水」，免得接着上次的咖啡记错 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun DrinkKinds(kind: String, onPick: (String) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+    ) { com.mengding.app.logic.Drinks.all.forEach { k -> Pill(k.name, kind == k.key) { onPick(k.key) } } }
+}
+
 /** 记一杯水：转轮选这一杯喝了多少；记住这次的量，下次默认就是它（通知、桌面宠物的"喝了"也用它） */
 @Composable
 fun DrinkDialog(onDismiss: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val toast = toaster()
     val cfg = Store.config.value
     val ml = remember { intArrayOf(cfg.settings.cupMl.coerceIn(100, 400)) }
     val total = Actions.todayWater()
     val goal = cfg.settings.waterGoalMl
     val left = Actions.waterRoomLeft()
+    var kind by remember { androidx.compose.runtime.mutableStateOf("water") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("这一杯喝了多少？") },
+        title = { Text(tr("这一杯喝了多少？")) },
         text = {
             Column {
+                DrinkKinds(kind) { kind = it }
                 NumberWheel(CUP_CHOICES, ml[0], "ml", { ml[0] = it })
                 Text(
-                    "今天已喝 ${total}ml，目标 ${goal}ml。\n" +
-                        if (left <= 0) "今天已经喝到目标的两倍，不能再记了。" else "今天最多还能记 ${left}ml（不超过目标的两倍）。",
+                    tr("今天已喝 {0}ml，目标 {1}ml。\n", total, goal) +
+                        if (left <= 0) tr("今天已经喝到目标的两倍，不能再记了。") else tr("今天最多还能记 {0}ml（不超过目标的两倍）。", left),
                     Modifier.fillMaxWidth(), fontSize = 12.sp, color = P.sub, textAlign = TextAlign.Center,
                 )
             }
@@ -111,10 +133,10 @@ fun DrinkDialog(onDismiss: () -> Unit) {
             TextButton({
                 val v = ml[0]
                 Store.update { it.copy(settings = it.settings.copy(cupMl = v)) }
-                toast(Actions.drink(ctx, v))
+                toastRecord(Actions.drink(ctx, v, kind = kind))
                 onDismiss()
-            }, enabled = left > 0) { Text("喝了") }
+            }, enabled = left > 0) { Text(tr("喝了")) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr("取消")) } },
     )
 }

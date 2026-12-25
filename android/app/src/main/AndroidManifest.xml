@@ -192,5 +192,28 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/pet_widget" />
         </receiver>
+        <receiver android:name=".widget.NextWidget" android:exported="true" android:label="@string/widget_next_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/next_widget" />
+        </receiver>
+        <receiver android:name=".widget.CountdownWidget" android:exported="true" android:label="@string/widget_countdown_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/countdown_widget" />
+        </receiver>
+        <!-- 下拉快捷开关「喝一杯」 -->
+        <service
+            android:name=".notify.DrinkTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_pet"
+            android:label="@string/tile_drink"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

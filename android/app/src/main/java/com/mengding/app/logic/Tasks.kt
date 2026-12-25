@@ -13,14 +13,14 @@ object Tasks {
     data class Def(val key: String, val title: String, val pts: Int, val goal: Int)
 
     val pool = listOf(
-        Def("pet", "摸摸宠物 3 次", 10, 3),
-        Def("game", "玩一局任意小游戏", 10, 1),
-        Def("note", "写或改一条便签", 10, 1),
-        Def("feed", "喂部屋里的宠物一次", 15, 1),
-        Def("custom", "完成一条自定义提醒", 15, 1),
-        Def("meals", "三餐都打卡", 20, 3),
-        Def("water", "喝水达标", 25, 1),
-        Def("sleep", "昨晚按时睡觉（早上补记后算完成）", 25, 1),
+        Def("pet", tr("摸摸宠物 3 次"), 10, 3),
+        Def("game", tr("玩一局任意小游戏"), 10, 1),
+        Def("note", tr("写或改一条便签"), 10, 1),
+        Def("feed", tr("喂部屋里的宠物一次"), 15, 1),
+        Def("custom", tr("完成一条自定义提醒"), 15, 1),
+        Def("meals", tr("三餐都打卡"), 20, 3),
+        Def("water", tr("喝水达标"), 25, 1),
+        Def("sleep", tr("昨晚按时睡觉（早上补记后算完成）"), 25, 1),
     )
     const val BONUS = 30
     const val COUNT = 3

@@ -14,11 +14,17 @@ class MengDingApp : Application() {
         lateinit var app: android.content.Context
     }
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(AppLang.attach(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
         app = this
+        com.mengding.app.logic.CrashLog.install(this)
         Store.init(this)
         Sprites.init(this)
+        com.mengding.app.logic.CareActions.installBowl(this)
         // 合规：用户同意《用户服务协议》《隐私政策》之前，不建通知渠道、不排闹钟、不启动任何服务
         if (com.mengding.app.logic.Consent.allowsBackground(this)) startServices(this)
     }
@@ -35,8 +41,10 @@ class MengDingApp : Application() {
         com.mengding.app.logic.Updater.cleanup(ctx)
         // 便签视频：清掉没被任何便签用到的残留文件（后台做，不拖慢启动）
         Thread({
+            // 回收站里超过 30 天的便签彻底删掉
+            runCatching { com.mengding.app.logic.NoteTrash.purgeExpired() }
             runCatching {
-                val used = Store.notesNow.notes.flatMap { n -> n.blocks.mapNotNull { it.file } }.toSet()
+                val used = Store.notesNow.let { s -> s.notes + s.trash.map { it.note } }.flatMap { n -> n.blocks.mapNotNull { it.file } }.toSet()
                 com.mengding.app.logic.NoteVideo.files.cleanOrphans(used)
             }
             // 便签分享生成的网页 / 网页包可能有几个 GB：放了一小时以上的删掉（对方 App 早就读完了）

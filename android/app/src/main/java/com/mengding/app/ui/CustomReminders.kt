@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,16 +46,16 @@ import java.util.UUID
 
 /** 一条自定义提醒的时间说明：「08:30、20:30 · 每天」「09:00–18:00 每 60 分钟 · 工作日」 */
 fun customSummary(r: CustomReminder): String {
-    val time = if (r.mode == "interval") "${r.from}–${r.to} 每 ${r.everyMin} 分钟" else r.times.sorted().joinToString("、")
+    val time = if (r.mode == "interval") tr("{0}–{1} 每 {2} 分钟", r.from, r.to, r.everyMin) else r.times.sorted().joinToString(tr("、"))
     val rep = when (r.repeat) {
-        "workdays" -> "工作日"
-        "weekdays" -> "每周" + r.weekdays.sorted().joinToString("") { WEEK[it - 1] }
-        else -> "每天"
+        "workdays" -> tr("工作日")
+        "weekdays" -> tr("每周") + r.weekdays.sorted().joinToString("") { WEEK[it - 1] }
+        else -> tr("每天")
     }
-    return "$time · $rep" + (r.endDate?.let { " · 到 $it" } ?: "")
+    return "$time · $rep" + (r.endDate?.let { tr(" · 到 {0}", it) } ?: "")
 }
 
-private val WEEK = listOf("一", "二", "三", "四", "五", "六", "日")
+private val WEEK = listOf(tr("一"), tr("二"), tr("三"), tr("四"), tr("五"), tr("六"), tr("日"))
 
 /** 我的 → 提醒设置 → 自定义提醒：列表 + 从模板新建 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -61,8 +63,8 @@ private val WEEK = listOf("一", "二", "三", "四", "五", "六", "日")
 fun CustomRemindersPage() {
     val ctx = LocalContext.current
     val priv by Store.private.collectAsState()
-    PageScaffold("自定义提醒") {
-        Text("吃药、久坐、护眼、护肤……想让宠物提醒什么都行。到点和喝水吃饭一样弹提醒，点「完成了」+2 萌点（和喝水吃饭共用每天 30 的上限）。",
+    PageScaffold(tr("自定义提醒")) {
+        Text(tr("吃药、久坐、护眼、护肤……想让宠物提醒什么都行。到点和喝水吃饭一样弹提醒，点「完成了」+2 萌点（和喝水吃饭共用每天 30 的上限）。"),
             fontSize = 13.sp, color = P.sub)
         Gap(10.dp)
         if (priv.customs.isNotEmpty()) MCard(padding = 12.dp) {
@@ -80,10 +82,14 @@ fun CustomRemindersPage() {
                 }
             }
         }
-        SectionTitle("新建")
+        if (priv.customs.isNotEmpty()) {
+            Gap(10.dp)
+            MCard(padding = 12.dp) { NavRow(Ic.Calendar, tr("完成记录"), tr("按月看哪天做了、哪天跳过")) { Nav.go("customlog:${priv.customs.first().id}") } }
+        }
+        SectionTitle(tr("新建"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Customs.templates.forEachIndexed { i, t -> Pill(t.name, false) { Nav.go("custom:new$i") } }
-            Pill("自己建一个", true) { Nav.go("custom:new") }
+            Pill(tr("自己建一个"), true) { Nav.go("custom:new") }
         }
     }
 }
@@ -113,12 +119,12 @@ fun CustomEditPage(arg: String) {
     var addTime by remember { mutableStateOf(false) }
     var pickEnd by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    PageScaffold(if (isNew) "新建提醒" else "编辑提醒") {
+    PageScaffold(if (isNew) tr("新建提醒") else tr("编辑提醒")) {
         MCard(padding = 12.dp) {
             OutlinedTextField(r.name, { r = r.copy(name = it.take(12)) }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("名字（如：吃药）") })
+                label = { Text(tr("名字（如：吃药）")) })
             Gap(10.dp)
-            Text("小图标", fontSize = 14.sp, color = P.ink)
+            Text(tr("小图标"), fontSize = 14.sp, color = P.ink)
             Gap(6.dp)
             HRow {
                 Customs.icons.forEach { k ->
@@ -127,33 +133,33 @@ fun CustomEditPage(arg: String) {
                 }
             }
         }
-        SectionTitle("时间")
+        SectionTitle(tr("时间"))
         MCard(padding = 12.dp) {
             HRow {
-                Pill("几个固定时刻", r.mode != "interval") { r = r.copy(mode = "fixed") }
-                Pill("每隔一段时间", r.mode == "interval") { r = r.copy(mode = "interval") }
+                Pill(tr("几个固定时刻"), r.mode != "interval") { r = r.copy(mode = "fixed") }
+                Pill(tr("每隔一段时间"), r.mode == "interval") { r = r.copy(mode = "interval") }
             }
             Gap(8.dp)
             if (r.mode == "interval") {
-                StepperRow("每隔", r.everyMin, 15, 15, 240, "分钟") { v -> r = r.copy(everyMin = v) }
-                TimeRow("从", r.from) { t -> r = r.copy(from = t) }
-                TimeRow("到", r.to) { t -> r = r.copy(to = t) }
-                Text("这个时段里每隔 ${r.everyMin} 分钟提醒一次，共 ${Customs.slots(r).size} 次；勿扰时段里不响。",
+                StepperRow(tr("每隔"), r.everyMin, 15, 15, 240, tr("分钟")) { v -> r = r.copy(everyMin = v) }
+                TimeRow(tr("从"), r.from) { t -> r = r.copy(from = t) }
+                TimeRow(tr("到"), r.to) { t -> r = r.copy(to = t) }
+                Text(tr("这个时段里每隔 {0} 分钟提醒一次，共 {1} 次；勿扰时段里不响。", r.everyMin, Customs.slots(r).size),
                     fontSize = 12.sp, color = P.sub)
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     r.times.sorted().forEach { t ->
-                        Pill("$t  ×", true) { if (r.times.size > 1) r = r.copy(times = r.times - t) else toast("至少留一个时刻") }
+                        Pill("$t  ×", true) { if (r.times.size > 1) r = r.copy(times = r.times - t) else toast(tr("至少留一个时刻")) }
                     }
-                    Pill("+ 加一个时刻", false) { addTime = true }
+                    Pill(tr("+ 加一个时刻"), false) { addTime = true }
                 }
-                Text("点时刻上的 × 删掉。每个时刻完成一次就不再响。", Modifier.padding(top = 8.dp), fontSize = 12.sp, color = P.sub)
+                Text(tr("点时刻上的 × 删掉。每个时刻完成一次就不再响。"), Modifier.padding(top = 8.dp), fontSize = 12.sp, color = P.sub)
             }
         }
-        SectionTitle("重复")
+        SectionTitle(tr("重复"))
         MCard(padding = 12.dp) {
             HRow {
-                listOf("daily" to "每天", "workdays" to "工作日", "weekdays" to "自选周几").forEach { (k, v) ->
+                listOf("daily" to tr("每天"), "workdays" to tr("工作日"), "weekdays" to tr("自选周几")).forEach { (k, v) ->
                     Pill(v, r.repeat == k) { r = r.copy(repeat = k, weekdays = if (k == "weekdays" && r.weekdays.isEmpty()) listOf(1, 3, 5) else r.weekdays) }
                 }
             }
@@ -170,31 +176,31 @@ fun CustomEditPage(arg: String) {
                 }
             }
             Gap(6.dp)
-            ValueRow("结束日期", r.endDate ?: "不结束") { pickEnd = true }
-            ToggleRow("开启这条提醒", checked = r.enabled) { v -> r = r.copy(enabled = v) }
+            ValueRow(tr("结束日期"), r.endDate ?: tr("不结束")) { pickEnd = true }
+            ToggleRow(tr("开启这条提醒"), checked = r.enabled) { v -> r = r.copy(enabled = v) }
         }
         Gap(16.dp)
-        PrimaryButton("保存", Modifier.fillMaxWidth()) {
+        PrimaryButton(tr("保存"), Modifier.fillMaxWidth()) {
             when {
-                r.name.isBlank() -> toast("给提醒起个名字吧")
-                r.repeat == "weekdays" && r.weekdays.isEmpty() -> toast("至少选一天")
-                else -> { Actions.saveCustom(ctx, r.copy(name = r.name.trim())); toast("保存好了"); Nav.back() }
+                r.name.isBlank() -> toast(tr("给提醒起个名字吧"))
+                r.repeat == "weekdays" && r.weekdays.isEmpty() -> toast(tr("至少选一天"))
+                else -> { Actions.saveCustom(ctx, r.copy(name = r.name.trim())); toast(tr("保存好了")); Nav.back() }
             }
         }
         if (!isNew) {
             Gap(8.dp)
-            GhostButton("删除这条提醒", Modifier.fillMaxWidth(), icon = Ic.Trash) { confirmDelete = true }
+            GhostButton(tr("删除这条提醒"), Modifier.fillMaxWidth(), icon = Ic.Trash) { confirmDelete = true }
         }
     }
-    if (addTime) TimeDialog("12:00", "加一个时刻", { addTime = false }) { t -> addTime = false; if (t !in r.times) r = r.copy(times = r.times + t) }
-    if (pickEnd) DateDialog({ pickEnd = false }, initial = r.endDate, title = "结束日期",
-        extra = "不结束" to { r = r.copy(endDate = null); pickEnd = false }) { d -> r = r.copy(endDate = d); pickEnd = false }
+    if (addTime) TimeDialog("12:00", tr("加一个时刻"), { addTime = false }) { t -> addTime = false; if (t !in r.times) r = r.copy(times = r.times + t) }
+    if (pickEnd) DateDialog({ pickEnd = false }, initial = r.endDate, title = tr("结束日期"),
+        extra = tr("不结束") to { r = r.copy(endDate = null); pickEnd = false }) { d -> r = r.copy(endDate = d); pickEnd = false }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
-        title = { Text("删除「${r.name}」？") },
-        text = { Text("这条提醒和它的完成记录都会删掉。") },
-        confirmButton = { TextButton({ Actions.deleteCustom(ctx, r.id); confirmDelete = false; Nav.back() }) { Text("删除", color = P.pink) } },
-        dismissButton = { TextButton({ confirmDelete = false }) { Text("取消") } },
+        title = { Text(tr("删除「{0}」？", r.name)) },
+        text = { Text(tr("这条提醒和它的完成记录都会删掉。")) },
+        confirmButton = { TextButton({ Actions.deleteCustom(ctx, r.id); confirmDelete = false; Nav.back() }) { Text(tr("删除"), color = P.pink) } },
+        dismissButton = { TextButton({ confirmDelete = false }) { Text(tr("取消")) } },
     )
 }
 
@@ -211,20 +217,20 @@ fun OtherRemindersCard() {
     if (list.isEmpty()) return
     Gap(10.dp)
     MCard(padding = 14.dp) {
-        Text("今天的其他提醒", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
+        Text(tr("今天的其他提醒"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
         list.forEach { r ->
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 CustomIcon(r.icon, size = 32.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(r.name, fontSize = 15.sp, color = P.ink)
-                    val sub = if (r.mode == "interval") "今天完成 ${Customs.doneCount(priv, r.id, today)} 次 · 每 ${r.everyMin} 分钟"
-                        else "还没打勾：" + Customs.pending(r, priv, today).joinToString("、") { Time.fmt(it) }
+                    val sub = if (r.mode == "interval") tr("今天完成 {0} 次 · 每 {1} 分钟", Customs.doneCount(priv, r.id, today), r.everyMin)
+                        else tr("还没打勾：") + Customs.pending(r, priv, today).joinToString(tr("、")) { Time.fmt(it) }
                     Text(sub, fontSize = 12.sp, color = P.sub)
                 }
                 Box(Modifier.size(34.dp).mdTile(radius = 17.dp).clickable { toast(Actions.customDone(ctx, r.id)) },
                     contentAlignment = Alignment.Center) {
-                    MdIcon(if (r.mode == "interval") Ic.Plus else Ic.Check, if (r.mode == "interval") "完成一次" else "提前打勾",
+                    MdIcon(if (r.mode == "interval") Ic.Plus else Ic.Check, if (r.mode == "interval") tr("完成一次") else tr("提前打勾"),
                         Modifier.size(20.dp), P.mintDeep)
                 }
             }

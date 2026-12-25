@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import kotlinx.coroutines.launch
 import android.Manifest
 import android.content.pm.PackageManager
@@ -171,7 +173,7 @@ fun NoteEditorPage(id: String) {
             NotePlayer.stop()
             if (recording) recorder.cancel()
             val n = latest
-            if (isEmpty(n)) deleteNote(n) else save(n)
+            if (isEmpty(n)) discardBlank(n.id) else save(n)
             Reminders.reschedule(ctx)
         }
     }
@@ -179,15 +181,15 @@ fun NoteEditorPage(id: String) {
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         NoteMedia.import(ctx, uri, NoteMedia.extOf(ctx, uri, "jpg"))?.let { insert(Block(newId(), BlockType.IMAGE, file = it)) }
-            ?: toast("图片读取失败")
+            ?: toast(tr("图片读取失败"))
     }
     val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         val name = NoteMedia.importAudio(ctx, uri)
         when {
-            name == null -> toast("音频读取失败")
+            name == null -> toast(tr("音频读取失败"))
             name.startsWith("!") -> toast(name.drop(1))
-            else -> insert(Block(newId(), BlockType.AUDIO, file = name, durationMs = NoteMedia.duration(name), text = NoteMedia.displayName(ctx, uri) ?: "插入的音频"))
+            else -> insert(Block(newId(), BlockType.AUDIO, file = name, durationMs = NoteMedia.duration(name), text = NoteMedia.displayName(ctx, uri) ?: tr("插入的音频")))
         }
     }
     // 插入视频：后台复制到 App 目录，显示进度，可以取消
@@ -204,18 +206,18 @@ fun NoteEditorPage(id: String) {
             }
             videoProgress = null
             when (r) {
-                is com.mengding.app.logic.NoteVideo.Result.Ok -> insert(Block(newId(), BlockType.VIDEO, file = r.rel, durationMs = r.durationMs, text = r.title ?: "视频"))
+                is com.mengding.app.logic.NoteVideo.Result.Ok -> insert(Block(newId(), BlockType.VIDEO, file = r.rel, durationMs = r.durationMs, text = r.title ?: tr("视频")))
                 is com.mengding.app.logic.NoteVideo.Result.Fail -> toast(r.msg)
-                com.mengding.app.logic.NoteVideo.Result.Cancelled -> toast("已取消插入视频")
+                com.mengding.app.logic.NoteVideo.Result.Cancelled -> toast(tr("已取消插入视频"))
             }
         }
     }
     DisposableEffect(id) { onDispose { videoCancel.set(true) } }
     fun startRec() {
-        if (recorder.start()) recording = true else toast("录音启动失败")
+        if (recorder.start()) recording = true else toast(tr("录音启动失败"))
     }
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) startRec() else toast("没有麦克风权限，录不了音")
+        if (ok) startRec() else toast(tr("没有麦克风权限，录不了音"))
     }
 
     var showShare by remember { mutableStateOf(false) }
@@ -228,7 +230,7 @@ fun NoteEditorPage(id: String) {
     if (showShare) {
         AlertDialog(
             onDismissRequest = { showShare = false },
-            title = { Text("分享便签") },
+            title = { Text(tr("分享便签")) },
             text = {
                 Column {
                     val hasVideo = com.mengding.app.logic.NoteExport.hasVideo(note)
@@ -239,7 +241,7 @@ fun NoteEditorPage(id: String) {
                             showShare = false
                             NotePlayer.stop()
                             exportJob?.cancel()
-                            exportStage = com.mengding.app.logic.NoteExport.Stage("正在准备", -1f)
+                            exportStage = com.mengding.app.logic.NoteExport.Stage(tr("正在准备"), -1f)
                             exportJob = scope.launch {
                                 val err = try {
                                     com.mengding.app.logic.NoteExport.share(ctx, note, k) { st -> scope.launch { if (exportStage != null) exportStage = st } }
@@ -253,7 +255,7 @@ fun NoteEditorPage(id: String) {
                     }
                 }
             },
-            confirmButton = { TextButton({ showShare = false }) { Text("取消") } },
+            confirmButton = { TextButton({ showShare = false }) { Text(tr("取消")) } },
         )
     }
 
@@ -270,8 +272,8 @@ fun NoteEditorPage(id: String) {
     }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     CoachFor("notes", listOf(
-        Coach.Tip("note_share", "右上角可以把便签分享成图片、文字或文件"),
-        Coach.Tip("note_remind", "点小铃铛给便签定个时，到点宠物会提醒你"),
+        Coach.Tip("note_share", tr("右上角可以把便签分享成图片、文字或文件")),
+        Coach.Tip("note_remind", tr("点小铃铛给便签定个时，到点宠物会提醒你")),
     ))
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
@@ -287,12 +289,12 @@ fun NoteEditorPage(id: String) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp)) {
             item {
                 Box {
-                    if (note.title.isEmpty()) Text("标题", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = P.sub)
+                    if (note.title.isEmpty()) Text(tr("标题"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = P.sub)
                     BasicTextField(note.title, { t -> edit { it.copy(title = t.replace("\n", "").take(60)) } },
                         Modifier.fillMaxWidth(), textStyle = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = P.ink),
                         cursorBrush = SolidColor(P.mint))
                 }
-                Text(Time.dateTimeOf(note.updatedAt).format(DateTimeFormatter.ofPattern("M 月 d 日 HH:mm")),
+                Text(Time.dateTimeOf(note.updatedAt).format(DateTimeFormatter.ofPattern(tr("M 月 d 日 HH:mm"))),
                     Modifier.padding(top = 4.dp, bottom = 8.dp), fontSize = 12.sp, color = P.sub)
                 note.reminder?.takeIf { it.enabled }?.let { r ->
                     Row(
@@ -367,8 +369,8 @@ fun NoteEditorPage(id: String) {
         if (recording) RecordBar(recorder,
             onStop = {
                 recording = false
-                recorder.stop()?.let { insert(Block(newId(), BlockType.AUDIO, file = it, durationMs = NoteMedia.duration(it), recorded = true, text = "录音")) }
-                    ?: toast("录音太短，没保存")
+                recorder.stop()?.let { insert(Block(newId(), BlockType.AUDIO, file = it, durationMs = NoteMedia.duration(it), recorded = true, text = tr("录音"))) }
+                    ?: toast(tr("录音太短，没保存"))
             },
             onCancel = { recording = false; recorder.cancel() })
 
@@ -377,32 +379,32 @@ fun NoteEditorPage(id: String) {
                 val before = focusedBlock.spec
                 setSpecs { NoteParas.applyDiff(before, sp, it) }
             }
-            else Text("先点一下要调整的那一段文字", Modifier.fillMaxWidth().background(mdSurface()).padding(14.dp), fontSize = 13.sp, color = P.sub)
+            else Text(tr("先点一下要调整的那一段文字"), Modifier.fillMaxWidth().background(mdSurface()).padding(14.dp), fontSize = 13.sp, color = P.sub)
         }
         // 工具栏
         Row(
             Modifier.fillMaxWidth().mdBar(top = true).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ToolBtn(Ic.TextFmt, "格式", showFmt) { showFmt = !showFmt }
-            ToolBtn(Ic.Bullets, "列表") {
+            ToolBtn(Ic.TextFmt, tr("格式"), showFmt) { showFmt = !showFmt }
+            ToolBtn(Ic.Bullets, tr("列表")) {
                 focusedBlock?.let { fb -> val nl = (fb.spec.list + 1) % 4; setSpecs { it.copy(list = nl) } }
-                    ?: toast("先点一下要变成列表的那一段")
+                    ?: toast(tr("先点一下要变成列表的那一段"))
             }
-            ToolBtn(Ic.Image, "图片") { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-            ToolBtn(Ic.Mic, "录音", recording) {
+            ToolBtn(Ic.Image, tr("图片")) { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            ToolBtn(Ic.Mic, tr("录音"), recording) {
                 if (recording) return@ToolBtn
                 if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRec()
                 else micPerm.launch(Manifest.permission.RECORD_AUDIO)
             }
             // 有的文件管理器把 .flac / .ape 之类报成 application/octet-stream，只写 audio/* 就选不到
-            ToolBtn(Ic.Music, "音频") { pickAudio.launch(arrayOf("audio/*", "application/ogg", "application/octet-stream", "video/webm", "video/mp4")) }
-            ToolBtn(Ic.Video, "视频") { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
-            ToolBtn(Ic.Table, "表格") { insert(Block(newId(), BlockType.TABLE, table = List(3) { List(3) { "" } })) }
-            ToolBtn(Ic.Bell, "提醒", note.reminder?.enabled == true) { showReminder = true }
-            ToolBtn(Ic.Copy, "复制全文") {
+            ToolBtn(Ic.Music, tr("音频")) { pickAudio.launch(arrayOf("audio/*", "application/ogg", "application/octet-stream", "video/webm", "video/mp4")) }
+            ToolBtn(Ic.Video, tr("视频")) { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+            ToolBtn(Ic.Table, tr("表格")) { insert(Block(newId(), BlockType.TABLE, table = List(3) { List(3) { "" } })) }
+            ToolBtn(Ic.Bell, tr("提醒"), note.reminder?.enabled == true) { showReminder = true }
+            ToolBtn(Ic.Copy, tr("复制全文")) {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(noteText(note).trimEnd()))
-                toast("已复制整条便签的文字")
+                toast(tr("已复制整条便签的文字"))
             }
         }
     }
@@ -412,13 +414,13 @@ fun NoteEditorPage(id: String) {
         save(note.copy(reminder = r))
         Reminders.reschedule(ctx)
         showReminder = false
-        r?.let { rr -> Reminders.noteNext(rr)?.let { toast("下次提醒：${Time.dateTimeOf(it).format(DateTimeFormatter.ofPattern("M 月 d 日 HH:mm"))}") } }
+        r?.let { rr -> Reminders.noteNext(rr)?.let { toast(tr("下次提醒：{0}", Time.dateTimeOf(it).format(DateTimeFormatter.ofPattern(tr("M 月 d 日 HH:mm"))))) } }
     }
     askDeleteMedia?.let { m ->
-        val what = when (m.type) { BlockType.IMAGE -> "图片"; BlockType.VIDEO -> "视频"; BlockType.AUDIO -> "音频"; BlockType.TABLE -> "表格"; else -> "内容" }
+        val what = when (m.type) { BlockType.IMAGE -> tr("图片"); BlockType.VIDEO -> tr("视频"); BlockType.AUDIO -> tr("音频"); BlockType.TABLE -> tr("表格"); else -> tr("内容") }
         AlertDialog(
             onDismissRequest = { askDeleteMedia = null },
-            title = { Text("删除上面的$what？") },
+            title = { Text(tr("删除上面的{0}？", what)) },
             confirmButton = {
                 TextButton({
                     askDeleteMedia = null
@@ -426,25 +428,25 @@ fun NoteEditorPage(id: String) {
                     val after = note.blocks.getOrNull(note.blocks.indexOfFirst { it.id == m.id } + 1)
                     deleteMedia(m)
                     after?.takeIf { it.type == BlockType.TEXT }?.let { pendingFocus = it.id to 0 }
-                }) { Text("删除", color = P.danger) }
+                }) { Text(tr("删除"), color = P.danger) }
             },
-            dismissButton = { TextButton({ askDeleteMedia = null }) { Text("取消") } },
+            dismissButton = { TextButton({ askDeleteMedia = null }) { Text(tr("取消")) } },
         )
     }
-    videoProgress?.let { p -> MdProgress("正在插入视频", p, "视频会复制一份存进萌叮，原视频不受影响") { videoCancel.set(true) } }
+    videoProgress?.let { p -> MdProgress(tr("正在插入视频"), p, tr("视频会复制一份存进萌叮，原视频不受影响")) { videoCancel.set(true) } }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
-        title = { Text("删除这条便签？") },
-        text = { Text("里面的图片、录音和视频也会一起删掉。") },
+        title = { Text(tr("删除这条便签？")) },
+        text = { Text(tr("会先放进回收站，{0} 天内都能找回。", com.mengding.app.logic.NoteTrash.KEEP_DAYS)) },
         confirmButton = {
             TextButton({
                 confirmDelete = false
                 val cur = note
                 note = note.copy(title = "", blocks = listOf(Block(newId())), reminder = null)
                 deleteNote(cur); Nav.back()
-            }) { Text("删除", color = P.danger) }
+            }) { Text(tr("删除"), color = P.danger) }
         },
-        dismissButton = { TextButton({ confirmDelete = false }) { Text("取消") } },
+        dismissButton = { TextButton({ confirmDelete = false }) { Text(tr("取消")) } },
     )
 }
 
@@ -586,7 +588,7 @@ private fun TextRun(
     Box(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         val only = blocks.singleOrNull()
         if (text.isEmpty() && only != null && only.spec.list == 0 && !only.spec.quote) {
-            Text("写点什么…", style = TextStyle(fontSize = fontSp(only.spec).sp, lineHeight = (fontSp(only.spec) * 1.5f).sp, color = P.line))
+            Text(tr("写点什么…"), style = TextStyle(fontSize = fontSp(only.spec).sp, lineHeight = (fontSp(only.spec) * 1.5f).sp, color = P.line))
         }
         BasicTextField(
             tfv,
@@ -674,13 +676,13 @@ private fun ImageBlock(b: Block, onDelete: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         if (bmp != null) Image(bmp, null, Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { ask = true },
             contentScale = ContentScale.FillWidth)
-        else Text("图片丢失了", color = P.sub)
+        else Text(tr("图片丢失了"), color = P.sub)
     }
     if (ask) AlertDialog(
         onDismissRequest = { ask = false },
-        title = { Text("这张图片") },
-        confirmButton = { TextButton({ ask = false; onDelete() }) { Text("删除", color = P.danger) } },
-        dismissButton = { TextButton({ ask = false }) { Text("取消") } },
+        title = { Text(tr("这张图片")) },
+        confirmButton = { TextButton({ ask = false; onDelete() }) { Text(tr("删除"), color = P.danger) } },
+        dismissButton = { TextButton({ ask = false }) { Text(tr("取消")) } },
     )
 }
 
@@ -703,7 +705,7 @@ private fun AudioBlock(b: Block, onDelete: () -> Unit) {
         RoundIcon(if (mine && st.playing) Ic.Pause else Ic.Play, 40.dp) { b.file?.let { NotePlayer.toggle(it) } }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(if (b.recorded) "录音" else b.text.ifBlank { "音频" }, fontSize = 14.sp, color = P.ink, fontWeight = FontWeight.Medium)
+            Text(if (b.recorded) tr("录音") else b.text.ifBlank { tr("音频") }, fontSize = 14.sp, color = P.ink, fontWeight = FontWeight.Medium)
             Gap(4.dp)
             MdMeter(if (b.durationMs > 0) pos * 100f / b.durationMs else 0f, P.mint, warnBelow = 0f)
         }
@@ -711,7 +713,7 @@ private fun AudioBlock(b: Block, onDelete: () -> Unit) {
         Text(if (mine) "${NoteMedia.fmt(pos.toLong())}/${NoteMedia.fmt(b.durationMs)}" else NoteMedia.fmt(b.durationMs),
             fontSize = 12.sp, color = P.sub)
         Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onDelete), contentAlignment = Alignment.Center) {
-            Icon(Ic.Close, "删除", Modifier.size(16.dp), tint = P.sub)
+            Icon(Ic.Close, tr("删除"), Modifier.size(16.dp), tint = P.sub)
         }
     }
 }
@@ -742,11 +744,11 @@ private fun TableBlock(b: Block, onChange: (List<List<String>>) -> Unit, onDelet
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp)) {
-            SmallText("+ 行") { onChange(t + listOf(List(cols) { "" })) }
-            SmallText("+ 列") { if (cols < 6) onChange(t.map { it + "" }) }
-            SmallText("- 行") { if (t.size > 1) onChange(t.dropLast(1)) }
-            SmallText("- 列") { if (cols > 1) onChange(t.map { it.take(cols - 1) }) }
-            SmallText("删除表格", P.danger, onDelete)
+            SmallText(tr("+ 行")) { onChange(t + listOf(List(cols) { "" })) }
+            SmallText(tr("+ 列")) { if (cols < 6) onChange(t.map { it + "" }) }
+            SmallText(tr("- 行")) { if (t.size > 1) onChange(t.dropLast(1)) }
+            SmallText(tr("- 列")) { if (cols > 1) onChange(t.map { it.take(cols - 1) }) }
+            SmallText(tr("删除表格"), P.danger, onDelete)
         }
     }
 }
@@ -762,7 +764,7 @@ private fun SmallText(text: String, color: Color = P.mintDeep, onClick: () -> Un
 private fun FormatPanel(sp: TextSpec, onChange: (TextSpec) -> Unit) {
     Column(Modifier.fillMaxWidth().background(mdSurface()).padding(horizontal = 14.dp, vertical = 10.dp)) {
         HRow(gap = 6.dp) {
-            listOf("小", "正文", "大", "标题").forEachIndexed { i, s -> Pill(s, sp.size == i) { onChange(sp.copy(size = i)) } }
+            listOf(tr("小"), tr("正文"), tr("大"), tr("标题")).forEachIndexed { i, s -> Pill(s, sp.size == i) { onChange(sp.copy(size = i)) } }
         }
         Gap(8.dp)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
@@ -779,12 +781,12 @@ private fun FormatPanel(sp: TextSpec, onChange: (TextSpec) -> Unit) {
             }
             Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (sp.quote) P.mintSoft else Color.Transparent)
                 .clickable { onChange(sp.copy(quote = !sp.quote)) }, contentAlignment = Alignment.Center) {
-                Icon(Ic.Quote, "引用", Modifier.size(20.dp), tint = if (sp.quote) P.mintDeep else P.ink)
+                Icon(Ic.Quote, tr("引用"), Modifier.size(20.dp), tint = if (sp.quote) P.mintDeep else P.ink)
             }
         }
         Gap(8.dp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("颜色", fontSize = 13.sp, color = P.sub)
+            Text(tr("颜色"), fontSize = 13.sp, color = P.sub)
             Spacer(Modifier.width(10.dp))
             NoteColors.forEachIndexed { i, c ->
                 Box(Modifier.padding(end = 10.dp).size(26.dp).clip(CircleShape)
@@ -811,9 +813,9 @@ private fun RecordBar(rec: NoteRecorder, onStop: () -> Unit, onCancel: () -> Uni
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).mdBlock(P.pink).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(P.danger))
         Spacer(Modifier.width(8.dp))
-        Text("正在录音 ${NoteMedia.fmt(now - rec.startedAt)}", Modifier.weight(1f), color = P.ink)
-        TextButton(onCancel) { Text("取消", color = P.sub) }
-        PrimaryButton("完成", icon = Ic.Stop, onClick = onStop)
+        Text(tr("正在录音 {0}", NoteMedia.fmt(now - rec.startedAt)), Modifier.weight(1f), color = P.ink)
+        TextButton(onCancel) { Text(tr("取消"), color = P.sub) }
+        PrimaryButton(tr("完成"), icon = Ic.Stop, onClick = onStop)
     }
 }
 
@@ -830,38 +832,38 @@ private fun ReminderDialog(old: NoteReminder?, title: String, onDismiss: () -> U
     val floatingOn = Store.cfg.settings.floatingPet && PetService.instance != null
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("定时提醒") },
+        title = { Text(tr("定时提醒")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                TimeRow("提醒时间", r.time) { r = r.copy(time = it) }
-                Text("重复", fontSize = 13.sp, color = P.sub)
+                TimeRow(tr("提醒时间"), r.time) { r = r.copy(time = it) }
+                Text(tr("重复"), fontSize = 13.sp, color = P.sub)
                 Gap(6.dp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Repeat.entries.forEach { rp -> Pill(rp.label, r.repeat == rp) { r = r.copy(repeat = rp) } }
                 }
                 when (r.repeat) {
-                    Repeat.ONCE -> ValueRow("日期", r.date ?: "选择日期") { pickDate = "once" }
-                    Repeat.WORKDAYS -> Text("周一到周五。暂不含法定节假日调休。", Modifier.padding(top = 6.dp), fontSize = 12.sp, color = P.sub)
-                    Repeat.WEEKENDS -> Text("周六、周日。暂不含法定节假日调休。", Modifier.padding(top = 6.dp), fontSize = 12.sp, color = P.sub)
+                    Repeat.ONCE -> ValueRow(tr("日期"), r.date ?: tr("选择日期")) { pickDate = "once" }
+                    Repeat.WORKDAYS -> Text(tr("按法定放假和调休算，补班的周末也会响。"), Modifier.padding(top = 6.dp), fontSize = 12.sp, color = P.sub)
+                    Repeat.WEEKENDS -> Text(tr("周末和法定节假日，补班的周末不响。"), Modifier.padding(top = 6.dp), fontSize = 12.sp, color = P.sub)
                     Repeat.DATES -> {
                         Gap(8.dp)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             r.dates.sorted().forEach { d -> Pill("$d  ×", true) { r = r.copy(dates = r.dates - d) } }
-                            Pill("+ 加日期", false) { pickDate = "add" }
+                            Pill(tr("+ 加日期"), false) { pickDate = "add" }
                         }
                     }
                     Repeat.DAILY -> {}
                 }
                 Gap(12.dp)
-                Text("提醒方式", fontSize = 13.sp, color = P.sub)
+                Text(tr("提醒方式"), fontSize = 13.sp, color = P.sub)
                 Gap(6.dp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RemindMode.entries.forEach { m -> Pill(m.label, r.mode == m) { r = r.copy(mode = m) } }
                 }
                 Gap(12.dp)
                 OutlinedTextField(r.text, { r = r.copy(text = it.take(40)) }, Modifier.fillMaxWidth(),
-                    label = { Text("宠物要说的话") }, placeholder = { Text(title.ifBlank { "便签标题" }) }, singleLine = true)
-                if (!floatingOn) Text("桌面悬浮宠物没开，到时会改用通知提醒（「叫声」模式用宠物叫声 + 震动）。",
+                    label = { Text(tr("宠物要说的话")) }, placeholder = { Text(title.ifBlank { tr("便签标题") }) }, singleLine = true)
+                if (!floatingOn) Text(tr("桌面悬浮宠物没开，到时会改用通知提醒（「叫声」模式用宠物叫声 + 震动）。"),
                     Modifier.padding(top = 8.dp), fontSize = 12.sp, color = P.sub)
             }
         },
@@ -873,12 +875,12 @@ private fun ReminderDialog(old: NoteReminder?, title: String, onDismiss: () -> U
                     else -> true
                 }
                 if (ok) onSave(r.copy(enabled = true))
-            }) { Text("保存") }
+            }) { Text(tr("保存")) }
         },
         dismissButton = {
             Row {
-                if (old != null) TextButton({ onSave(null) }) { Text("取消提醒", color = P.danger) }
-                TextButton(onDismiss) { Text("关闭") }
+                if (old != null) TextButton({ onSave(null) }) { Text(tr("取消提醒"), color = P.danger) }
+                TextButton(onDismiss) { Text(tr("关闭")) }
             }
         },
     )

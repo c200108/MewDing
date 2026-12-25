@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -65,7 +67,7 @@ fun MarkdownBlocks(blocks: List<Markdown.Block>, modifier: Modifier = Modifier, 
                 )
                 is Markdown.Para -> Text(annotated(b.text, p.mintDeep, codeBg), fontSize = baseSize.sp, color = p.ink, lineHeight = (baseSize + 6).sp)
                 is Markdown.Item -> Row(Modifier.padding(start = (b.depth * 14).dp)) {
-                    Text(if (b.ordered) "${b.number}." else if (b.depth == 0) "•" else "◦",
+                    Text(if (b.ordered) "${b.number}." else if (b.checked != null) (if (b.checked) "☑" else "☐") else if (b.depth == 0) "•" else "◦",
                         Modifier.widthIn(min = 16.dp).padding(end = 4.dp), fontSize = baseSize.sp, color = p.mintDeep, lineHeight = (baseSize + 6).sp)
                     Text(annotated(b.text, p.mintDeep, codeBg), Modifier.weight(1f), fontSize = baseSize.sp, color = p.ink, lineHeight = (baseSize + 6).sp)
                 }
@@ -101,7 +103,7 @@ private fun TableCards(t: Markdown.Table, baseSize: Int, codeBg: Color) {
                     if (cell.isEmpty()) return@forEachIndexed
                     val head = Markdown.plain(t.header.getOrNull(k + 1).orEmpty()).trim()
                     // 只有两列（「类型 | 内容」这种）就不重复写表头
-                    val text = if (t.header.size > 2 && head.isNotEmpty()) listOf<Markdown.Inline>(Markdown.Bold(listOf(Markdown.Plain("$head："))))  + cell else cell
+                    val text = if (t.header.size > 2 && head.isNotEmpty()) listOf<Markdown.Inline>(Markdown.Bold(listOf(Markdown.Plain(tr("{0}：", head)))))  + cell else cell
                     Text(annotated(text, p.mintDeep, codeBg), fontSize = baseSize.sp, color = p.ink, lineHeight = (baseSize + 6).sp)
                 }
             }

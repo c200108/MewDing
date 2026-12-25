@@ -1,7 +1,8 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -9,18 +10,28 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.mengding.app.logic.Places
 import com.mengding.app.unity.UnityHost
+import kotlin.math.roundToInt
 
 /**
  * 4.0.24 小地图的换算（纯计算，单测覆盖）：Unity 给的 uv 是 0~1、左下原点；画布是左上原点。
@@ -46,41 +57,81 @@ object MiniMapMath {
         if (state.size < 10) return null
         return (0 until 4).map { i -> toCanvas(state[2 + i * 2], state[3 + i * 2], boxW, boxH, clamp = false) ?: return null }
     }
+
+    /** 大地图只露出一块：盒子 w × h，整张图放大成 artW × artH，它的左上角在盒子里的 (x, y)（都不大于 0） */
+    data class Pane(val w: Float, val h: Float, val artW: Float, val artH: Float, val x: Float, val y: Float) {
+        /** uv → 盒子里的坐标（可能在盒子外面） */
+        fun at(u: Float, v: Float): Offset? = toCanvas(u, v, artW, artH, clamp = false)?.let { Offset(it.x + x, it.y + y) }
+        /** 夹在盒子里，离边至少 pad */
+        fun pin(p: Offset, pad: Float) = Offset(p.x.coerceIn(pad, w - pad), p.y.coerceIn(pad, h - pad))
+    }
+
+    /** 整张图比「刚好放进盒子」大 zoom 倍，以 (u, v) 为中心露出一块，到了地图边上就贴着边，不露底 */
+    fun pane(mapW: Int, mapH: Int, maxW: Float, maxH: Float, zoom: Float, u: Float, v: Float): Pane {
+        val (fw, fh) = fit(mapW, mapH, maxW, maxH)
+        val aw = fw * zoom; val ah = fh * zoom; val w = minOf(maxW, aw); val h = minOf(maxH, ah)
+        return Pane(w, h, aw, ah, (w / 2 - u * aw).coerceIn(w - aw, 0f), (h / 2 - (1 - v) * ah).coerceIn(h - ah, 0f))
+    }
+
+    /** 小地图对准哪里：宠物；没带宠物出门就对准镜头中间；都没有就是地图正中 */
+    fun focus(state: FloatArray?): Pair<Float, Float> = when {
+        state == null || state.size < 10 -> .5f to .5f
+        toCanvas(state[0], state[1], 1f, 1f) != null -> state[0] to state[1]
+        else -> (0 until 4).map { state[2 + it * 2] }.average().toFloat() to (0 until 4).map { state[3 + it * 2] }.average().toFloat()
+    }
 }
 
-/** 特殊场景左上角的小地图：缩略图 + 光圈（青色圈）+ 主要建筑（小方块）+ 镜头框（白框）+ 宠物（粉点） */
+/**
+ * 特殊场景左上角的小地图：缩略图 + 光圈（去别的大地图是金色圈，房门是青色圈）+ 主要建筑（小方块）+ 镜头框（白框）+ 宠物（粉点）。
+ * 大地图只露出宠物附近的一块，点一下展开成整张，再点收回；屋子里地方小，一直是整张。
+ */
 @Composable
 fun SceneMiniMap(modifier: Modifier = Modifier, maxW: Dp = 132.dp, maxH: Dp = 92.dp) {
     val mm = UnityHost.miniMap ?: return
     val state = UnityHost.miniMapState
-    val (w, h) = MiniMapMath.fit(mm.w, mm.h, maxW.value, maxH.value)
-    if (w <= 0f) return
-    Box(modifier.size(w.dp, h.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A3A2E))
+    val large = Places.isOutdoor(mm.scene)
+    var whole by remember(mm.scene) { mutableStateOf(false) }
+    val near = large && !whole; val k = if (large && whole) WHOLE else 1f
+    val (u, v) = MiniMapMath.focus(state)
+    val pane = MiniMapMath.pane(mm.w, mm.h, maxW.value * k, maxH.value * k, if (near) NEAR else 1f, u, v)
+    if (pane.w <= 0f) return
+    Canvas(modifier.size(pane.w.dp, pane.h.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A3A2E))
         .border(2.dp, Color(0xE6FFFFFF), RoundedCornerShape(10.dp))
-        .pointerInput(Unit) { detectTapGestures { } }) {   // 点在小地图上不能漏到后面的场景里去
-        Image(mm.image, "小地图", Modifier.size(w.dp, h.dp), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.Low)
-        Canvas(Modifier.size(w.dp, h.dp)) {
-            val bw = size.width; val bh = size.height
-            mm.marks.forEach { (u, v, kind) ->
-                val p = MiniMapMath.toCanvas(u, v, bw, bh) ?: return@forEach
-                if (kind == "p") {
-                    drawCircle(Color(0xFF7AF7FF), 4.5.dp.toPx(), p, style = Stroke(2.dp.toPx()))
-                } else {
+        .semantics { contentDescription = if (!large) tr("小地图") else if (whole) tr("小地图，点一下收起来") else tr("小地图，点一下看整张") }
+        .pointerInput(large) { detectTapGestures { if (large) whole = !whole } }) {   // 点在小地图上不能漏到后面的场景里去
+        // 换算成屏幕像素
+        val p = MiniMapMath.Pane(size.width, size.height, pane.artW.dp.toPx(), pane.artH.dp.toPx(), pane.x.dp.toPx(), pane.y.dp.toPx())
+        drawImage(mm.image, dstOffset = IntOffset(p.x.roundToInt(), p.y.roundToInt()), dstSize = IntSize(p.artW.roundToInt(), p.artH.roundToInt()), filterQuality = FilterQuality.Low)
+        mm.marks.forEach { (mu, mv, kind) ->
+            val at = p.at(mu, mv) ?: return@forEach
+            when (kind) {
+                "b" -> {
                     val s = 3.dp.toPx()
-                    drawRect(Color(0xFF6B3E26), Offset(p.x - s, p.y - s), androidx.compose.ui.geometry.Size(s * 2, s * 2))
-                    drawRect(Color(0xFFFFE9A8), Offset(p.x - s, p.y - s), androidx.compose.ui.geometry.Size(s * 2, s * 2), style = Stroke(1.dp.toPx()))
+                    drawRect(Color(0xFF6B3E26), Offset(at.x - s, at.y - s), Size(s * 2, s * 2))
+                    drawRect(Color(0xFFFFE9A8), Offset(at.x - s, at.y - s), Size(s * 2, s * 2), style = Stroke(1.dp.toPx()))
                 }
+                // 去别的大地图的光圈：露不出来时贴在那一边的框上，看得出往哪走
+                "g" -> {
+                    val q = p.pin(at, 7.dp.toPx())
+                    drawCircle(Color(0xFF4A2D1C), 5.5.dp.toPx(), q)
+                    drawCircle(Color(0xFFF7BD45), 4.dp.toPx(), q, style = Stroke(2.dp.toPx()))
+                }
+                else -> drawCircle(Color(0xFF7AF7FF), (if (large) 3.dp else 4.5.dp).toPx(), at, style = Stroke((if (large) 1.5.dp else 2.dp).toPx()))
             }
-            if (state != null) {
-                MiniMapMath.viewQuad(state, bw, bh)?.let { q ->
-                    val path = Path().apply { moveTo(q[0].x, q[0].y); q.drop(1).forEach { lineTo(it.x, it.y) }; close() }
-                    drawPath(path, Color(0xF2FFFFFF), style = Stroke(1.5.dp.toPx()))
-                }
-                MiniMapMath.toCanvas(state[0], state[1], bw, bh)?.let { p ->
-                    drawCircle(Color.White, 4.5.dp.toPx(), p)
-                    drawCircle(Color(0xFFFF6FA0), 3.dp.toPx(), p)
-                }
-            }
+        }
+        if (state == null) return@Canvas
+        MiniMapMath.viewQuad(state, p.artW, p.artH)?.let { q ->
+            val path = Path().apply { moveTo(q[0].x + p.x, q[0].y + p.y); q.drop(1).forEach { lineTo(it.x + p.x, it.y + p.y) }; close() }
+            drawPath(path, Color(0xF2FFFFFF), style = Stroke(1.5.dp.toPx()))
+        }
+        p.at(state[0], state[1])?.let { at ->
+            val q = p.pin(at, 0f)
+            drawCircle(Color.White, 4.5.dp.toPx(), q)
+            drawCircle(Color(0xFFFF6FA0), 3.dp.toPx(), q)
         }
     }
 }
+
+/** 大地图平时放大多少倍、展开后盒子大多少倍 */
+private const val NEAR = 2.4f
+private const val WHOLE = 2.1f

@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -71,8 +73,20 @@ fun Onboarding() {
     var species by remember { mutableStateOf("cat") }
     var petName by remember { mutableStateOf("") }
     val total = 7
+    // 换手机：选好的备份先拿着，走到最后一步点「完成」才写进去
+    var backup by remember { mutableStateOf<com.mengding.app.logic.Backup.Payload?>(null) }
+    val startImport = rememberBackupImport(tr("导入后不用再填资料，只剩打开提醒权限这一步。")) { backup = it; step = total - 1 }
 
     fun finish() {
+        backup?.let { p ->
+            com.mengding.app.logic.Backup.apply(p)
+            Store.update { it.copy(profile = it.profile.copy(onboarded = true)) }
+            if (Store.cfg.pets.isEmpty()) Actions.adopt(ctx, species, petName, free = false)
+            PetService.sync(ctx)
+            Reminders.reschedule(ctx)
+            com.mengding.app.widget.Refresh.all(ctx)
+            return
+        }
         val goal = weight?.let { (it * 33 / 50 * 50).coerceIn(1200, 3500) } ?: 2000
         Store.update { st ->
             st.copy(
@@ -102,17 +116,19 @@ fun Onboarding() {
                     Gap(30.dp)
                     Image(painterResource(LocalUiTheme.current.logo), null, Modifier.size(168.dp).clip(RoundedCornerShape(42.dp)))
                     Gap(24.dp)
-                    Text("欢迎来到萌叮", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = P.ink)
+                    Text(tr("欢迎来到萌叮"), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = P.ink)
                     Gap(10.dp)
-                    Text("让一只小宠物陪着你，按时喝水、吃饭、睡觉，好好照顾自己。", color = P.sub, fontSize = 15.sp)
+                    Text(tr("让一只小宠物陪着你，按时喝水、吃饭、睡觉，好好照顾自己。"), color = P.sub, fontSize = 15.sp)
                     Gap(10.dp)
-                    Text("所有记录默认只保存在这台手机上。", color = P.sub, fontSize = 13.sp)
+                    Text(tr("所有记录默认只保存在这台手机上。"), color = P.sub, fontSize = 13.sp)
+                    Gap(24.dp)
+                    GhostButton(tr("我有备份，直接导入"), icon = Ic.Box) { startImport() }
                 }
                 1 -> {
-                    StepTitle("怎么称呼你？", "昵称和性别。性别决定是否显示经期功能，以后可以改")
-                    OutlinedTextField(nickname, { nickname = it.take(12) }, Modifier.fillMaxWidth(), label = { Text("昵称") }, singleLine = true)
+                    StepTitle(tr("怎么称呼你？"), tr("昵称和性别。性别决定是否显示经期功能，以后可以改"))
+                    OutlinedTextField(nickname, { nickname = it.take(12) }, Modifier.fillMaxWidth(), label = { Text(tr("昵称")) }, singleLine = true)
                     Gap(20.dp)
-                    Text("性别", color = P.sub, fontSize = 14.sp)
+                    Text(tr("性别"), color = P.sub, fontSize = 14.sp)
                     Gap(8.dp)
                     HRow {
                         listOf(Gender.FEMALE, Gender.MALE, Gender.PRIVATE).forEach { g ->
@@ -121,12 +137,12 @@ fun Onboarding() {
                     }
                 }
                 2 -> {
-                    StepTitle("一点基本信息", "都可以不填。体重用来自动算每天该喝多少水（约 33ml/kg）")
+                    StepTitle(tr("一点基本信息"), tr("都可以不填。体重用来自动算每天该喝多少水（约 33ml/kg）"))
                     BirthdayRow(birthday) { birthday = it }
                     Divider()
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("体重", Modifier.weight(1f), fontSize = 15.sp, color = P.ink)
-                        if (weight == null) GhostButton("填写") { weight = 55 }
+                        Text(tr("体重"), Modifier.weight(1f), fontSize = 15.sp, color = P.ink)
+                        if (weight == null) GhostButton(tr("填写")) { weight = 55 }
                         else {
                             RoundIcon(Ic.Minus) { weight = (weight!! - 1).coerceAtLeast(30) }
                             Text("${weight}kg", Modifier.width(70.dp), color = P.mintDeep, fontWeight = FontWeight.SemiBold,
@@ -135,41 +151,41 @@ fun Onboarding() {
                         }
                     }
                     weight?.let {
-                        Text("建议每天喝 ${(it * 33 / 50 * 50).coerceIn(1200, 3500)}ml", color = P.sub, fontSize = 13.sp)
+                        Text(tr("建议每天喝 {0}ml", (it * 33 / 50 * 50).coerceIn(1200, 3500)), color = P.sub, fontSize = 13.sp)
                     }
                 }
                 3 -> {
-                    StepTitle("你的作息", "提醒只在起床到睡觉之间出现；睡前 30 分钟会先提醒你准备")
-                    TimeRow("起床时间", wake) { wake = it }
+                    StepTitle(tr("你的作息"), tr("提醒只在起床到睡觉之间出现；睡前 30 分钟会先提醒你准备"))
+                    TimeRow(tr("起床时间"), wake) { wake = it }
                     Divider()
-                    TimeRow("睡觉时间", sleep) { sleep = it }
+                    TimeRow(tr("睡觉时间"), sleep) { sleep = it }
                 }
                 4 -> {
-                    StepTitle("三餐时间", "到点提醒你吃饭；宠物饿了也会在这时候一起告诉你")
+                    StepTitle(tr("三餐时间"), tr("到点提醒你吃饭；宠物饿了也会在这时候一起告诉你"))
                     meals.forEachIndexed { i, m ->
-                        TimeRow(m.label, m.time) { t -> meals = meals.toMutableList().also { it[i] = m.copy(time = t) } }
+                        TimeRow(tr(m.label), m.time) { t -> meals = meals.toMutableList().also { it[i] = m.copy(time = t) } }
                         if (i < meals.lastIndex) Divider()
                     }
                 }
                 5 -> {
-                    StepTitle("选第一只宠物", "它会出现在通知栏和桌面上陪你。以后还能用萌点领养更多")
+                    StepTitle(tr("选第一只宠物"), tr("它会出现在通知栏和桌面上陪你。以后还能用萌点领养更多"))
                     PetChooser(species) { species = it; if (petName.isBlank()) petName = "" }
                     Gap(16.dp)
                     OutlinedTextField(petName, { petName = it.take(8) }, Modifier.fillMaxWidth(),
-                        label = { Text("给它起个名字") }, placeholder = { Text(Catalog.of(species).defaultName) }, singleLine = true)
+                        label = { Text(tr("给它起个名字")) }, placeholder = { Text(Catalog.of(species).defaultName) }, singleLine = true)
                 }
                 6 -> {
-                    StepTitle("最后一步：让提醒准时", "下面这些权限都是为了提醒能按时弹出来。不开也能用，只是可能不准时")
+                    StepTitle(tr("最后一步：让提醒准时"), tr("下面这些权限都是为了提醒能按时弹出来。不开也能用，只是可能不准时"))
                     PermissionList(includeOptional = false)
                 }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (step > 0) TextButton({ step-- }) { Text("上一步", color = P.sub) }
+            if (step > 0) TextButton({ if (backup != null) { backup = null; step = 0 } else step-- }) { Text(tr("上一步"), color = P.sub) }
             Spacer(Modifier.weight(1f))
-            if (step in 2..4) TextButton({ step++ }) { Text("跳过", color = P.sub) }
+            if (step in 2..4) TextButton({ step++ }) { Text(tr("跳过"), color = P.sub) }
             Spacer(Modifier.width(8.dp))
-            val label = when (step) { 0 -> "开始"; total - 1 -> "完成"; else -> "下一步" }
+            val label = when (step) { 0 -> tr("开始"); total - 1 -> tr("完成"); else -> tr("下一步") }
             PrimaryButton(label, Modifier.width(140.dp), enabled = step != 1 || gender != Gender.UNSET) {
                 if (step == total - 1) finish() else step++
             }
@@ -207,9 +223,9 @@ fun PetChooser(selected: String, onPick: (String) -> Unit) {
 @Composable
 fun BirthdayRow(value: String?, onChange: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    ValueRow("生日", value ?: "不填") { open = true }
-    if (open) DateDialog({ open = false }, initial = value ?: "2000-01-01", title = "生日",
-        extra = "不填" to { onChange(null); open = false }) { d -> onChange(d); open = false }
+    ValueRow(tr("生日"), value ?: tr("不填")) { open = true }
+    if (open) DateDialog({ open = false }, initial = value ?: "2000-01-01", title = tr("生日"),
+        extra = tr("不填") to { onChange(null); open = false }) { d -> onChange(d); open = false }
 }
 
 /** 权限列表：引导页和"权限与提醒保障"页共用 */
@@ -231,41 +247,41 @@ private fun PermCard(
     activityLauncher: androidx.activity.result.ActivityResultLauncher<String>,
 ) {
     MCard {
-        PermRow("通知", "所有提醒和通知栏宠物都靠它（必需）", Perms.notifications(ctx)) {
+        PermRow(tr("通知"), tr("所有提醒和通知栏宠物都靠它（必需）"), Perms.notifications(ctx)) {
             if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             else ctx.startActivity(Perms.notifSettingsIntent(ctx))
         }
         Divider()
-        PermRow("精确闹钟", "让提醒准点响。不开的话可能晚几分钟到十几分钟", Perms.exactAlarm(ctx)) {
+        PermRow(tr("精确闹钟"), tr("让提醒准点响。不开的话可能晚几分钟到十几分钟"), Perms.exactAlarm(ctx)) {
             runCatching { ctx.startActivity(Perms.exactAlarmIntent(ctx)) }
         }
         Divider()
-        PermRow("忽略电池优化", "防止系统省电时把提醒和宠物关掉", Perms.battery(ctx)) {
+        PermRow(tr("忽略电池优化"), tr("防止系统省电时把提醒和宠物关掉"), Perms.battery(ctx)) {
             runCatching { ctx.startActivity(Perms.batteryIntent(ctx)) }
         }
         Perms.vendorAutostart(ctx)?.let { intent ->
             Divider()
-            PermRow("${Perms.vendorName()}自启动", "这个牌子的手机还要允许萌叮自启动和后台运行", null) {
+            PermRow(tr("{0}自启动", Perms.vendorName()), tr("这个牌子的手机还要允许萌叮自启动和后台运行"), null) {
                 runCatching { ctx.startActivity(intent) }
             }
         }
         Perms.miuiPermEditor(ctx)?.let { intent ->
             Divider()
-            PermRow("小米：后台弹出界面、锁屏显示、悬浮窗", "小米 / 红米默认关着，桌面宠物和提醒气泡出不来。点进去把这三项都打开", null) {
+            PermRow(tr("小米：后台弹出界面、锁屏显示、悬浮窗"), tr("小米 / 红米默认关着，桌面宠物和提醒气泡出不来。点进去把这三项都打开"), null) {
                 runCatching { ctx.startActivity(intent) }
             }
         }
         if (includeOptional) {
             Divider()
-            PermRow("悬浮窗（可选）", "打开「桌面悬浮宠物」时需要", Perms.overlay(ctx)) {
+            PermRow(tr("悬浮窗（可选）"), tr("打开「桌面悬浮宠物」时需要"), Perms.overlay(ctx)) {
                 runCatching { ctx.startActivity(Perms.overlayIntent(ctx)) }
             }
             Divider()
-            PermRow("身体活动（可选）", "打开「陪我走路」时需要：你走路它也跟着走", Perms.activity(ctx)) {
+            PermRow(tr("身体活动（可选）"), tr("打开「陪我走路」时需要：你走路它也跟着走"), Perms.activity(ctx)) {
                 activityLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
             }
             Divider()
-            PermRow("麦克风（可选）", "在便签里录音时需要", Perms.mic(ctx)) {
+            PermRow(tr("麦克风（可选）"), tr("在便签里录音时需要"), Perms.mic(ctx)) {
                 activityLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
@@ -284,10 +300,10 @@ private fun PermRow(title: String, desc: String, ok: Boolean?, onClick: () -> Un
         when (ok) {
             true -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.Check, null, Modifier.size(18.dp), tint = P.mint)
-                Text("已开启", fontSize = 13.sp, color = P.mint)
+                Text(tr("已开启"), fontSize = 13.sp, color = P.mint)
             }
-            false -> Text("去开启", fontSize = 13.sp, color = P.pink, fontWeight = FontWeight.SemiBold)
-            null -> Text("去设置", fontSize = 13.sp, color = P.sub)
+            false -> Text(tr("去开启"), fontSize = 13.sp, color = P.pink, fontWeight = FontWeight.SemiBold)
+            null -> Text(tr("去设置"), fontSize = 13.sp, color = P.sub)
         }
     }
     Spacer(Modifier.height(0.dp))

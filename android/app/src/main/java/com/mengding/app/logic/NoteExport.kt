@@ -37,11 +37,11 @@ import kotlinx.coroutines.withContext
  */
 object NoteExport {
     enum class Kind(val label: String, val desc: String) {
-        HTML("网页", "一个 .html 文件，图片、音频、视频都在里面，浏览器打开就能看；视频很大时自动打包成「网页 + 视频文件夹」压缩包"),
-        HTML_SMALL("网页 · 压缩视频", "先把视频压小再导出：视频越大压得越多（几个 GB 能缩到一两成），画质略降，适合发微信"),
-        IMAGE("长图", "便签纸样式的长图片，适合发朋友圈、聊天"),
-        MARKDOWN("Markdown 文档", "压缩包里有 .md 和图片音频，能导入笔记软件"),
-        TEXT("纯文字", "只发文字，什么 App 都能收"),
+        HTML(tr("网页"), tr("一个 .html 文件，图片、音频、视频都在里面，浏览器打开就能看；视频很大时自动打包成「网页 + 视频文件夹」压缩包")),
+        HTML_SMALL(tr("网页 · 压缩视频"), tr("先把视频压小再导出：视频越大压得越多（几个 GB 能缩到一两成），画质略降，适合发微信")),
+        IMAGE(tr("长图"), tr("便签纸样式的长图片，适合发朋友圈、聊天")),
+        MARKDOWN(tr("Markdown 文档"), tr("压缩包里有 .md 和图片音频，能导入笔记软件")),
+        TEXT(tr("纯文字"), tr("只发文字，什么 App 都能收")),
     }
 
     private val NoteColorsHex = listOf("", "#E5606F", "#F08A3C", "#2FA37E", "#4A8FE0", "#9A72D8")
@@ -65,7 +65,7 @@ object NoteExport {
         val dir = File(ctx.cacheDir, "share")
         return try {
             val intent = withContext(Dispatchers.IO) { build(ctx, note, kind, dir, onStage, cancelled) }
-            withContext(Dispatchers.Main) { ctx.startActivity(Intent.createChooser(intent, "分享便签").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            withContext(Dispatchers.Main) { ctx.startActivity(Intent.createChooser(intent, tr("分享便签")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             null
         } catch (e: CancellationException) {
             withContext(NonCancellable + Dispatchers.IO) { dir.deleteRecursively() }; throw e
@@ -75,7 +75,7 @@ object NoteExport {
             withContext(NonCancellable + Dispatchers.IO) { dir.deleteRecursively() }; e.message
         } catch (e: Throwable) {
             withContext(NonCancellable + Dispatchers.IO) { dir.deleteRecursively() }
-            if (e is OutOfMemoryError) "分享失败：内存不够" else "分享失败：${e.message ?: e.javaClass.simpleName}"
+            if (e is OutOfMemoryError) tr("分享失败：内存不够") else tr("分享失败：{0}", e.message ?: e.javaClass.simpleName)
         }
     }
 
@@ -84,14 +84,14 @@ object NoteExport {
 
     private fun ensureSpace(dir: File, need: Long) {
         val free = dir.usableSpace
-        if (free < need + 50L * 1024 * 1024) throw NoSpace("手机空间不够：需要约 ${mb(need)}，现在只剩 ${mb(free)}")
+        if (free < need + 50L * 1024 * 1024) throw NoSpace(tr("手机空间不够：需要约 {0}，现在只剩 {1}", mb(need), mb(free)))
     }
 
     private suspend fun build(ctx: Context, note: Note, kind: Kind, dir: File, onStage: (Stage) -> Unit, cancelled: () -> Boolean): Intent {
         dir.deleteRecursively(); dir.mkdirs()
-        val base = safeName(note.title.ifBlank { "萌叮便签" })
+        val base = safeName(note.title.ifBlank { tr("萌叮便签") })
         val intent = Intent(Intent.ACTION_SEND)
-        intent.putExtra(Intent.EXTRA_SUBJECT, note.title.ifBlank { "萌叮便签" })
+        intent.putExtra(Intent.EXTRA_SUBJECT, note.title.ifBlank { tr("萌叮便签") })
         if (kind == Kind.TEXT) {
             intent.type = "text/plain"
             intent.putExtra(Intent.EXTRA_TEXT, toText(note))
@@ -100,7 +100,7 @@ object NoteExport {
         val f: File = when (kind) {
             Kind.HTML, Kind.HTML_SMALL -> buildHtml(ctx, note, kind == Kind.HTML_SMALL, dir, base, onStage, cancelled)
             Kind.IMAGE -> {
-                onStage(Stage("生成长图", -1f))
+                onStage(Stage(tr("生成长图"), -1f))
                 File(dir, "$base.png").apply { outputStream().use { toImage(ctx, note).compress(Bitmap.CompressFormat.PNG, 100, it) } }
             }
             else -> File(dir, "$base.zip").also { writeMarkdownZip(note, it, onStage, cancelled) }
@@ -134,8 +134,8 @@ object NoteExport {
                 val hevc = VideoSqueeze.pickMime(t.width, t.height) == androidx.media3.common.MimeTypes.VIDEO_H265
                 val est = t.estimateBytes(info.durationMs).let { if (hevc) it else it * 7 / 5 }
                 ensureSpace(dir, est)
-                val title = if (vids.size > 1) "压缩视频 ${i + 1}/${vids.size}" else "压缩视频"
-                val hint = "${mb(src.length())} → 预计约 ${mb(est)}（${t.width}×${t.height}）"
+                val title = if (vids.size > 1) tr("压缩视频 {0}/{1}", i + 1, vids.size) else tr("压缩视频")
+                val hint = tr("{0} → 预计约 {1}（{2}×{3}）", mb(src.length()), mb(est), t.width, t.height)
                 onStage(Stage(title, 0f, hint))
                 val dst = File(tmp, "v$i.mp4")
                 val ok = VideoSqueeze.run(ctx, src, dst, t) { p -> onStage(Stage(title, p, hint)) }
@@ -151,23 +151,23 @@ object NoteExport {
         val bytes = NoteHtml.mediaFiles(note, media).sumOf { it.length() }
         val bundle = NoteHtml.needsBundle(bytes)
         ensureSpace(dir, if (bundle) bytes else bytes / 3 * 4)
-        val title = if (bundle) "生成网页包" else "生成网页"
-        val note2 = if (bundle) "视频较大，打包成「网页 + 视频文件夹」的压缩包，解压后打开网页就能看" else null
+        val title = if (bundle) tr("生成网页包") else tr("生成网页")
+        val note2 = if (bundle) tr("视频较大，打包成「网页 + 视频文件夹」的压缩包，解压后打开网页就能看") else null
         onStage(Stage(title, 0f, note2))
         val progress = NoteHtml.Progress(bytes, cancelled) { d, t ->
             onStage(Stage(title, if (t > 0) d.toFloat() / t else -1f, "${mb(d)} / ${mb(t)}" + (note2?.let { "\n$it" } ?: "")))
         }
         val date = dateOf(note)
-        val out = if (bundle) File(dir, "$base（网页包）.zip").also { NoteHtml.writeBundle(it, note, date, base, media, progress) }
+        val out = if (bundle) File(dir, tr("{0}（网页包）.zip", base)).also { NoteHtml.writeBundle(it, note, date, base, media, progress) }
             else File(dir, "$base.html").also { f -> f.outputStream().buffered(256 * 1024).use { NoteHtml.writeSingle(it, note, date, media, progress) } }
         File(dir, "tmp").deleteRecursively()
         return out
     }
 
-    private fun safeName(s: String) = s.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), "_").take(40).ifBlank { "萌叮便签" }
+    private fun safeName(s: String) = s.replace(Regex("[\\\\/:*?\"<>|\\n\\r\\t]"), "_").take(40).ifBlank { tr("萌叮便签") }
 
     private fun dateOf(note: Note) = Time.dateTimeOf(if (note.updatedAt > 0) note.updatedAt else Time.now())
-        .format(DateTimeFormatter.ofPattern("yyyy 年 M 月 d 日 HH:mm"))
+        .format(DateTimeFormatter.ofPattern(tr("yyyy 年 M 月 d 日 HH:mm")))
 
     private fun prefixes(blocks: List<Block>) = NoteHtml.prefixes(blocks)
 
@@ -178,14 +178,14 @@ object NoteExport {
         val pre = prefixes(note.blocks)
         note.blocks.forEachIndexed { i, b ->
             when (b.type) {
-                BlockType.TEXT -> appendLine((if (b.spec.quote) "「" else "") + pre[i] + b.text + (if (b.spec.quote) "」" else ""))
-                BlockType.IMAGE -> appendLine("[图片]")
-                BlockType.VIDEO -> appendLine("[视频 ${NoteMedia.fmt(b.durationMs)}]")
-                BlockType.AUDIO -> appendLine("[${if (b.recorded) "录音" else "音频"} ${NoteMedia.fmt(b.durationMs)}]")
+                BlockType.TEXT -> appendLine((if (b.spec.quote) tr("「") else "") + pre[i] + b.text + (if (b.spec.quote) tr("」") else ""))
+                BlockType.IMAGE -> appendLine(tr("[图片]"))
+                BlockType.VIDEO -> appendLine(tr("[视频 {0}]", NoteMedia.fmt(b.durationMs)))
+                BlockType.AUDIO -> appendLine("[${if (b.recorded) tr("录音") else tr("音频")} ${NoteMedia.fmt(b.durationMs)}]")
                 BlockType.TABLE -> b.table.forEach { row -> appendLine(row.joinToString(" | ")) }
             }
         }
-        appendLine().append("—— 来自萌叮便签 · ${dateOf(note)}")
+        appendLine().append(tr("—— 来自萌叮便签 · {0}", dateOf(note)))
     }
 
     /** 图片按 1600 宽压一下再嵌（原图十几兆的照片嵌进网页太大）；gif 原样嵌（保留动图） */
@@ -205,7 +205,7 @@ object NoteExport {
         val pre = prefixes(note.blocks)
         val media = mutableListOf<File>()
         val md = buildString {
-            appendLine("# ${note.title.ifBlank { "萌叮便签" }}").appendLine().appendLine("> ${dateOf(note)}").appendLine()
+            appendLine("# ${note.title.ifBlank { tr("萌叮便签") }}").appendLine().appendLine("> ${dateOf(note)}").appendLine()
             note.blocks.forEachIndexed { i, b ->
                 when (b.type) {
                     BlockType.TEXT -> {
@@ -221,13 +221,13 @@ object NoteExport {
                         if (b.spec.list == 0) appendLine()
                     }
                     BlockType.IMAGE -> b.file?.let { NoteMedia.file(it) }?.takeIf { it.exists() }?.let { f ->
-                        media += f; appendLine("![图片](media/${f.name})").appendLine()
+                        media += f; appendLine(tr("![图片](media/{0})", f.name)).appendLine()
                     }
                     BlockType.VIDEO -> b.file?.let { NoteVideo.files.file(it) }?.takeIf { it.exists() }?.let { f ->
-                        media += f; appendLine("[▶ 视频 ${NoteMedia.fmt(b.durationMs)}](media/${f.name})").appendLine()
+                        media += f; appendLine(tr("[▶ 视频 {0}](media/{1})", NoteMedia.fmt(b.durationMs), f.name)).appendLine()
                     }
                     BlockType.AUDIO -> b.file?.let { NoteMedia.file(it) }?.takeIf { it.exists() }?.let { f ->
-                        media += f; appendLine("[♪ ${if (b.recorded) "录音" else b.text.ifBlank { "音频" }} ${NoteMedia.fmt(b.durationMs)}](media/${f.name})").appendLine()
+                        media += f; appendLine("[♪ ${if (b.recorded) tr("录音") else b.text.ifBlank { tr("音频") }} ${NoteMedia.fmt(b.durationMs)}](media/${f.name})").appendLine()
                     }
                     BlockType.TABLE -> {
                         b.table.forEachIndexed { r, row ->
@@ -238,16 +238,16 @@ object NoteExport {
                     }
                 }
             }
-            appendLine("---").append("来自萌叮便签")
+            appendLine("---").append(tr("来自萌叮便签"))
         }
         val files = media.distinctBy { it.name }
         val total = files.sumOf { it.length() }
         ensureSpace(out.parentFile ?: out, total)
-        val title = "生成 Markdown 压缩包"
+        val title = tr("生成 Markdown 压缩包")
         val progress = NoteHtml.Progress(total, cancelled) { d, t -> onStage(Stage(title, if (t > 0) d.toFloat() / t else -1f, "${mb(d)} / ${mb(t)}")) }
         onStage(Stage(title, 0f))
         ZipOutputStream(out.outputStream().buffered(256 * 1024)).use { z ->
-            z.putNextEntry(ZipEntry("${safeName(note.title.ifBlank { "萌叮便签" })}.md")); z.write(md.toByteArray()); z.closeEntry()
+            z.putNextEntry(ZipEntry("${safeName(note.title.ifBlank { tr("萌叮便签") })}.md")); z.write(md.toByteArray()); z.closeEntry()
             // 图片、音频、视频本身都是压缩格式，再压只费时间：只存不压
             z.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
             val buf = ByteArray(256 * 1024)
@@ -277,7 +277,7 @@ object NoteExport {
         // 先排一遍算总高度，再画
         data class Item(val h: Int, val draw: (Canvas, Float) -> Unit)
         val items = mutableListOf<Item>()
-        val titleL = layout(note.title.ifBlank { "萌叮便签" }, paint(64f, bold = true), inner)
+        val titleL = layout(note.title.ifBlank { tr("萌叮便签") }, paint(64f, bold = true), inner)
         items += Item(titleL.height + 12) { c, y -> c.save(); c.translate(0f, y); titleL.draw(c); c.restore() }
         val dateL = layout(dateOf(note), paint(32f, sub), inner)
         items += Item(dateL.height + 36) { c, y -> c.save(); c.translate(0f, y); dateL.draw(c); c.restore() }
@@ -318,7 +318,7 @@ object NoteExport {
                     }
                 }
                 BlockType.AUDIO -> {
-                    val l = layout("♪  ${if (b.recorded) "录音" else b.text.ifBlank { "音频" }}  ${NoteMedia.fmt(b.durationMs)}", paint(38f, ink), inner - 60)
+                    val l = layout("♪  ${if (b.recorded) tr("录音") else b.text.ifBlank { tr("音频") }}  ${NoteMedia.fmt(b.durationMs)}", paint(38f, ink), inner - 60)
                     items += Item(120) { c, y ->
                         c.drawRoundRect(RectF(0f, y, inner.toFloat(), y + 100), 28f, 28f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFF1E8.toInt() })
                         c.save(); c.translate(30f, y + (100 - l.height) / 2f); l.draw(c); c.restore()
@@ -346,7 +346,7 @@ object NoteExport {
                 }
             }
         }
-        val footL = layout("来自 萌叮便签", paint(30f, sub), inner, Layout.Alignment.ALIGN_CENTER)
+        val footL = layout(tr("来自 萌叮便签"), paint(30f, sub), inner, Layout.Alignment.ALIGN_CENTER)
         items += Item(footL.height + 10) { c, y -> c.save(); c.translate(0f, y + 20); footL.draw(c); c.restore() }
 
         val contentH = items.sumOf { it.h } + 20

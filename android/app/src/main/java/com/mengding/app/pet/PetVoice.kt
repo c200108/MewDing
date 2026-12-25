@@ -1,5 +1,7 @@
 package com.mengding.app.pet
 
+import com.mengding.app.logic.tr
+
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
@@ -13,6 +15,7 @@ import com.mengding.app.data.Pet
 import com.mengding.app.data.Store
 import com.mengding.app.logic.BubbleText
 import com.mengding.app.logic.LineDeck
+import com.mengding.app.logic.PetLines
 import com.mengding.app.logic.Mood
 import com.mengding.app.logic.PetMood
 import com.mengding.app.logic.PetSim
@@ -144,14 +147,25 @@ object Speech {
         val list = Store.cfg.settings.phrases.filter { it.isNotBlank() }.ifEmpty { DEFAULT_PHRASES }
         val pick = list.filter { it != last }.ifEmpty { list }.random()
         last = pick
-        return pick
+        return tr(pick)
     }
 
     private fun useCustom(p: Pet?) = p == null || PetMood.of(p) in setOf(Mood.HAPPY, Mood.CALM) && Random.nextBoolean()
 
+    /** 高兴、平淡时有四成机会说跟此刻有关的话：时段、天气、节日、你今天做到的事（logic/PetLines.kt） */
+    private fun scene(p: Pet?): String? {
+        if (p != null && PetMood.of(p) !in setOf(Mood.HAPPY, Mood.CALM) || Random.nextFloat() >= .4f) return null
+        val w = com.mengding.app.ui.Weather
+        val fresh = w.recent
+        val sky = w.code?.takeIf { fresh }?.let {
+            when { w.snowy(it) -> PetLines.Sky.SNOW; w.rainy(it) -> PetLines.Sky.RAIN; it <= 1 -> PetLines.Sky.SUNNY; it <= 48 -> PetLines.Sky.CLOUDY; else -> null }
+        }
+        return PetLines.pick(PetLines.lines(Store.cfg, Store.priv, p, com.mengding.app.logic.Time.dateTimeOf(com.mengding.app.logic.Time.now()), sky, if (fresh) w.tempC else null), last)
+    }
+
     /** 纯文字（悬浮窗、3D 小屋、通知用） */
     fun phrase(p: Pet? = PetSim.outing(Store.cfg)): String =
-        if (useCustom(p)) custom() else deck.next(PetMood.of(p!!)).also { last = it }
+        scene(p)?.also { last = it } ?: if (useCustom(p)) custom() else deck.next(PetMood.of(p!!)).also { last = it }
 
     /**
      * 首页 2D 场景的气泡：可能带像素表情（见 BubbleText）。hasEmotes = 这个物种有没有表情图，
@@ -162,7 +176,8 @@ object Speech {
         val c = BubbleText.compose(p, deck)
         val text = BubbleText.parse(c.bubble).second
         // 高兴 / 平淡时正文有一半换成用户设的话，表情照旧
-        val withCustom = if (text.isNotEmpty() && useCustom(p)) c.copy(bubble = c.bubble.removeSuffix(text) + custom()) else c
+        val now = if (text.isEmpty()) null else scene(p) ?: if (useCustom(p)) custom() else null
+        val withCustom = if (now != null) c.copy(bubble = c.bubble.removeSuffix(text) + now, fallback = now) else c
         return BubbleText.forSpecies(withCustom, hasEmotes).also { last = BubbleText.plain(it) }
     }
 }

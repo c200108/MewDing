@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -101,7 +103,7 @@ internal class AdvLevel(text: String) {
     init {
         val lines = text.lines().filter { it.isNotEmpty() }
         val head = lines[0].split("|")
-        theme = head[0]; name = head.getOrElse(1) { "" }
+        theme = head[0]; name = com.mengding.app.logic.tr(head.getOrElse(1) { "" })
         g = lines.drop(1).take(VH).map { it.toCharArray() }.toTypedArray()
         w = g[0].size
         for (y in g.indices) for (x in 0 until w) {
@@ -418,7 +420,7 @@ internal class AdvGame(private val texts: List<String>) {
     private fun addCoin() {
         coins++; coinsTotal++; score += 200
         sfx("adv_coin")
-        if (coins >= 100) { coins -= 100; lives++; pops += APop(p.x, p.y, "+1 命"); sfx("adv_life") }
+        if (coins >= 100) { coins -= 100; lives++; pops += APop(p.x, p.y, tr("+1 命")); sfx("adv_life") }
     }
 
     private fun bump(c: Int, r: Int) {
@@ -606,7 +608,7 @@ fun AdvGamePage() {
     game.onOver = { newBest = GameScores.submit("adv", it) }
     game.onFinish = { coins, win ->
         val pts = com.mengding.app.logic.Economy.advPoints(coins)
-        val msg = claimGamePoints("adv", pts, if (win) "全部通关，共吃到 $coins 枚金币" else "挑战结束，共吃到 $coins 枚金币")
+        val msg = claimGamePoints("adv", pts, if (win) tr("全部通关，共吃到 {0} 枚金币", coins) else tr("挑战结束，共吃到 {0} 枚金币", coins))
         result = msg
         toast(msg)
     }
@@ -621,7 +623,7 @@ fun AdvGamePage() {
     }
     val ended = game.phase == AP.OVER || game.phase == AP.WIN
     GameMusic("adv_bgm.ogg", started && !paused && !ended)
-    PageScaffold("萌叮大冒险", scroll = false) {
+    PageScaffold(tr("萌叮大冒险"), scroll = false) {
         @Suppress("UNUSED_EXPRESSION") tick
         HRow {
             Text("${game.score}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = P.ink)
@@ -636,7 +638,7 @@ fun AdvGamePage() {
         HRow {
             repeat(game.lives.coerceAtMost(6)) { PixelImg("ui_heart", 16.dp) }
             Spacer(Modifier.weight(1f))
-            Text("最高 ${maxOf(GameScores.best("adv"), game.score)}", fontSize = 12.sp, color = P.sub)
+            Text(tr("最高 {0}", maxOf(GameScores.best("adv"), game.score)), fontSize = 12.sp, color = P.sub)
             PauseChip(paused, started && !ended) { paused = !paused }
         }
         Gap(6.dp)
@@ -648,9 +650,9 @@ fun AdvGamePage() {
                 }
                 val msg = when {
                     !started || ended -> null
-                    paused -> "暂停中"
+                    paused -> tr("暂停中")
                     game.phase == AP.READY -> "1-${game.levelNo} ${game.lv.name}"
-                    game.phase == AP.CLEAR && game.clearStep >= 2 -> "过关啦！"
+                    game.phase == AP.CLEAR && game.clearStep >= 2 -> tr("过关啦！")
                     else -> null
                 }
                 msg?.let {
@@ -664,26 +666,26 @@ fun AdvGamePage() {
                     ) {
                         when (game.phase) {
                             AP.OVER, AP.WIN -> {
-                                Text(if (game.phase == AP.WIN) "全部通关！" else "挑战结束", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = P.ink)
-                                Text("得分 ${game.score}" + if (newBest) "  新纪录！" else "", fontSize = 15.sp, color = P.pink)
+                                Text(if (game.phase == AP.WIN) tr("全部通关！") else tr("挑战结束"), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = P.ink)
+                                Text(tr("得分 {0}", game.score) + if (newBest) tr("  新纪录！") else "", fontSize = 15.sp, color = P.pink)
                                 Gap(6.dp)
                                 HRow(gap = 4.dp) {
                                     PixelImg("adv_coin_0", 18.dp)
-                                    Text("吃到 ${game.coinsTotal} 枚金币 → ${com.mengding.app.logic.Economy.advPoints(game.coinsTotal)} 萌点",
+                                    Text(tr("吃到 {0} 枚金币 → {1} 萌点", game.coinsTotal, com.mengding.app.logic.Economy.advPoints(game.coinsTotal)),
                                         fontSize = 13.sp, color = P.ink)
                                 }
                                 // 「萌点 +18（这个游戏今天就领这一次）」/「今天这个游戏已经领过萌点，明天再来」
-                                result?.let { Text(it.substringAfter("金币，"), fontSize = 12.sp, color = P.sub, textAlign = TextAlign.Center) }
+                                result?.let { Text(it.substringAfter(tr("金币，")), fontSize = 12.sp, color = P.sub, textAlign = TextAlign.Center) }
                             }
                             else -> {
                                 PixelImg("ui_icon_adv", 52.dp)
-                                Text("左右走，按住 » 跑，按 ▲ 跳（按得越久跳得越高）。\n顶礼物盒、踩敌人，跑到铃铛旗杆过关，一共 ${game.levels} 关。",
+                                Text(tr("左右走，按住 » 跑，按 ▲ 跳（按得越久跳得越高）。\n顶礼物盒、踩敌人，跑到铃铛旗杆过关，一共 {0} 关。", game.levels),
                                     fontSize = 12.sp, color = P.sub, textAlign = TextAlign.Center)
                             }
                         }
                         Gap(10.dp)
                         // 不选关：总是从第一关开始，过关自动进下一关；命用完了就从第一关重来
-                        PrimaryButton(when (game.phase) { AP.OVER -> "从第一关重来"; AP.WIN -> "再玩一遍"; else -> "开始" }) {
+                        PrimaryButton(when (game.phase) { AP.OVER -> tr("从第一关重来"); AP.WIN -> tr("再玩一遍"); else -> tr("开始") }) {
                             game.newGame(1); newBest = false; result = null; started = true; paused = false
                         }
                     }

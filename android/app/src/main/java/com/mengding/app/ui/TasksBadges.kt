@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -84,8 +86,9 @@ object BadgeFx {
 private fun TaskBell(lit: Boolean, size: androidx.compose.ui.unit.Dp = 20.dp) {
     val s = remember { Animatable(1f) }
     LaunchedEffect(lit) { if (lit) { s.snapTo(1.5f); s.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy)) } }
-    Icon(Ic.Bell, if (lit) "已完成" else "未完成", Modifier.size(size).graphicsLayer { scaleX = s.value; scaleY = s.value; rotationZ = (s.value - 1f) * 30f },
-        tint = if (lit) Gold else P.line)
+    val m = Modifier.graphicsLayer { scaleX = s.value; scaleY = s.value; rotationZ = (s.value - 1f) * 30f }
+    if (Md.kind == MdKind.PIXEL) PxIcon(PxArts.Bell, if (lit) tr("已完成") else tr("未完成"), m, off = !lit)
+    else StyleIconView(StyleIcons.Bell, if (lit) tr("已完成") else tr("未完成"), size, m, off = !lit)
 }
 
 /**
@@ -105,10 +108,10 @@ fun TodayTasksCard() {
     val claimed = cfg.daily.tasksClaimed
     MCard(padding = 12.dp, modifier = Modifier.clickable { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("今日小任务", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
+            Text(tr("今日小任务"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
             Spacer(Modifier.width(8.dp))
             val ready = tasks.count { it !in claimed && Tasks.done(it, cfg, priv) }
-            Text(if (cfg.daily.tasksBonus) "全部完成，明天再来" else if (ready > 0) "有 $ready 条可以领啦" else "完成 ${claimed.size}/3，全勤再送 ${Tasks.BONUS}",
+            Text(if (cfg.daily.tasksBonus) tr("全部完成，明天再来") else if (ready > 0) tr("有 {0} 条可以领啦", ready) else tr("完成 {0}/3，全勤再送 {1}", claimed.size, Tasks.BONUS),
                 Modifier.weight(1f), fontSize = 12.sp, color = if (ready > 0) P.pink else P.sub)
             tasks.forEach { TaskBell(it in claimed); Spacer(Modifier.width(2.dp)) }
             Icon(if (open) Ic.Minus else Ic.Next, null, Modifier.size(16.dp), tint = P.sub)
@@ -122,14 +125,14 @@ fun TodayTasksCard() {
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(d.title, fontSize = 14.sp, color = P.ink)
-                    Text(if (d.goal > 1) "$prog / ${d.goal}" else if (done) "已完成" else "还没完成", fontSize = 12.sp, color = P.sub)
+                    Text(if (d.goal > 1) "$prog / ${d.goal}" else if (done) tr("已完成") else tr("还没完成"), fontSize = 12.sp, color = P.sub)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) { PointsIcon(16.dp); Text("+${d.pts}", fontSize = 13.sp, color = P.ink) }
                 Spacer(Modifier.width(8.dp))
                 val can = done && key !in claimed
                 MdButton({ toast(Actions.claimTask(ctx, key)) }, Modifier.height(32.dp), enabled = can, role = MdRole.SOLID,
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 2.dp)) {
-                    Text(if (key in claimed) "已领" else "领取", fontSize = 13.sp)
+                    Text(if (key in claimed) tr("已领") else tr("领取"), fontSize = 13.sp)
                 }
             }
         }
@@ -147,11 +150,11 @@ fun BadgesPage() {
     // 进来时顺手结算一次（补算老记录）
     LaunchedEffect(Unit) { BadgeFx.queue += Actions.settleBadges(ctx) }
     val v = remember(cfg, priv, notes) { Badges.values(Badges.seed(cfg), priv, notes.notes.size) }
-    PageScaffold("成就徽章") {
-        Text("坚持打卡、照顾宠物就能点亮徽章，每升一级送萌点。摸摸次数和小游戏领奖次数从这个版本开始记。", fontSize = 13.sp, color = P.sub)
-        SectionTitle("铃铛奖章 · 累计签到")
+    PageScaffold(tr("成就徽章")) {
+        Text(tr("坚持打卡、照顾宠物就能点亮徽章，每升一级送萌点。摸摸次数和小游戏领奖次数从这个版本开始记。"), fontSize = 13.sp, color = P.sub)
+        SectionTitle(tr("铃铛奖章 · 累计签到"))
         MCard(padding = 12.dp) { BadgeCell(Badges.bell, v["checkin"] ?: 0, Modifier.fillMaxWidth(), big = true) }
-        SectionTitle("收藏徽章")
+        SectionTitle(tr("收藏徽章"))
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
             maxItemsInEachRow = 3) {
             Badges.collection.forEach { d -> BadgeCell(d, v[d.key] ?: 0, Modifier.weight(1f)) }
@@ -169,7 +172,7 @@ private fun BadgeCell(d: Badges.Def, value: Int, modifier: Modifier, big: Boolea
         Gap(4.dp)
         Text(d.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
         Row { repeat(4) { i -> Icon(Ic.Star, null, Modifier.size(12.dp), tint = if (i < lv) Gold else P.line) } }
-        Text(if (next == null) "${d.what} $value${d.unit} · 满级" else "${d.what} $value${d.unit}，还差 $next${d.unit}",
+        Text(if (next == null) tr("{0} {1}{2} · 满级", d.what, value, d.unit) else tr("{0} {1}{2}，还差 {3}{4}", d.what, value, d.unit, next, d.unit),
             fontSize = 11.sp, color = P.sub, textAlign = TextAlign.Center)
     }
 }
@@ -177,6 +180,9 @@ private fun BadgeCell(d: Badges.Def, value: Int, modifier: Modifier, big: Boolea
 /** 解锁徽章：大徽章弹出 + 叮一声，点任意处收起，排队的一个个来 */
 @Composable
 fun BadgeUnlockLayer() {
+    val cfg by Store.config.collectAsState()
+    // 打卡撤销了，徽章也跟着退回：排队的（包括正在放的）弹窗一起取消
+    LaunchedEffect(cfg.economy.badges) { BadgeFx.queue.removeAll { (Store.cfg.economy.badges[it.def.key] ?: 0) < it.level } }
     val u = BadgeFx.queue.firstOrNull() ?: return
     val ctx = LocalContext.current
     val scale = remember(u) { Animatable(.2f) }
@@ -187,20 +193,20 @@ fun BadgeUnlockLayer() {
         scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow))
     }
     Box(Modifier.fillMaxSize().background(Color(0xAA141432))
-        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { BadgeFx.queue.removeAt(0) },
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { BadgeFx.queue.remove(u) },
         contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("解锁新徽章", fontSize = 16.sp, color = Color.White)
+            Text(tr("解锁新徽章"), fontSize = 16.sp, color = Color.White)
             Gap(14.dp)
             Image(painterResource(badgeImg(u.def, u.level)), u.def.name, Modifier.size(200.dp)
                 .graphicsLayer { scaleX = scale.value; scaleY = scale.value; rotationZ = spin.value })
             Gap(12.dp)
-            Text("${u.def.name} · 第 ${u.level} 级", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(tr("{0} · 第 {1} 级", u.def.name, u.level), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Row(Modifier.padding(top = 6.dp)) { repeat(4) { i -> Icon(Ic.Star, null, Modifier.size(20.dp), tint = if (i < u.level) Gold else Color(0x55FFFFFF)) } }
             Gap(8.dp)
-            Text("${u.def.what} ${u.def.levels[u.level - 1]}${u.def.unit}，萌点 +${u.pts}", fontSize = 15.sp, color = Color(0xFFFFE9A8))
+            Text(tr("{0} {1}{2}，萌点 +{3}", u.def.what, u.def.levels[u.level - 1], u.def.unit, u.pts), fontSize = 15.sp, color = Color(0xFFFFE9A8))
             Gap(18.dp)
-            Text("点任意处收起", fontSize = 12.sp, color = Color(0xCCFFFFFF))
+            Text(tr("点任意处收起"), fontSize = 12.sp, color = Color(0xCCFFFFFF))
         }
     }
 }

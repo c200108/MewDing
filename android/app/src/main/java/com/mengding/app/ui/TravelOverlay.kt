@@ -1,155 +1,101 @@
 package com.mengding.app.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.graphics.Bitmap
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.res.ResourcesCompat
+import com.mengding.app.R
+import com.mengding.app.pet.TravelBell
 import com.mengding.app.unity.UnityHost
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** 一次换场景要记着的东西 */
+private class TravelShow(val trip: UnityHost.Trip) {
+    val beat = TravelBeat(trip.door)
+    var snap: Bitmap? = null
+}
+
+/** 新场景报「画好了」以后再等一下，让那一帧真的送到屏幕上 */
+private const val SETTLE_MS = 60L
 
 /**
- * 传送等待层（4.0.25）：换大场景时盖在 Unity 画面上，代替原来的空白。
- * 新场景报到（ready / scene_change）后至少再停一小会儿、淡出，避免一闪而过。
- * 动画目前是代码画的光圈漩涡 + 小脚印 + 目的地名字；以后换成 Muse-X 出的逐帧动画时只改 TravelArt。
+ * 换场景（进屋、出屋、走光圈、世界地图传送）。没有加载页：把眼前这一帧定住，宠物头顶冒出一只猫耳朵的小铃铛「叮」一声，
+ * 新场景画好以后，从铃铛那里推开一圈猫头形的波纹，圈里就是新地方，最后地名停一下。
+ * 盖在 Unity 画面上面，形状都在 [TravelPainter] 里现画；定住以后才告诉 Unity 可以卸旧场景（travel_go）。
  */
 @Composable
 fun TravelOverlay(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
     val trip = UnityHost.trip
-    var shown by remember { mutableStateOf<UnityHost.Trip?>(null) }
-    if (trip != null) shown = trip
-    LaunchedEffect(trip) {
-        val t = trip ?: return@LaunchedEffect
-        if (t.arrivedAt != 0L) {
-            // 至少盖满 MIN_MS（动画走完一圈），再留 250ms 让新场景第一帧画出来
-            val wait = (t.startedAt + MIN_MS - t.arrivedAt).coerceAtLeast(0L) + 250L
-            delay(wait); UnityHost.clearTrip()
+    var show by remember { mutableStateOf<TravelShow?>(null) }
+    LaunchedEffect(trip?.startedAt) { if (trip != null) show = TravelShow(trip) }
+    LaunchedEffect(Unit) { withContext(Dispatchers.Default) { TravelBell.prepare() } }
+    val s = show ?: return
+    val painter = remember { TravelPainter(
+        // 地名像素字只有中文字形，英文用系统字体
+        if (com.mengding.app.AppLang.current == com.mengding.app.AppLang.EN) null
+        else runCatching { ResourcesCompat.getFont(ctx, R.font.places_pixel) }.getOrNull()) }
+    var frame by remember { mutableIntStateOf(0) }
+    LaunchedEffect(s) {
+        launch {
+            s.snap = UnityHost.freeze()
+            // 拍不到这一帧（个别手机）：猫头形的口子收拢成深色，盖满了再换
+            if (s.snap == null) { s.beat.shut(); while (!s.beat.closed) withFrameNanos { } }
+            repeat(2) { withFrameNanos { } }   // 定住的画面确实上屏了，底下才可以换
+            UnityHost.travelGo()
         }
+        var last = withFrameNanos { it }; var rung = -1
+        while (true) {
+            val now = withFrameNanos { it }
+            val live = UnityHost.trip?.takeIf { it.startedAt == s.trip.startedAt }
+            val arrived = live == null || (live.arrivedAt != 0L && SystemClock.uptimeMillis() - live.arrivedAt >= SETTLE_MS)
+            val more = s.beat.step((now - last) / 1e9f, arrived); last = now
+            if (!s.beat.opening && s.beat.ring > rung) { rung = s.beat.ring; TravelBell.ring(ctx, if (rung == 0) 1f else .5f) }
+            if (s.beat.opened) { UnityHost.clearTrip(s.trip.startedAt); s.snap = null }
+            frame++
+            if (!more) break
+        }
+        show = null
     }
-    val a by animateFloatAsState(if (trip != null) 1f else 0f, tween(if (trip != null) 180 else 380), label = "travel")
-    val t = shown ?: return
-    if (a <= 0.01f && trip == null) return
-    Box(modifier.alpha(a).background(Brush.verticalGradient(listOf(Color(0xFF243B6B), Color(0xFF3E6FA8), Color(0xFF8FC6E8))))
-        .pointerInput(Unit) { detectTapGestures { } },   // 盖着时吃掉点击，免得点到下面的场景
-        contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val frames = rememberTravelFrames()
-            if (frames.isNotEmpty()) FrameArt(frames, Modifier.size(170.dp)) else TravelArt(Modifier.size(150.dp))
-            Text("正在前往 ${t.title}", Modifier.padding(top = 10.dp), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Dots()
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+            if (frame < 0) return@Canvas   // 读一下 frame：每走一步只重画这一层，不重新组合
+            val grid = TravelGrid(size.width.toInt(), size.height.toInt()); val at = s.trip.head
+            val (x, y) = grid.spot(at?.x, at?.y, at?.h ?: 0f)
+            painter.draw(drawContext.canvas.nativeCanvas, grid, s.beat, s.snap, x, y, s.trip.title, UnityHost.expanded)
         }
+        // 换的时候吃掉点击，免得点到底下的场景；波纹推满就放开
+        if (trip != null) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
     }
-}
-
-private const val MIN_MS = 1200L
-
-/** 逐帧传送动画（assets/travel/f00.webp…，按文件名排序循环播放，约 12 帧/秒）；没有就用代码画的光圈 */
-@Composable
-private fun rememberTravelFrames(): List<androidx.compose.ui.graphics.ImageBitmap> {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var frames by remember { mutableStateOf(travelFrameCache) }
-    LaunchedEffect(Unit) {
-        if (travelFrameCache.isNotEmpty()) return@LaunchedEffect
-        val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                val am = ctx.assets
-                (am.list("travel") ?: emptyArray()).filter { it.endsWith(".webp") || it.endsWith(".png") }.sorted().mapNotNull { n ->
-                    am.open("travel/$n").use { android.graphics.BitmapFactory.decodeStream(it) }?.asImageBitmap()
-                }
-            }.getOrDefault(emptyList())
-        }
-        travelFrameCache = list; frames = list
-    }
-    return frames
-}
-private var travelFrameCache: List<androidx.compose.ui.graphics.ImageBitmap> = emptyList()
-
-@Composable
-private fun FrameArt(frames: List<androidx.compose.ui.graphics.ImageBitmap>, modifier: Modifier) {
-    var i by remember { mutableStateOf(0) }
-    LaunchedEffect(frames) { while (true) { delay(83); i = (i + 1) % frames.size } }
-    androidx.compose.foundation.Image(frames[i % frames.size], null, modifier, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-        filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
-}
-
-/** 光圈漩涡：两圈反向转的发光弧 + 中心亮斑 + 往里吸的小光点 + 底下一串小脚印走进光圈 */
-@Composable
-private fun TravelArt(modifier: Modifier) {
-    val inf = rememberInfiniteTransition(label = "portal")
-    val spin by inf.animateFloat(0f, 360f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "spin")
-    val pulse by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "pulse")
-    val walk by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "walk")
-    Canvas(modifier) {
-        val c = Offset(size.width / 2, size.height * .42f)
-        val r = size.minDimension * .34f
-        drawCircle(Brush.radialGradient(listOf(Color(0xCCFFFFFF), Color(0x8875D2FF), Color(0x0075D2FF)), c, r * (1.25f + .1f * pulse)), r * (1.25f + .1f * pulse), c)
-        rotate(spin, c) {
-            for (k in 0 until 3) drawArc(Color(0xFFBFF0FF), k * 120f, 70f, false, Offset(c.x - r, c.y - r), androidx.compose.ui.geometry.Size(r * 2, r * 2), style = Stroke(r * .12f))
-        }
-        rotate(-spin * 1.6f, c) {
-            val r2 = r * .62f
-            for (k in 0 until 2) drawArc(Color(0xFFFFF3B0), k * 180f, 90f, false, Offset(c.x - r2, c.y - r2), androidx.compose.ui.geometry.Size(r2 * 2, r2 * 2), style = Stroke(r * .09f))
-        }
-        for (k in 0 until 10) {                                   // 被吸进去的小光点
-            val ph = (walk + k / 10f) % 1f
-            val ang = (k * 37f + spin) * PI.toFloat() / 180f
-            val d = r * (1.5f - 1.3f * ph)
-            drawCircle(Color.White.copy(alpha = ph), r * .045f, Offset(c.x + cos(ang) * d, c.y + sin(ang) * d))
-        }
-        val y = size.height * .9f                                // 小脚印从左边一步步走进光圈
-        for (k in 0 until 5) {
-            val ph = ((walk * 5f) - k).coerceIn(0f, 1f)
-            if (ph <= 0f) continue
-            val x = size.width * (.08f + .17f * k)
-            val dy = if (k % 2 == 0) -size.height * .03f else size.height * .03f
-            val p = Offset(x, y + dy)
-            val col = Color(0xFFFFE6C7).copy(alpha = ph * (1f - walk * .6f))
-            drawCircle(col, size.width * .03f, p)
-            for (j in -1..1) drawCircle(col, size.width * .012f, Offset(p.x + j * size.width * .022f, p.y - size.width * .035f))
-        }
-    }
-}
-
-@Composable
-private fun Dots() {
-    var n by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { delay(380); n = (n + 1) % 4 } }
-    Text("·".repeat(n + 1), color = Color(0xFFDDEFFF), fontSize = 18.sp)
 }
 
 /** 传送提示（扣了萌点 / 萌点不够），在场景底部弹 1.8 秒 */

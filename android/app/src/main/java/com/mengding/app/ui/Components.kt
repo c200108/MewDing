@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import android.widget.Toast
@@ -7,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,7 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -141,7 +146,10 @@ fun StatBar(label: String, value: Float, color: Color, modifier: Modifier = Modi
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null,
                   pixelIcon: String? = null, onClick: () -> Unit) {
     MdButton(onClick, modifier.height(48.dp), enabled, MdRole.SOLID) {
-        icon?.let { Icon(it, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
+        icon?.let {
+            if (it === Ic.Plus && Md.kind == MdKind.PIXEL) PxIcon(PxArts.Plus, null, tint = Color.White) else Icon(it, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+        }
         pixelIcon?.let { PixelImg(it, 20.dp); Spacer(Modifier.width(6.dp)) }
         Text(text, fontWeight = FontWeight.SemiBold)
     }
@@ -150,15 +158,17 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
 /** 商店价格按钮：前面可加一小段字（例如"5个 八折"），后面是萌点图标和价格；永远一行显示 */
 @Composable
 fun PriceButton(price: Int, modifier: Modifier = Modifier, label: String? = null, primary: Boolean = true, onClick: () -> Unit) {
+    // 漫画风的次要按钮一直是黄底，深色模式也用深色字
+    val fg = if (primary) onMdSolid() else if (Md.kind == MdKind.COMIC) MdInk else P.ink
     val content: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             label?.let {
-                Text(it, color = if (primary) Color.White else P.ink, fontSize = 13.sp, maxLines = 1, softWrap = false)
+                Text(it, color = fg, fontSize = 13.sp, maxLines = 1, softWrap = false)
                 Spacer(Modifier.width(4.dp))
             }
-            PixelImg("adv_coin_0", 18.dp)
+            PointsIcon(18.dp)
             Spacer(Modifier.width(3.dp))
-            Text("$price", fontWeight = FontWeight.SemiBold, color = if (primary) Color.White else P.ink,
+            Text("$price", fontWeight = FontWeight.SemiBold, color = fg,
                 fontSize = 15.sp, maxLines = 1, softWrap = false)
         }
     }
@@ -169,30 +179,40 @@ fun PriceButton(price: Int, modifier: Modifier = Modifier, label: String? = null
 @Composable
 fun GhostButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null, onClick: () -> Unit) {
     MdButton(onClick, modifier.height(44.dp), enabled, MdRole.PRIMARY, PaddingValues(horizontal = 14.dp)) {
-        icon?.let { Icon(it, null, Modifier.size(18.dp), tint = P.mint); Spacer(Modifier.width(6.dp)) }
-        Text(text, color = P.ink, fontWeight = FontWeight.Normal)
+        icon?.let {
+            // 「我去睡了」这种有现成彩色小图标的，和卡片上的画法保持一致
+            if (it === Ic.Moon && Md.kind != MdKind.PIXEL) StyleIconView(StyleIcons.Sleep, null, 22.dp, sticker = false)
+            else MdIcon(it, null, Modifier.size(18.dp), tint = if (Md.kind == MdKind.COMIC) MdInk else P.mint)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, color = if (Md.kind == MdKind.COMIC) MdInk else P.ink, fontWeight = FontWeight.Normal)
     }
 }
 
 @Composable
 fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val k = Md.kind
-    val shape = when (k) { MdKind.PIXEL -> androidx.compose.foundation.shape.CutCornerShape(3.dp); MdKind.COMIC -> RoundedCornerShape(10.dp); MdKind.LINE -> RoundedCornerShape(8.dp); else -> RoundedCornerShape(18.dp) }
+    val shape = when (k) { MdKind.PIXEL -> PxNotch; MdKind.COMIC -> WobbleShape(11.dp, 1.dp); MdKind.LINE -> RoundedCornerShape(8.dp); else -> RoundedCornerShape(18.dp) }
     val ink = mdOutline()
+    val dark = isSystemInDarkTheme()
+    val on = if (dark && k != MdKind.PIXEL) LocalUiTheme.current.primaryDeep else P.mint   // 深色模式主色太亮，白字看不清
     Box(
         modifier
-            .then(if (selected && (k == MdKind.COMIC || k == MdKind.PIXEL)) Modifier.hardShadow(shape, if (k == MdKind.PIXEL) Color.Black.copy(alpha = 0.3f) else ink, 2.dp, 2.dp) else Modifier)
+            .then(if (selected && k == MdKind.COMIC) Modifier.hardShadow(shape, ink, 2.dp, 2.dp) else if (selected && k == MdKind.PIXEL) Modifier.pxShadow(1, 0.3f) else Modifier)
             .clip(shape)
-            .background(when { selected -> P.mint; k == MdKind.LINE -> Color.Transparent; else -> P.mintSoft })
+            .then(if (k == MdKind.PIXEL) Modifier.pxPlate(if (selected) P.mint else P.mintSoft, if (selected) PxLine else PxLineSoft,
+                lo = if (selected) lerp(P.mint, Color.Black, 0.25f) else lerp(P.mintSoft, P.mint, 0.4f))
+            else if (k == MdKind.CREAM) Modifier.creamPuff(shape, if (selected) CreamTone(on, lerp(on, Color.Black, .2f), Color.Transparent) else if (dark) CreamTone(P.line, lerp(P.line, Color.Black, .3f), Color.Transparent) else CreamTone(Color(0xFFFAF1E3), Color(0xFFE8D2B2), Color.Transparent), lip = 2.5.dp, elevation = 0.dp)
+                .then(if (selected) Modifier.drawBehind { candyShine(size.height / 2, alpha = if (dark) .3f else .6f) } else Modifier)
+            else if (k == MdKind.LINE) Modifier.offPrint(shape, if (selected) on else Color.Transparent, if (selected) penInk() else penInk().copy(alpha = .5f), if (selected) 2.dp else 0.dp)
+            else Modifier.background(if (selected) on else if (dark) P.mintSoft else Color.White))
             .then(when (k) {
                 MdKind.COMIC -> Modifier.border(2.dp, ink, shape)
-                MdKind.PIXEL -> Modifier.border(2.dp, if (selected) ink else mdOutline().copy(alpha = 0.5f), shape)
-                MdKind.LINE -> Modifier.border(1.dp, if (selected) P.mint else P.line, shape)
                 else -> Modifier
             })
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
-    ) { Text(text, color = if (selected) Color.White else P.ink, fontSize = 14.sp, maxLines = 1, softWrap = false) }
+    ) { Text(text, color = if (selected) onMdSolid() else P.ink, fontSize = 14.sp, maxLines = 1, softWrap = false) }
 }
 
 @Composable
@@ -262,21 +282,22 @@ fun StepperRow(title: String, value: Int, step: Int, min: Int, max: Int, unit: S
 @Composable
 fun RoundIcon(icon: ImageVector, size: Dp = 32.dp, onClick: () -> Unit) {
     val k = Md.kind
-    val shape = when (k) { MdKind.PIXEL -> androidx.compose.foundation.shape.CutCornerShape(3.dp); MdKind.COMIC -> RoundedCornerShape(size * 0.3f); else -> RoundedCornerShape(size / 2) }
+    val shape = when (k) { MdKind.PIXEL -> androidx.compose.foundation.shape.CutCornerShape(3.dp); MdKind.COMIC -> WobbleShape(size * 0.3f, .9.dp); else -> RoundedCornerShape(size / 2) }
+    val dark = isSystemInDarkTheme()
     val press = rememberMdPress()
     Box(
         Modifier.mdPressScale(press).size(size).clip(shape)
-            .background(when (k) { MdKind.PIXEL -> MdParchment; MdKind.COMIC -> MdYellow; MdKind.LINE -> Color.Transparent; else -> P.mintSoft })
+            .background(when (k) { MdKind.PIXEL -> MdParchment; MdKind.COMIC -> MdYellow; else -> Color.Transparent })
             .then(when (k) {
+                MdKind.CREAM -> Modifier.creamPuff(shape, CreamTone(P.mintSoft, lerp(P.mintSoft, P.mint, if (dark) .25f else .42f), Color.Transparent), lip = size * .08f, elevation = 0.dp)
                 MdKind.PIXEL -> Modifier.border(2.dp, MdWoodDark, shape)
                 MdKind.COMIC -> Modifier.border(2.dp, mdOutline(), shape)
-                MdKind.LINE -> Modifier.border(1.dp, P.mint, shape)
-                else -> Modifier
+                MdKind.LINE -> Modifier.border(1.1.dp, penInk().copy(alpha = .75f), shape)
             })
             .mdPressRipple(press, shape)
             .mdClick(press, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { MdIcon(icon, null, Modifier.size(size * 0.55f), if (k == MdKind.PIXEL) MdWoodDark else if (k == MdKind.COMIC) MdInk else P.mintDeep) }
+    ) { MdIcon(icon, null, Modifier.size(size * 0.55f), if (k == MdKind.PIXEL) MdWoodDark else if (k == MdKind.COMIC) MdInk else if (k == MdKind.LINE) penInk() else P.mintDeep) }
 }
 
 @Composable
@@ -285,6 +306,14 @@ fun Divider() = MdDivider()
 @Composable
 fun toaster(): (String) -> Unit {
     return { MdToasts.show(it) }
+}
+
+val SAVE_FAILED = tr("手机存储满了，刚才的记录还没存上")
+
+/** 喝水、吃饭、睡觉打卡后的提示，带「撤销」；没存进手机就照实说 */
+fun toastRecord(msg: String) {
+    val undo = com.mengding.app.logic.Actions.takeUndo()
+    MdToasts.showUndo(if (undo != null && com.mengding.app.data.Store.saveFailed.value) SAVE_FAILED else msg, undo)
 }
 
 @Composable

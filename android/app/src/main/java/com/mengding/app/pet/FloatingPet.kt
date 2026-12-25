@@ -1,5 +1,7 @@
 package com.mengding.app.pet
 
+import com.mengding.app.logic.tr
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -259,9 +261,9 @@ class FloatingPet(private val ctx: Context) {
         private fun menuItems(): List<Item> {
             val pet = PetSim.outing(Store.cfg)
             val base = mutableListOf(
-            Item("哄睡") { toast(Actions.lull(ctx)) },
-            Item("躲起来") { hideAtEdge() },
-            Item("收起") { hiddenByUser = true; PetService.instance?.applySettings() ?: hide(); toast("收起来了，下次打开萌叮时再出来") },
+            if (pet?.sleeping == true) Item(tr("叫醒")) { toast(Actions.wakePet(ctx, pet.id)) } else Item(tr("哄睡")) { toast(Actions.lullInScene(ctx)) },
+            Item(tr("躲起来")) { hideAtEdge() },
+            Item(tr("收起")) { hiddenByUser = true; PetService.instance?.applySettings() ?: hide(); toast(tr("收起来了，下次打开萌叮时再出来")) },
             )
             if (pet != null) {
                 val unlocked = Catalog.unlocks.filter { Catalog.level(pet.exp) >= it.first }
@@ -269,9 +271,10 @@ class FloatingPet(private val ctx: Context) {
                 unlocked.asReversed().forEach { (_, label) ->
                     base.add(2, Item(label) {
                         act(visualUnlockAction(label), 4000)
-                        toast("${pet.name} 做了${label}")
+                        toast(tr("{0} 做了{1}", pet.name, label))
                     })
                 }
+                if (canCombo(pet)) base.add(2, Item(tr("连招")) { combo(pet); toast(tr("{0} 给你表演一套连招", pet.name)) })
             }
             return base
         }
@@ -370,11 +373,21 @@ class FloatingPet(private val ctx: Context) {
             }
         }
 
+        /** 亲密度到「形影不离」后的连招：把已经会的动作连着做一遍（会得少就用蹦一蹦凑） */
+        private fun canCombo(pet: com.mengding.app.data.Pet) =
+            com.mengding.app.logic.PetGrowth.let { it.stage(it.bond(pet, com.mengding.app.logic.Time.today())) >= it.COMBO_STAGE }
+
+        private fun combo(pet: com.mengding.app.data.Pet) {
+            val known = Catalog.unlocks.filter { Catalog.level(pet.exp) >= it.first }.map { visualUnlockAction(it.second) }
+            val moves = (known + listOf("energetic", "pet")).distinct().take(4)
+            moves.forEachIndexed { i, a -> h.postDelayed({ if (!dragging && !menu) act(a, 1500) }, i * 1600L) }
+        }
+
         private fun visualUnlockAction(label: String): String = when (label) {
-            "打滚" -> "roll"
-            "转圈" -> "spin"
-            "坐下作揖" -> "bow"
-            "专属彩蛋动作" -> "easter"
+            com.mengding.app.logic.tr("打滚") -> "roll"
+            com.mengding.app.logic.tr("转圈") -> "spin"
+            com.mengding.app.logic.tr("坐下作揖") -> "bow"
+            com.mengding.app.logic.tr("专属彩蛋动作") -> "easter"
             else -> "idle"
         }
 

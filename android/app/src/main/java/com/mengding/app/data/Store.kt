@@ -1,5 +1,7 @@
 package com.mengding.app.data
 
+import com.mengding.app.logic.tr
+
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -32,31 +34,37 @@ object Store {
     /** 便签里的图片、音频放这里（App 私有目录，别的 App 看不到） */
     val mediaDir: File get() = File(dir, "notes_media").also { it.mkdirs() }
 
+    /** 启动时发现数据文件坏了：names 是哪几类；restored = 已经用上一份恢复，否则两份都读不出来 */
+    data class Damage(val restored: List<String>, val lost: List<String>)
+    private val _damage = MutableStateFlow<Damage?>(null)
+    val damage: StateFlow<Damage?> = _damage
+    fun damageSeen() { _damage.value = null }
+
+    /** 有记录还没存进手机（多半是存储满了），全部补存上了才变回 false */
+    private val _saveFailed = MutableStateFlow(false)
+    val saveFailed: StateFlow<Boolean> = _saveFailed
+
     fun init(ctx: Context) {
         dir = ctx.filesDir
-        runCatching {
-            val f = File(dir, "config.json")
-            if (f.exists()) {
-                val loaded = json.decodeFromString(ConfigState.serializer(), f.readText())
-                val migrated = migrateConfig(loaded)
-                _config.value = migrated
-                if (migrated != loaded) write("config.json", json.encodeToString(ConfigState.serializer(), migrated).toByteArray())
-            }
+        val restored = mutableListOf<String>(); val lost = mutableListOf<String>()
+        fun <T : Any> load(name: String, label: String, decode: (ByteArray) -> T): T? {
+            val r = SafeFile(dir, name).read(decode)
+            if (r.state == SafeFile.State.RESTORED) restored += label
+            if (r.state == SafeFile.State.LOST) lost += label
+            return r.value
         }
-        runCatching {
-            val f = File(dir, "private.bin")
-            if (f.exists()) {
-                val text = String(Crypto.decrypt(f.readBytes()), Charsets.UTF_8)
-                _private.value = json.decodeFromString(PrivateState.serializer(), text)
-            }
+        load("config.json", tr("设置、宠物和萌点")) { json.decodeFromString(ConfigState.serializer(), String(it, Charsets.UTF_8)) }?.let { loaded ->
+            val migrated = migrateConfig(loaded)
+            _config.value = migrated
+            if (migrated != loaded) write("config.json")
         }
-        runCatching {
-            val f = File(dir, "notes.bin")
-            if (f.exists()) {
-                val text = String(Crypto.decrypt(f.readBytes()), Charsets.UTF_8)
-                _notes.value = json.decodeFromString(NotesState.serializer(), text)
-            }
-        }
+        load("private.bin", tr("喝水、吃饭、睡觉、经期和自定义提醒")) {
+            json.decodeFromString(PrivateState.serializer(), String(Crypto.decrypt(it), Charsets.UTF_8))
+        }?.let { _private.value = it }
+        load("notes.bin", tr("便签")) {
+            json.decodeFromString(NotesState.serializer(), String(Crypto.decrypt(it), Charsets.UTF_8))
+        }?.let { _notes.value = it }
+        if (restored.isNotEmpty() || lost.isNotEmpty()) _damage.value = Damage(restored, lost)
     }
 
     @Synchronized
@@ -64,7 +72,7 @@ object Store {
         val next = f(_config.value)
         if (next == _config.value) return
         _config.value = next
-        write("config.json", json.encodeToString(ConfigState.serializer(), next).toByteArray())
+        write("config.json")
     }
 
     @Synchronized
@@ -72,8 +80,7 @@ object Store {
         val next = f(_private.value)
         if (next == _private.value) return
         _private.value = next
-        val bytes = json.encodeToString(PrivateState.serializer(), next).toByteArray()
-        write("private.bin", Crypto.encrypt(bytes))
+        write("private.bin")
     }
 
     /** 便签文字和个人记录一样加密保存 */
@@ -82,7 +89,7 @@ object Store {
         val next = f(_notes.value)
         if (next == _notes.value) return
         _notes.value = next
-        write("notes.bin", Crypto.encrypt(json.encodeToString(NotesState.serializer(), next).toByteArray()))
+        write("notes.bin")
     }
 
     /** 整体替换（导入备份时用） */
@@ -91,8 +98,8 @@ object Store {
         val c = migrateConfig(c0)
         _config.value = c
         _private.value = p
-        write("config.json", json.encodeToString(ConfigState.serializer(), c).toByteArray())
-        write("private.bin", Crypto.encrypt(json.encodeToString(PrivateState.serializer(), p).toByteArray()))
+        write("config.json")
+        write("private.bin")
     }
 
     /** 老版本设置升级：4.0.13 删了首页「微体素」风格，存的是 voxel（或别的旧值）的一律换成 HD-2D */
@@ -105,12 +112,30 @@ object Store {
         _config.value = ConfigState()
         _private.value = PrivateState()
         _notes.value = NotesState()
+        _damage.value = null
+        queue.clear()
+        _saveFailed.value = false
     }
 
-    private fun write(name: String, bytes: ByteArray) {
-        val tmp = File(dir, "$name.tmp")
-        tmp.writeBytes(bytes)
-        tmp.renameTo(File(dir, name))
+    private val queue = SaveQueue({ name, bytes -> SafeFile(dir, name).write(bytes) }, ::encode)
+
+    private fun encode(name: String): ByteArray = when (name) {
+        "config.json" -> json.encodeToString(ConfigState.serializer(), cfg).toByteArray()
+        "private.bin" -> Crypto.encrypt(json.encodeToString(PrivateState.serializer(), priv).toByteArray())
+        else -> Crypto.encrypt(json.encodeToString(NotesState.serializer(), notesNow).toByteArray())
+    }
+
+    private fun write(name: String) {
+        queue.write(name, encode(name))
+        _saveFailed.value = queue.failed
+    }
+
+    /** 把没存上的再存一次（回到 App、点首页提示时）；返回现在是不是都存上了 */
+    @Synchronized
+    fun retrySave(): Boolean {
+        if (queue.failed) queue.retry()
+        _saveFailed.value = queue.failed
+        return !queue.failed
     }
 }
 

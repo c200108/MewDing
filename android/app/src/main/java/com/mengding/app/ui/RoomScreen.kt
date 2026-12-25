@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -53,40 +56,37 @@ import com.mengding.app.pet.Outfits
 @Composable
 fun RoomScreen() {
     val cfg by Store.config.collectAsState()
-    CoachFor("room", listOf(Coach.Tip("room_house", "只有带出门的那只能在首页互动；屋里的宠物点开可以喂、换装、带它出门")))
-    PageScaffold("宠物部屋") {
+    CoachFor("room", listOf(Coach.Tip("room_house", tr("只有带出门的那只能在首页互动；屋里的宠物点开可以喂、换装、带它出门"))))
+    PageScaffold(tr("宠物部屋")) {
         // 屋子：所有宠物在地板上各自待着
         Box(
             Modifier.fillMaxWidth().height(170.dp).coachTarget("room_house").clip(RoundedCornerShape(26.dp)),
         ) {
             // 4.0.27：换成重做的部屋（壁炉前），白天夜里各一张；贴着下沿裁，屏幕再宽脚下也是地板
             val hour = remember { java.time.LocalTime.now().hour }
-            Image(painterResource(if (hour >= 19 || hour < 6) R.drawable.room_hd2d_night else R.drawable.room_hd2d_day), null,
+            Image(painterResource(if (com.mengding.app.logic.Time.isNight(hour)) R.drawable.room_hd2d_night else R.drawable.room_hd2d_day), null,
                 Modifier.fillMaxWidth().height(170.dp), alignment = Alignment.BottomCenter, contentScale = ContentScale.Crop)
-            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy((-14).dp)) {
-                cfg.pets.filter { it.id != cfg.outingId }.take(5).forEach { p ->
-                    PetSprite(p.species, PetFx.actionFor(p, cfg, isOuting = false), 80.dp, outfits = p.worn, modifier =
-                        Modifier.clickable { Nav.go("pet:${p.id}") })
-                }
-            }
+            RoomPets(cfg, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp))
             Text(
-                if (cfg.pets.size <= 1) "屋里空空的，领养一只新伙伴吧" else "出门的那只不在屋里",
-                Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xCCFFFFFF))
+                if (cfg.pets.size <= 1) tr("屋里空空的，领养一只新伙伴吧") else tr("出门的那只不在屋里"),
+                Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(10.dp)).background(P.card.copy(alpha = .86f))
                     .padding(horizontal = 9.dp, vertical = 4.dp), fontSize = 12.sp, color = P.ink,
             )
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("我的宠物（${cfg.pets.size}）", Modifier.weight(1f), fontSize = 14.sp, color = P.sub, fontWeight = FontWeight.SemiBold)
-            GhostButton("换装商店", icon = Ic.Gift) { Nav.go("shop") }
+            Text(tr("我的宠物（{0}）", cfg.pets.size), Modifier.weight(1f), fontSize = 14.sp, color = P.sub, fontWeight = FontWeight.SemiBold)
+            GhostButton(tr("换装商店"), icon = Ic.Gift) { Nav.go("shop") }
             Spacer(Modifier.width(8.dp))
-            GhostButton("领养", icon = Ic.Heart) { Nav.go("adopt") }
+            GhostButton(tr("领养"), icon = Ic.Heart) { Nav.go("adopt") }
         }
         Gap(6.dp)
+        FeedAllCard()
+        Gap(10.dp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             cfg.pets.forEach { p -> PetCard(p, p.id == cfg.outingId) { Nav.go("pet:${p.id}") } }
         }
         Gap(14.dp)
-        Text("部屋里的宠物也会饿、会渴，进来喂一喂就好。体力耗尽的宠物会沉睡，不愿意出门。",
+        Text(tr("部屋里的宠物饿得比出门时慢一半，记得进来喂一喂。体力耗尽的宠物会沉睡，不愿意出门。"),
             fontSize = 12.sp, color = P.sub)
     }
 }
@@ -100,19 +100,19 @@ private fun PetCard(p: Pet, outing: Boolean, onClick: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(p.name, Modifier.weight(1f), fontWeight = FontWeight.Bold, color = P.ink, maxLines = 1)
-            Text("Lv.${Catalog.level(p.exp)}", fontSize = 12.sp, color = P.mintDeep)
+            Text("Lv.${Catalog.level(p.exp)}", fontSize = 12.sp, color = if (outing) tagInk() else P.mintDeep)
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             PetSprite(p.species, PetFx.actionFor(p, cfg, isOuting = outing), 96.dp, outfits = p.worn)
         }
-        if (outing) Text("出门陪你中", fontSize = 12.sp, color = P.mint, fontWeight = FontWeight.SemiBold)
+        if (outing) Text(tr("出门陪你中"), fontSize = 12.sp, color = if (Md.kind == MdKind.PIXEL) P.mint else tagInk(), fontWeight = FontWeight.SemiBold)
         else Text(PetSim.describe(p), fontSize = 12.sp, color = P.sub)
         Gap(6.dp)
-        StatBar("体力", p.stamina, P.mint)
+        StatBar(tr("体力"), p.stamina, P.mint)
         Gap(4.dp)
-        StatBar("饱食", p.satiety, P.gold)
+        StatBar(tr("饱食"), p.satiety, P.gold)
         Gap(4.dp)
-        StatBar("水分", p.hydration, P.blue)
+        StatBar(tr("水分"), p.hydration, P.blue)
     }
 }
 
@@ -132,72 +132,74 @@ fun PetDetailPage(id: String) {
         Text("${Catalog.of(p.species).name} · ${Catalog.of(p.species).intro}", fontSize = 13.sp, color = P.sub)
         Gap()
         MCard {
-            StatBar("体力", p.stamina, P.mint); Gap(8.dp)
-            StatBar("饱食", p.satiety, P.gold); Gap(8.dp)
-            StatBar("水分", p.hydration, P.blue)
+            StatBar(tr("体力"), p.stamina, P.mint); Gap(8.dp)
+            StatBar(tr("饱食"), p.satiety, P.gold); Gap(8.dp)
+            StatBar(tr("水分"), p.hydration, P.blue)
         }
         Gap()
         HRow {
-            if (outing) PrimaryButton("召回", Modifier.weight(1f)) { toast(Actions.recall(ctx, p.id)) }
-            else PrimaryButton("让它出门", Modifier.weight(1f)) { toast(Actions.setOuting(ctx, p.id)) }
-            GhostButton("改名", icon = Ic.Edit) { renaming = true }
+            if (outing) PrimaryButton(tr("召回"), Modifier.weight(1f)) { toast(Actions.recall(ctx, p.id)) }
+            else PrimaryButton(tr("让它出门"), Modifier.weight(1f)) { toast(Actions.setOuting(ctx, p.id)) }
+            GhostButton(tr("改名"), icon = Ic.Edit) { renaming = true }
         }
         Gap(10.dp)
-        if (outing) Text("它现在正在出门，召回后会回到部屋。人的喝水和吃饭记录不会改变宠物状态。", fontSize = 13.sp, color = P.sub)
+        if (outing) Text(tr("它现在正在出门，召回后会回到部屋。人的喝水和吃饭记录不会改变宠物状态。"), fontSize = 13.sp, color = P.sub)
         MCard {
             HRow {
-                Text("萌度", fontSize = 14.sp, color = P.sub)
+                Text(tr("萌度"), fontSize = 14.sp, color = P.sub)
                 Spacer(Modifier.weight(1f))
                 Text("${Outfits.cuteness(ctx, p.worn)}", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = P.pink)
             }
-            Text("根据当前穿着的服装价格计算，穿得越贵萌度越高。", fontSize = 12.sp, color = P.sub)
+            Text(tr("根据当前穿着的服装价格计算，穿得越贵萌度越高。"), fontSize = 12.sp, color = P.sub)
         }
-        SectionTitle("喂食")
+        SectionTitle(tr("你们俩"))
+        GrowthCard(p)
+        SectionTitle(tr("喂食"))
         FoodPicker(p)
         if (p.sleeping) {
             Gap(8.dp)
-            GhostButton("叫醒它", icon = Ic.Bell) { toast(Actions.wakePet(ctx, p.id)) }
+            GhostButton(tr("叫醒它"), icon = Ic.Bell) { toast(Actions.wakePet(ctx, p.id)) }
         }
 
-        SectionTitle("等级")
+        SectionTitle(tr("等级"))
         MCard {
             val lv = Catalog.level(p.exp)
             val (lo, hi) = Catalog.expRange(p.exp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Lv.$lv", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = P.mintDeep)
                 Spacer(Modifier.width(10.dp))
-                Text(if (hi > lo) "经验 ${p.exp - lo} / ${hi - lo}" else "已满级", fontSize = 13.sp, color = P.sub)
+                Text(if (hi > lo) tr("经验 {0} / {1}", p.exp - lo, hi - lo) else tr("已满级"), fontSize = 13.sp, color = P.sub)
             }
             Gap(8.dp)
-            StatBar("经验", if (hi > lo) (p.exp - lo) * 100f / (hi - lo) else 100f, P.purple)
+            StatBar(tr("经验"), if (hi > lo) (p.exp - lo) * 100f / (hi - lo) else 100f, P.purple)
             Gap(10.dp)
-            Text("陪伴、被摸、宠物喂食都会涨经验；人的喝水和吃饭只记录在首页。", fontSize = 12.sp, color = P.sub)
+            Text(tr("陪伴、被摸、宠物喂食都会涨经验；人的喝水和吃饭只记录在首页。"), fontSize = 12.sp, color = P.sub)
             Gap(8.dp)
             Catalog.unlocks.forEach { (need, name) ->
                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (lv >= need) Ic.Check else Ic.Lock, null, Modifier.size(16.dp), tint = if (lv >= need) P.mint else P.sub)
                     Spacer(Modifier.width(6.dp))
-                    Text("Lv.$need 解锁「$name」", fontSize = 14.sp, color = if (lv >= need) P.ink else P.sub)
+                    Text(tr("Lv.{0} 解锁「{1}」", need, name), fontSize = 14.sp, color = if (lv >= need) P.ink else P.sub)
                 }
             }
-            Text("已解锁动作可以在桌面长按菜单中手动触发，空闲时也会随机出现。", fontSize = 12.sp, color = P.sub)
+            Text(tr("已解锁动作可以在桌面长按菜单中手动触发，空闲时也会随机出现。"), fontSize = 12.sp, color = P.sub)
         }
 
-        SectionTitle("换装")
+        SectionTitle(tr("换装"))
         WardrobeCard(p)
     }
     if (renaming) {
         var name by remember { mutableStateOf(p.name) }
         AlertDialog(
             onDismissRequest = { renaming = false },
-            title = { Text("改名") },
+            title = { Text(tr("改名")) },
             text = { OutlinedTextField(name, { name = it.take(8) }, singleLine = true) },
             confirmButton = { TextButton({
                 val msg = Actions.rename(ctx, p.id, name)
                 toast(msg)
-                if (msg.startsWith("改名成功")) renaming = false
-            }) { Text("确定") } },
-            dismissButton = { TextButton({ renaming = false }) { Text("取消") } },
+                if (msg.startsWith(tr("改名成功"))) renaming = false
+            }) { Text(tr("确定")) } },
+            dismissButton = { TextButton({ renaming = false }) { Text(tr("取消")) } },
         )
     }
 }
@@ -209,16 +211,16 @@ fun AdoptPage() {
     val cfg by Store.config.collectAsState()
     var picking by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val price = Catalog.price(cfg.pets.size)
-    PageScaffold("领养新伙伴") {
+    PageScaffold(tr("领养新伙伴")) {
         MCard {
             HRow {
                 PointsIcon(24.dp)
-                Text("我的萌点：${cfg.economy.points}", Modifier.weight(1f), fontSize = 15.sp, color = P.ink)
-                Text("这一只 $price 萌点", fontSize = 13.sp, color = P.sub)
+                Text(tr("我的萌点：{0}", cfg.economy.points), Modifier.weight(1f), fontSize = 15.sp, color = P.ink)
+                Text(tr("这一只 {0} 萌点", price), fontSize = 13.sp, color = P.sub)
             }
             Gap(8.dp)
-            Text("打卡领养：连续 7 天喝水达标，或连续 7 天按时睡觉，各送一次免费领养。", fontSize = 12.sp, color = P.sub)
-            Text("喝水连续 ${cfg.economy.waterStreak} 天 · 按时睡觉连续 ${cfg.economy.sleepStreak} 天 · 免费次数 ${cfg.economy.freeAdopts}",
+            Text(tr("打卡领养：连续 7 天喝水达标，或连续 7 天按时睡觉，各送一次免费领养。"), fontSize = 12.sp, color = P.sub)
+            Text(tr("喝水连续 {0} 天 · 按时睡觉连续 {1} 天 · 免费次数 {2}", cfg.economy.waterStreak, cfg.economy.sleepStreak, cfg.economy.freeAdopts),
                 fontSize = 12.sp, color = P.mintDeep)
         }
         Gap()
@@ -228,14 +230,14 @@ fun AdoptPage() {
                 HRow(gap = 12.dp) {
                     PetSprite(sp.key, "idle", 72.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(sp.name + if (owned > 0) "（已有 $owned 只）" else "", fontWeight = FontWeight.SemiBold, color = P.ink)
+                        Text(sp.name + if (owned > 0) tr("（已有 {0} 只）", owned) else "", fontWeight = FontWeight.SemiBold, color = P.ink)
                         Text(sp.intro, fontSize = 12.sp, color = P.sub)
                     }
                 }
                 Gap(8.dp)
                 HRow {
-                    GhostButton("$price 萌点领养", Modifier.weight(1f), enabled = cfg.economy.points >= price) { picking = sp.key to false }
-                    if (cfg.economy.freeAdopts > 0) PrimaryButton("免费领养", Modifier.weight(1f)) { picking = sp.key to true }
+                    GhostButton(tr("{0} 萌点领养", price), Modifier.weight(1f), enabled = cfg.economy.points >= price) { picking = sp.key to false }
+                    if (cfg.economy.freeAdopts > 0) PrimaryButton(tr("免费领养"), Modifier.weight(1f)) { picking = sp.key to true }
                 }
             }
         }
@@ -244,10 +246,10 @@ fun AdoptPage() {
         var name by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { picking = null },
-            title = { Text("给它起个名字") },
+            title = { Text(tr("给它起个名字")) },
             text = { OutlinedTextField(name, { name = it.take(8) }, placeholder = { Text(Catalog.of(key).defaultName) }, singleLine = true) },
-            confirmButton = { TextButton({ toast(Actions.adopt(ctx, key, name, free)); picking = null }) { Text("领养") } },
-            dismissButton = { TextButton({ picking = null }) { Text("取消") } },
+            confirmButton = { TextButton({ toast(Actions.adopt(ctx, key, name, free)); picking = null }) { Text(tr("领养")) } },
+            dismissButton = { TextButton({ picking = null }) { Text(tr("取消")) } },
         )
     }
 }
@@ -261,11 +263,11 @@ private fun WardrobeCard(p: Pet) {
     val all = com.mengding.app.pet.Outfits.all(ctx)
     val owned = all.filter { it.key in cfg.economy.ownedOutfits }
     MCard {
-        if (owned.isEmpty()) Text("衣柜还是空的，去换装商店用萌点买吧。", fontSize = 14.sp, color = P.sub)
+        if (owned.isEmpty()) Text(tr("衣柜还是空的，去换装商店用萌点买吧。"), fontSize = 14.sp, color = P.sub)
         com.mengding.app.pet.Outfits.CATEGORIES.reversed().forEach { cat ->
             val list = owned.filter { it.category == cat }
             if (list.isEmpty()) return@forEach
-            Text(cat, Modifier.padding(top = 6.dp, bottom = 6.dp), fontSize = 13.sp, color = P.sub, fontWeight = FontWeight.SemiBold)
+            Text(tr(cat), Modifier.padding(top = 6.dp, bottom = 6.dp), fontSize = 13.sp, color = P.sub, fontWeight = FontWeight.SemiBold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 list.forEach { o ->
                     val on = o.key in p.worn
@@ -275,15 +277,15 @@ private fun WardrobeCard(p: Pet) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         PixelIcon(o.key, 48.dp)
-                        Text(if (on) "穿着中" else o.name, fontSize = 11.sp, color = if (on) P.mintDeep else P.ink, maxLines = 1)
+                        Text(if (on) tr("穿着中") else o.name, fontSize = 11.sp, color = if (on) tagInk() else P.ink, maxLines = 1)
                     }
                 }
             }
         }
         Gap(10.dp)
         HRow {
-            GhostButton("去换装商店", icon = Ic.Gift) { Nav.go("shop") }
-            if (p.worn.isNotEmpty()) GhostButton("全部脱下") { Actions.undress(ctx, p.id) }
+            GhostButton(tr("去换装商店"), icon = Ic.Gift) { Nav.go("shop") }
+            if (p.worn.isNotEmpty()) GhostButton(tr("全部脱下")) { Actions.undress(ctx, p.id) }
         }
     }
 }
@@ -301,7 +303,7 @@ fun PixelIcon(key: String, size: androidx.compose.ui.unit.Dp, food: Boolean = fa
     }
 }
 
-/** 换装商店：按分类（帽子 / 发饰 / 眼镜 / 围巾 / 披风）列出，插画版 + 像素版图标，萌点购买，买完直接给出门的宠物穿上 */
+/** 换装商店：按分类（帽子 / 发饰 / 眼镜 / 颈饰 / 衣服 / 背饰）列出，买之前能先试穿，买完直接给出门的宠物穿上 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShopPage() {
@@ -309,17 +311,17 @@ fun ShopPage() {
     val toast = toaster()
     val cfg by Store.config.collectAsState()
     val pet = PetSim.outing(cfg)
-    var cat by remember { mutableStateOf("全部") }
-    val cats = listOf("全部") + com.mengding.app.pet.Outfits.CATEGORIES.reversed()
-    PageScaffold("换装商店") {
+    var cat by remember { mutableStateOf(tr("全部")) }
+    val cats = listOf(tr("全部")) + com.mengding.app.pet.Outfits.CATEGORIES.reversed()
+    PageScaffold(tr("换装商店")) {
         MCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 pet?.let { PetSprite(it.species, "energetic", 96.dp, outfits = it.worn) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(pet?.let { "${it.name} 在试衣镜前" } ?: "试衣镜", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
-                    Text("我的萌点：${cfg.economy.points}", fontSize = 13.sp, color = P.sub)
-                    Text("每个分类可以穿一件，几件可以一起穿", fontSize = 12.sp, color = P.sub)
+                    Text(pet?.let { tr("{0} 在试衣镜前", it.name) } ?: tr("试衣镜"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
+                    Text(tr("我的萌点：{0}", cfg.economy.points), fontSize = 13.sp, color = P.sub)
+                    Text(tr("每个分类可以穿一件，几件可以一起穿"), fontSize = 12.sp, color = P.sub)
                 }
             }
         }
@@ -328,7 +330,7 @@ fun ShopPage() {
     }
 }
 
-/** 服装货架：分类筛选 + 插画 / 像素图标 + 购买、穿上、脱下 */
+/** 服装货架：分类筛选 + 像素图标 + 试穿、购买、穿上、脱下 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OutfitShopContent() {
@@ -336,43 +338,48 @@ fun OutfitShopContent() {
     val toast = toaster()
     val cfg by Store.config.collectAsState()
     val pet = PetSim.outing(cfg)
-    var cat by remember { mutableStateOf("全部") }
-    val cats = listOf("全部") + com.mengding.app.pet.Outfits.CATEGORIES.reversed()
+    var cat by remember { mutableStateOf(tr("全部")) }
+    val cats = listOf(tr("全部")) + com.mengding.app.pet.Outfits.CATEGORIES.reversed()
+    var trying by remember { mutableStateOf<com.mengding.app.pet.Outfits.Item?>(null) }
+    fun buy(o: com.mengding.app.pet.Outfits.Item) {
+        val m = Actions.buyOutfit(ctx, o.key); toast(m)
+        if (m.startsWith(tr("买到了")) && pet != null) Actions.wear(ctx, pet.id, o.key, true)
+    }
+    trying?.let { o -> if (pet != null) TryOnDialog(pet, o, cfg.economy.points, onBuy = { buy(o); trying = null }) { trying = null } }
     run {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            cats.forEach { c -> Pill(c, cat == c) { cat = c } }
+            cats.forEach { c -> Pill(if (c == tr("全部")) c else tr(c), cat == c) { cat = c } }
         }
         Gap()
-        val shown = com.mengding.app.pet.Outfits.all(ctx).filter { cat == "全部" || it.category == cat }
-        shown.chunked(2).forEach { pair -> Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val shown = com.mengding.app.pet.Outfits.all(ctx).filter { cat == tr("全部") || it.category == cat }
+        shown.chunked(2).forEach { pair -> Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             pair.forEach { o ->
                 val owned = o.key in cfg.economy.ownedOutfits
                 val wearing = pet != null && o.key in pet.worn
                 Column(
-                    Modifier.weight(1f).padding(end = 3.dp, bottom = 3.dp).mdTile(wearing, radius = 20.dp).padding(10.dp),
+                    Modifier.weight(1f).fillMaxHeight().padding(end = 3.dp, bottom = 3.dp).mdTile(wearing, radius = 20.dp).padding(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-                        com.mengding.app.pet.Outfits.art[o.key]?.let {
-                            androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(it), o.name, Modifier.size(88.dp))
-                        }
-                        Box(Modifier.align(Alignment.BottomEnd).mdTag(P.line).padding(2.dp)) {
-                            PixelIcon(o.key, 34.dp)
-                        }
-                        Text(o.category, Modifier.align(Alignment.TopStart).mdTag()
-                            .padding(horizontal = 6.dp, vertical = 1.dp), fontSize = 10.sp, color = P.mintDeep)
+                    Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
+                        PixelIcon(o.key, 80.dp)
+                        Text(tr(o.category), Modifier.align(Alignment.TopStart).mdTag()
+                            .padding(horizontal = 6.dp, vertical = 1.dp), fontSize = 10.sp, color = tagInk())
                     }
                     Gap(6.dp)
                     Text(o.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
+                    Spacer(Modifier.weight(1f))   // 同一排两张卡片一样高，按钮对齐
                     Gap(6.dp)
                     when {
-                        !owned -> PrimaryButton("${o.price} 萌点", Modifier.fillMaxWidth(), pixelIcon = "adv_coin_0") {
-                            val m = Actions.buyOutfit(ctx, o.key); toast(m)
-                            if (m.startsWith("买到了") && pet != null) Actions.wear(ctx, pet.id, o.key, true)
+                        !owned -> {
+                            if (pet != null) {
+                                GhostButton(tr("试穿"), Modifier.fillMaxWidth()) { trying = o }
+                                Gap(4.dp)
+                            }
+                            PriceButton(o.price, Modifier.fillMaxWidth()) { buy(o) }
                         }
-                        pet == null -> Text("已拥有", color = P.sub)
-                        wearing -> GhostButton("脱下", Modifier.fillMaxWidth()) { Actions.wear(ctx, pet.id, o.key, false) }
-                        else -> GhostButton("穿上", Modifier.fillMaxWidth()) { Actions.wear(ctx, pet.id, o.key, true) }
+                        pet == null -> Text(tr("已拥有"), color = P.sub)
+                        wearing -> GhostButton(tr("脱下"), Modifier.fillMaxWidth()) { Actions.wear(ctx, pet.id, o.key, false) }
+                        else -> GhostButton(tr("穿上"), Modifier.fillMaxWidth()) { Actions.wear(ctx, pet.id, o.key, true) }
                     }
                 }
             }
@@ -381,7 +388,37 @@ fun OutfitShopContent() {
     }
 }
 
-/** 喂食：7 种食物 + 5 种饮料，点一下就喂；带爱心的是这只宠物最爱的 */
+/** 试穿：不花萌点，看看出门的宠物穿上是什么样。先单看这一件，免得被身上的披风、围巾挡住；再看和身上的搭不搭。满意再买 */
+@Composable
+internal fun TryOnDialog(pet: Pet, o: com.mengding.app.pet.Outfits.Item, points: Int, onBuy: () -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val matched = remember(pet.worn, o.key) { com.mengding.app.pet.Outfits.put(ctx, pet.worn, o.key) }
+    var solo by remember(o.key) { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(tr("{0}试穿{1}", pet.name, o.name)) },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                PetSprite(pet.species, "idle", 192.dp, outfits = if (solo) listOf(o.key) else matched)
+                if (matched.size > 1) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill(tr("只看这件"), solo) { solo = true }
+                        Pill(tr("搭配身上的"), !solo) { solo = false }
+                    }
+                    Gap(10.dp)
+                }
+                Text(tr("试穿不花萌点。你有 {0} 萌点，这件要 {1}", points, o.price) + if (points < o.price) tr("，还差 {0}。", o.price - points) else tr("。"),
+                    fontSize = 13.sp, color = P.sub)
+            }
+        },
+        confirmButton = { TextButton(onBuy, enabled = points >= o.price) { Text(tr("买下穿上")) } },
+        dismissButton = { TextButton(onClose) { Text(tr("再看看")) } },
+    )
+}
+
+private const val FEED_SHOWN = 9
+
+/** 喂食：点一下就喂；带爱心的是这只宠物最爱的。先列最爱的和有库存的，超过三排左右就收起来，免得把下面的等级和衣柜推太远 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FoodPicker(p: Pet) {
@@ -389,34 +426,51 @@ private fun FoodPicker(p: Pet) {
     val toast = toaster()
     val cfg by Store.config.collectAsState()
     var drink by remember { mutableStateOf(false) }
+    var group by remember(drink) { mutableStateOf(FOOD_ALL) }
     MCard {
         HRow {
-            Pill("食物", !drink) { drink = false }
-            Pill("饮料", drink) { drink = true }
+            Pill(tr("食物"), !drink) { drink = false }
+            Pill(tr("饮料"), drink) { drink = true }
             Spacer(Modifier.weight(1f))
             PointsIcon(18.dp)
             Text("${cfg.economy.points}", fontSize = 13.sp, color = P.ink)
         }
+        Gap(8.dp)
+        FoodGroupPills(drink, p.species, group) { group = it }
         Gap(10.dp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            com.mengding.app.pet.Foods.all(ctx).filter { it.drink == drink }.forEach { f ->
+        // 顺序在切换分组时定好，喂完一份不会忽然换位置
+        val list = remember(drink, group, p.id) {
+            com.mengding.app.pet.Foods.all(ctx).filter { it.drink == drink && it.inGroup(group, p.species) }
+                .sortedBy { f -> if (p.species in f.favorite) 0 else if ((cfg.economy.pantry[f.key] ?: 0) > 0) 1 else 2 }
+        }
+        var open by remember(drink, group) { mutableStateOf(false) }
+        // 一排放几样按屏幕宽度算，排满不留空；同一排一样高
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+          val cols = ((maxWidth + 8.dp) / 104.dp).toInt().coerceIn(2, 6)
+          val shown = (FEED_SHOWN + cols - 1) / cols * cols   // 收起时也凑满整排
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            (if (open) list else list.take(shown)).chunked(cols).forEach { line -> Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) { line.forEach { f ->
                 val fav = p.species in f.favorite
                 Column(
-                    Modifier.width(96.dp).padding(end = 3.dp, bottom = 3.dp).mdTile(fav, P.pink, radius = 16.dp)
+                    Modifier.weight(1f).fillMaxHeight().padding(end = 3.dp, bottom = 3.dp).mdTile(fav, P.pink, radius = 16.dp)
                         .clickable { toast(Actions.feedItem(ctx, p.id, f.key)) }.padding(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box {
                         PixelIcon(f.key, 48.dp, food = true)
-                        if (fav) Icon(Ic.Heart, "最爱", Modifier.align(Alignment.TopEnd).size(14.dp), tint = P.pink)
+                        if (fav) Icon(Ic.Heart, tr("最爱"), Modifier.align(Alignment.TopEnd).size(14.dp), tint = P.pink)
                     }
                     Text(f.name, fontSize = 12.sp, color = P.ink, maxLines = 1)
-                    Text(com.mengding.app.pet.Foods.effect(f, p.species), fontSize = 10.sp, color = P.sub, maxLines = 2,
+                    Text(com.mengding.app.pet.Foods.effect(f, p.species).replace(" · ", "\n"), fontSize = 10.sp, color = P.sub, maxLines = 3,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Spacer(Modifier.weight(1f))
                     val have = cfg.economy.pantry[f.key] ?: 0
-                    Text(if (have > 0) "库存 $have" else "${f.price} 萌点", fontSize = 11.sp, color = P.mintDeep)
+                    Text(if (have > 0) tr("库存 {0}", have) else tr("{0} 萌点", com.mengding.app.pet.Foods.price(f)), fontSize = 11.sp, color = P.mintDeep)
                 }
             }
+            repeat(cols - line.size) { Spacer(Modifier.weight(1f)) } } }
+            if (list.size > shown) GhostButton(if (open) tr("收起") else tr("展开全部 {0} 样", list.size), Modifier.fillMaxWidth()) { open = !open }
+          }
         }
     }
 }

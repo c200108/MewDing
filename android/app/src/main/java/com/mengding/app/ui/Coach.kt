@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -129,10 +131,10 @@ fun CoachLayer() {
         }
         // 宠物说的话：用「气泡样式」选的那套气泡，尾巴朝宠物（右下角）那一侧
         PetSpeechBubble(tip.text, Modifier.offset(bubbleX, bubbleY).widthIn(max = maxW), tail = TailDir.DOWN, tailAt = .8f, fontSize = 15.sp) {
-            Text("${i + 1} / ${tips.size} · 点任意处继续", Modifier.padding(top = 4.dp), fontSize = 11.sp, color = P.sub,
+            Text(tr("{0} / {1} · 点任意处继续", i + 1, tips.size), Modifier.padding(top = 4.dp), fontSize = 11.sp, color = P.sub,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
-        Text("跳过全部", Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).clip(RoundedCornerShape(14.dp))
+        Text(tr("跳过全部"), Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).clip(RoundedCornerShape(14.dp))
             .background(Color(0xE6FFFFFF)).clickable { Coach.markSeen(*Coach.ALL.toTypedArray()); Coach.page = null }
             .padding(horizontal = 12.dp, vertical = 6.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
         // 宠物从右下角探出头

@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,16 +47,16 @@ fun InventoryPanel(category: String, modifier: Modifier, onCategory: (String) ->
         MdGrabber(Modifier.align(Alignment.CenterHorizontally))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("我的小仓库", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = P.ink)
-                Text(pet?.let { "给 ${it.name} 的小心意" } ?: "先到部屋选择一只出门宠物", fontSize = 12.sp, color = P.sub)
+                Text(tr("我的小仓库"), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = P.ink)
+                Text(pet?.let { tr("给 {0} 的小心意", it.name) } ?: tr("先到部屋选择一只出门宠物"), fontSize = 12.sp, color = P.sub)
             }
-            TextButton(onClick = onClose) { Text("收起") }
+            TextButton(onClick = onClose) { Text(tr("收起")) }
         }
-        MdTabs(listOf("food" to "食物", "drink" to "饮料", "outfit" to "衣柜"), category, onSelect = onCategory)
+        MdTabs(listOf("food" to tr("食物"), "drink" to tr("饮料"), "outfit" to tr("衣柜")), category, onSelect = onCategory)
         Gap(8.dp)
         if ((category == "outfit" && clothes.isEmpty()) || (category != "outfit" && food.isEmpty())) {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text(if (category == "outfit") "衣柜还是空的，去商店挑件衣服吧" else "这一格空啦，去商店补充后再来喂它吧", color = P.sub)
+                Text(if (category == "outfit") tr("衣柜还是空的，去商店挑件衣服吧") else tr("这一格空啦，去商店补充后再来喂它吧"), color = P.sub)
             }
         } else {
             LazyVerticalGrid(GridCells.Adaptive(100.dp), Modifier.weight(1f),
@@ -65,11 +67,11 @@ fun InventoryPanel(category: String, modifier: Modifier, onCategory: (String) ->
                     Column(Modifier.padding(end = 2.dp, bottom = 2.dp).mdBlock(if (worn) P.mint else P.line)
                         .clickable(enabled = pet != null) {
                             pet?.let { Actions.wear(ctx, it.id, item.key, !worn)
-                                onFeedback(if (worn) "换下${item.name}啦" else "穿上${item.name}啦，好看吗？") }
+                                onFeedback(if (worn) tr("换下{0}啦", item.name) else tr("穿上{0}啦，好看吗？", item.name)) }
                         }.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         PixelIcon(item.key, 48.dp, food = false)
                         Text(item.name, color = P.ink, fontSize = 12.sp)
-                        Text(if (worn) "已穿戴 · 点我脱下" else "已拥有 · 点我穿上", color = P.mintDeep, fontSize = 11.sp)
+                        Text(if (worn) tr("已穿戴 · 点我脱下") else tr("已拥有 · 点我穿上"), color = P.mintDeep, fontSize = 11.sp)
                     }
                 } else items(food, key = { it.key }) { item ->
                     Column(Modifier.padding(end = 2.dp, bottom = 2.dp).mdBlock(P.gold)
@@ -78,7 +80,7 @@ fun InventoryPanel(category: String, modifier: Modifier, onCategory: (String) ->
                         }.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         PixelIcon(item.key, 48.dp, food = true)
                         Text("${item.name} ×${cfg.economy.pantry[item.key] ?: 0}", color = P.ink, fontSize = 12.sp)
-                        Text(if (busy) "慢慢吃，等一等" else "点我喂一份", color = P.mintDeep, fontSize = 11.sp)
+                        Text(if (busy) (if (category == "drink") tr("慢慢喝，等一等") else tr("慢慢吃，等一等")) else tr("点我喂一份"), color = P.mintDeep, fontSize = 11.sp)
                     }
                 }
             }

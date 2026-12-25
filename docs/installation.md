@@ -31,18 +31,18 @@ GitHub 连不上时，应用会改从 CDN 和公共加速镜像获取更新。�
 
 ```powershell
 # Windows
-Get-FileHash .\MewDing-5.0.0-test.apk -Algorithm SHA256
+Get-FileHash .\MewDing-1.1.0.apk -Algorithm SHA256
 ```
 
 ```bash
 # macOS 用 shasum -a 256，Linux 用 sha256sum
-sha256sum MewDing-5.0.0-test.apk
+sha256sum MewDing-1.1.0.apk
 ```
 
 **核对签名证书**：需要 Android SDK 的 `apksigner`。
 
 ```bash
-apksigner verify --print-certs MewDing-5.0.0-test.apk
+apksigner verify --print-certs MewDing-1.1.0.apk
 ```
 
 证书的 SHA-256 应为 `1ab8c1775ccc0bf3cfb683b8a22382bdc260a48e9cb452f2a2c28c21516ea57f`。

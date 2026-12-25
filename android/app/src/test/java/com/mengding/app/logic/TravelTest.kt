@@ -11,6 +11,8 @@ class TravelTest {
         assertEquals(3, Travel.cost(byMap = true, target = "coralharbor"))
         assertEquals(0, Travel.cost(byMap = false, target = "PetRoom"))
         assertEquals(0, Travel.cost(byMap = true, target = "PetRoom"))
+        // 进屋都不收费，四张大地图都收
+        Places.ALL.values.forEach { assertEquals(it.id, if (it.outdoor) 1 else 0, Travel.cost(byMap = false, target = it.id)) }
     }
 
     @Test fun afford() {

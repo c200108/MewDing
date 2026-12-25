@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.provider.MediaStore
@@ -154,9 +156,9 @@ fun CloudGamePage() {
     val sim = remember { CloudSim() }
     var size by remember { mutableStateOf(Size.Zero) }
     val tick = frameClock { dt -> if (size.width > 0) sim.update(dt, size.width, size.height, size.height * .9f) }
-    PageScaffold("捏云", scroll = false) {
+    PageScaffold(tr("捏云"), scroll = false) {
         @Suppress("UNUSED_EXPRESSION") tick
-        Text(if (sim.rainT > 0) "下雨啦～地上会开出小花" else "揉一揉、捏一捏软乎乎的云，揉够了会下雨", fontSize = 13.sp, color = P.sub)
+        Text(if (sim.rainT > 0) tr("下雨啦～地上会开出小花") else tr("揉一揉、捏一捏软乎乎的云，揉够了会下雨"), fontSize = 13.sp, color = P.sub)
         Gap(6.dp)
         Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(P.line)) {
             Box(Modifier.fillMaxWidth(sim.knead).height(4.dp).background(P.blue))
@@ -278,19 +280,19 @@ fun YarnGamePage() {
     var t by remember { mutableStateOf(0f) }
     var dragging by remember { mutableIntStateOf(-1) }
     val tick = frameClock { dt -> t += dt }
-    val crafts = listOf("小围巾", "毛线帽", "小手套", "毛线球", "小背心", "袜子", "小毯子")
-    PageScaffold("理毛线", scroll = false) {
+    val crafts = listOf(tr("小围巾"), tr("毛线帽"), tr("小手套"), tr("毛线球"), tr("小背心"), tr("袜子"), tr("小毯子"))
+    PageScaffold(tr("理毛线"), scroll = false) {
         @Suppress("UNUSED_EXPRESSION") tick
         val p = puzzle
         val bad = p?.tangled() ?: emptySet()
         if (p != null && bad.isEmpty() && p.solvedT < 0f) { p.solvedT = t; GameHaptics.tap(ctx) }
         HRow {
-            Text("第 $level 团", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = P.ink)
+            Text(tr("第 {0} 团", level), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = P.ink)
             Spacer(Modifier.weight(1f))
-            Text(if (p != null && bad.isEmpty()) "理好啦！" else "还有 ${bad.size} 处缠在一起", fontSize = 13.sp,
+            Text(if (p != null && bad.isEmpty()) tr("理好啦！") else tr("还有 {0} 处缠在一起", bad.size), fontSize = 13.sp,
                 color = if (p != null && bad.isEmpty()) P.mintDeep else P.sub)
         }
-        Text("拖动线结，把毛线理到一根都不交叉", fontSize = 12.sp, color = P.sub)
+        Text(tr("拖动线结，把毛线理到一根都不交叉"), fontSize = 12.sp, color = P.sub)
         Gap(6.dp)
         Box(Modifier.fillMaxWidth().weight(1f)) {
             Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(24.dp))
@@ -339,17 +341,17 @@ fun YarnGamePage() {
             if (p != null && p.solvedT >= 0f) {
                 Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(20.dp)).background(P.card).padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("理好啦！", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = P.ink)
-                    Text("织成了一件「${crafts[(level - 1) % crafts.size]}」", fontSize = 14.sp, color = P.sub)
+                    Text(tr("理好啦！"), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = P.ink)
+                    Text(tr("织成了一件「{0}」", crafts[(level - 1) % crafts.size]), fontSize = 14.sp, color = P.sub)
                     Gap(10.dp)
-                    PrimaryButton("下一团") { level++; puzzle = null }
+                    PrimaryButton(tr("下一团")) { level++; puzzle = null }
                 }
             }
         }
         Gap(8.dp)
         HRow {
-            GhostButton("重新打乱") { puzzle = null }
-            if (level > 1) GhostButton("回到第 1 团") { level = 1; puzzle = null }
+            GhostButton(tr("重新打乱")) { puzzle = null }
+            if (level > 1) GhostButton(tr("回到第 1 团")) { level = 1; puzzle = null }
         }
     }
 }
@@ -399,8 +401,8 @@ fun InkGamePage() {
     var color by remember { mutableIntStateOf(0) }
     var size by remember { mutableStateOf(Size.Zero) }
     var version by remember { mutableIntStateOf(0) }
-    PageScaffold("墨池", scroll = false) {
-        Text("点一下滴颜料，手指划过水面拉出花纹", fontSize = 13.sp, color = P.sub)
+    PageScaffold(tr("墨池"), scroll = false) {
+        Text(tr("点一下滴颜料，手指划过水面拉出花纹"), fontSize = 13.sp, color = P.sub)
         Gap(6.dp)
         Canvas(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(24.dp)).border(1.dp, P.line, RoundedCornerShape(24.dp))
             .pointerInput(Unit) {
@@ -435,10 +437,10 @@ fun InkGamePage() {
         }
         Gap(8.dp)
         HRow {
-            GhostButton("清空") { pool.drops.clear(); version++ }
-            PrimaryButton("存成壁纸") {
+            GhostButton(tr("清空")) { pool.drops.clear(); version++ }
+            PrimaryButton(tr("存成壁纸")) {
                 val err = saveInk(ctx, pool, size)
-                toast(err ?: "已存到相册「萌叮」里，可以设成手机壁纸")
+                toast(err ?: tr("已存到相册「萌叮」里，可以设成手机壁纸"))
             }
         }
     }
@@ -446,7 +448,7 @@ fun InkGamePage() {
 
 /** 按手机屏幕比例重画一张高清图存进相册（Pictures/萌叮） */
 private fun saveInk(ctx: android.content.Context, pool: InkPool, view: Size): String? = runCatching {
-    if (pool.drops.isEmpty()) return "先滴几滴颜料吧"
+    if (pool.drops.isEmpty()) return tr("先滴几滴颜料吧")
     val dm = ctx.resources.displayMetrics
     val W = dm.widthPixels; val H = dm.heightPixels
     val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
@@ -462,11 +464,11 @@ private fun saveInk(ctx: android.content.Context, pool: InkPool, view: Size): St
         c.drawPath(p, paint)
     }
     val values = ContentValues().apply {
-        put(MediaStore.Images.Media.DISPLAY_NAME, "萌叮墨池_${System.currentTimeMillis()}.png")
+        put(MediaStore.Images.Media.DISPLAY_NAME, tr("萌叮墨池_{0}.png", System.currentTimeMillis()))
         put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/萌叮")
+        put(MediaStore.Images.Media.RELATIVE_PATH, tr("Pictures/萌叮"))
     }
-    val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return "保存失败"
+    val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return tr("保存失败")
     ctx.contentResolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     null
-}.getOrElse { "保存失败：${it.message}" }
+}.getOrElse { tr("保存失败：{0}", it.message) }

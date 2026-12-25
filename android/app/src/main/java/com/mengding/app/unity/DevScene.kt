@@ -52,7 +52,7 @@ object DevScene {
 
     fun apply(real: Env, forceTime: Pair<Int, Int>? = time, forceWeather: String? = weather): Env {
         var e = real
-        if (forceTime != null) e = e.copy(hour = forceTime.first, minute = forceTime.second, night = forceTime.first >= 19 || forceTime.first < 6)
+        if (forceTime != null) e = e.copy(hour = forceTime.first, minute = forceTime.second, night = com.mengding.app.logic.Time.isNight(forceTime.first))
         if (forceWeather != null) e = e.copy(weather = forceWeather, rain = "雨" in forceWeather, snow = "雪" in forceWeather)
         return e
     }

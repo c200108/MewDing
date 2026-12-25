@@ -3,8 +3,18 @@
     <string name="app_name">萌叮</string>
     <string name="widget_name">萌叮宠物</string>
     <string name="widget_desc">会动的宠物和今天的喝水进度</string>
+    <string name="widget_next_name">萌叮下次提醒</string>
+    <string name="widget_next_desc">下一次提醒是几点、是什么</string>
+    <string name="widget_countdown_name">萌叮倒计时</string>
+    <string name="widget_countdown_desc">离下一个重要日子还有几天</string>
+    <string name="tile_drink">喝一杯</string>
     <string name="sc_drink">喝了一杯水</string>
     <string name="sc_drink_long">记一杯水</string>
     <string name="sc_pet">摸摸宠物</string>
     <string name="sc_next">下一次提醒</string>
+    <string name="preview_date">重要日子</string>
+    <string name="preview_days">12 天</string>
+    <string name="preview_around">1月18日前后</string>
+    <string name="preview_next">下次提醒</string>
+    <string name="preview_water">今天 · 喝水</string>
 </resources>

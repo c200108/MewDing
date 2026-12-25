@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -61,10 +63,10 @@ import kotlin.random.Random
  */
 
 internal enum class LinkDiff(val key: String, val label: String, val cols: Int, val rows: Int, val kinds: Int, val time: Int, val reward: Int) {
-    EASY("easy", "简单", 6, 8, 6, 180, 4),
-    NORMAL("normal", "普通", 7, 10, 9, 150, 8),
-    HARD("hard", "困难", 8, 10, 12, 120, 15),
-    DOOM("doom", "无人生还", 8, 12, 15, 100, 25),
+    EASY("easy", tr("简单"), 6, 8, 6, 180, 4),
+    NORMAL("normal", tr("普通"), 7, 10, 9, 150, 8),
+    HARD("hard", tr("困难"), 8, 10, 12, 120, 15),
+    DOOM("doom", tr("无人生还"), 8, 12, 15, 100, 25),
 }
 
 internal enum class LinkState { PLAY, WIN, LOSE }
@@ -165,7 +167,7 @@ internal class LinkGame(val d: LinkDiff, kinds: List<String>, private val rnd: R
             if (vals.isEmpty() || findPair() != null) break
         }
         sel = null; hint = null
-        if (free) say("没有能连的了，自动打乱")
+        if (free) say(tr("没有能连的了，自动打乱"))
     }
 
     private fun say(s: String) { message = s; messageT = 1.6f }
@@ -211,7 +213,7 @@ internal class LinkGame(val d: LinkDiff, kinds: List<String>, private val rnd: R
         return true
     }
 
-    fun useShuffle() { shuffle(); sfx("link_shuffle"); say("打乱啦") }
+    fun useShuffle() { shuffle(); sfx("link_shuffle"); say(tr("打乱啦")) }
 
     /** 炸弹：随便挑一种还剩下的萌宠，直接炸掉其中两只（不管能不能连） */
     fun useBomb(): Boolean {
@@ -223,7 +225,7 @@ internal class LinkGame(val d: LinkDiff, kinds: List<String>, private val rnd: R
         return true
     }
 
-    fun useFreeze() { frozen += 10f; sfx("link_freeze"); say("时间冻结 10 秒") }
+    fun useFreeze() { frozen += 10f; sfx("link_freeze"); say(tr("时间冻结 10 秒")) }
 
     fun update(dt: Float) {
         t += dt
@@ -312,7 +314,7 @@ fun LinkGamePage() {
         if (g.state == LinkState.PLAY || settled) return
         settled = true
         newBest = GameScores.submit("link_${g.d.key}", g.score)
-        if (g.state == LinkState.WIN) { rewardText = claimGamePoints("link", g.d.reward, "${g.d.label}过关"); toast(rewardText) }
+        if (g.state == LinkState.WIN) { rewardText = claimGamePoints("link", g.d.reward, tr("{0}过关", g.d.label)); toast(rewardText) }
     }
     LaunchedEffect(Unit) {
         var last = 0L
@@ -341,7 +343,7 @@ fun LinkGamePage() {
         apply(gg, item, toast)
     }
 
-    PageScaffold("萌宠连连看", scroll = false) {
+    PageScaffold(tr("萌宠连连看"), scroll = false) {
         @Suppress("UNUSED_EXPRESSION") tick
         if (g == null) {
             DifficultyPicker(cfg.economy.gameBest) { start(it) }
@@ -349,9 +351,9 @@ fun LinkGamePage() {
         }
         HRow {
             Text("${g.d.label}", fontSize = 13.sp, color = P.sub)
-            Text("分数 ${g.score}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = P.ink)
+            Text(tr("分数 {0}", g.score), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = P.ink)
             Spacer(Modifier.weight(1f))
-            if (g.penaltyT > 0) Text("-%.1f秒".format(g.penalty), fontSize = 12.sp, color = P.pink, fontWeight = FontWeight.Bold)
+            if (g.penaltyT > 0) Text(tr("-%.1f秒").format(g.penalty), fontSize = 12.sp, color = P.pink, fontWeight = FontWeight.Bold)
             Text(if (g.frozen > 0) "❄ ${ceil(g.frozen).toInt()}" else "⏱ ${ceil(g.timeLeft).toInt()}", fontSize = 15.sp,
                 fontWeight = FontWeight.Bold, color = if (g.frozen > 0) P.blue else if (g.timeLeft < 20) P.pink else P.ink)
             VibrateToggle()
@@ -378,7 +380,7 @@ fun LinkGamePage() {
                 drawLink(g, tile, ox, oy, art, sheets)
             }
             val msg = when {
-                g.state == LinkState.PLAY && paused -> "暂停中"
+                g.state == LinkState.PLAY && paused -> tr("暂停中")
                 g.state == LinkState.PLAY && g.messageT > 0 -> g.message
                 else -> null
             }
@@ -391,13 +393,13 @@ fun LinkGamePage() {
                     Modifier.align(Alignment.Center).padding(20.dp).clip(RoundedCornerShape(20.dp)).background(P.card).padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(if (g.state == LinkState.WIN) "全部消完啦！" else "时间到", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = P.ink)
-                    Text("得分 ${g.score}" + if (newBest) "  新纪录！" else "", fontSize = 15.sp, color = P.pink)
+                    Text(if (g.state == LinkState.WIN) tr("全部消完啦！") else tr("时间到"), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = P.ink)
+                    Text(tr("得分 {0}", g.score) + if (newBest) tr("  新纪录！") else "", fontSize = 15.sp, color = P.pink)
                     if (g.state == LinkState.WIN) Text(rewardText, fontSize = 13.sp, color = P.sub)
                     Gap(10.dp)
                     HRow {
-                        PrimaryButton("再来一局") { start(g.d) }
-                        GhostButton("换难度") { game = null }
+                        PrimaryButton(tr("再来一局")) { start(g.d) }
+                        GhostButton(tr("换难度")) { game = null }
                     }
                 }
             }
@@ -419,7 +421,7 @@ fun LinkGamePage() {
                     Text(it.name, fontSize = 12.sp, color = P.ink)
                 }
             }
-            GhostButton(if (paused) "继续" else "暂停", enabled = g.state == LinkState.PLAY) { paused = !paused }
+            GhostButton(if (paused) tr("继续") else tr("暂停"), enabled = g.state == LinkState.PLAY) { paused = !paused }
         }
     }
 
@@ -427,17 +429,17 @@ fun LinkGamePage() {
         val price = GameItems.tempPrice(item)
         AlertDialog(
             onDismissRequest = { buying = null },
-            title = { Text("${item.name}用完了") },
-            text = { Text("临时买一个马上用：$price 萌点（商店价 ${item.price} 的 1.2 倍）。\n去商店「游戏」里买更划算。\n我的萌点：${cfg.economy.points}") },
+            title = { Text(tr("{0}用完了", item.name)) },
+            text = { Text(tr("临时买一个马上用：{0} 萌点（商店价 {1} 的 1.2 倍）。\n去商店「游戏」里买更划算。\n我的萌点：{2}", price, item.price, cfg.economy.points)) },
             confirmButton = {
                 TextButton({
                     val gg = game
                     if (gg != null && GameItems.buyTemp(item)) { GameAudio.play("buy"); apply(gg, item, toast) }
-                    else toast("萌点不够了")
+                    else toast(tr("萌点不够了"))
                     buying = null
-                }, enabled = cfg.economy.points >= price) { Text("买并使用") }
+                }, enabled = cfg.economy.points >= price) { Text(tr("买并使用")) }
             },
-            dismissButton = { TextButton({ buying = null }) { Text("算了") } },
+            dismissButton = { TextButton({ buying = null }) { Text(tr("算了")) } },
         )
     }
 }
@@ -457,7 +459,7 @@ private fun DifficultyPicker(best: Map<String, Int>, onPick: (LinkDiff) -> Unit)
         Row(verticalAlignment = Alignment.CenterVertically) {
             PixelImg("ui_icon_link", 52.dp)
             Spacer(Modifier.size(10.dp))
-            Text("点两只一样的萌宠，能用不超过两个拐弯的线连起来就消掉；线可以绕到棋盘外面。连错会扣掉剩余时间的 2%。全部消完过关。",
+            Text(tr("点两只一样的萌宠，能用不超过两个拐弯的线连起来就消掉；线可以绕到棋盘外面。连错会扣掉剩余时间的 2%。全部消完过关。"),
                 Modifier.weight(1f), fontSize = 13.sp, color = P.sub)
             SoundToggle()
         }
@@ -471,12 +473,12 @@ private fun DifficultyPicker(best: Map<String, Int>, onPick: (LinkDiff) -> Unit)
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(d.label, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = P.ink)
-                    Text("${d.kinds} 种萌宠 · ${d.cols}×${d.rows} 格 · ${d.time} 秒 · 过关 +${d.reward} 萌点", fontSize = 12.sp, color = P.sub)
+                    Text(tr("{0} 种萌宠 · {1}×{2} 格 · {3} 秒 · 过关 +{4} 萌点", d.kinds, d.cols, d.rows, d.time, d.reward), fontSize = 12.sp, color = P.sub)
                 }
-                Text("最高\n${best["link_${d.key}"] ?: 0}", fontSize = 12.sp, color = P.sub, textAlign = TextAlign.End)
+                Text(tr("最高\n{0}", best["link_${d.key}"] ?: 0), fontSize = 12.sp, color = P.sub, textAlign = TextAlign.End)
             }
         }
-        Text("道具（提示、打乱、炸弹、冻结时间）在「商店 → 游戏」里买；游戏里用完了也能临时买，价格是商店的 1.2 倍。",
+        Text(tr("道具（提示、打乱、炸弹、冻结时间）在「商店 → 游戏」里买；游戏里用完了也能临时买，价格是商店的 1.2 倍。"),
             fontSize = 12.sp, color = P.sub)
     }
 }

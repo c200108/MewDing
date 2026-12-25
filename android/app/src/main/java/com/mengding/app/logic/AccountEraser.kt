@@ -75,6 +75,7 @@ object AccountEraser {
         Store.resetMemory()
         Consent.resetMemory()
         runCatching { com.mengding.app.widget.PetWidget.updateAll(ctx) }
+        runCatching { com.mengding.app.widget.InfoWidgets.updateAll(ctx) }
         // 7. 删文件：App 数据目录 + 外部私有目录（Unity 可能写在这里）
         ctx.dataDir?.let { wipeDataDir(it) }
         (ctx.getExternalFilesDirs(null) + ctx.externalCacheDirs).filterNotNull().forEach { d ->

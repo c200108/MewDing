@@ -12,10 +12,10 @@ object GameItems {
 
     val all = listOf(
         // 0.3.7 下调：炸弹和提示一样便宜
-        Item("hint", "提示", "标出一对能连上的萌宠", 4, "link_hint"),
-        Item("shuffle", "打乱", "把剩下的萌宠重新洗一遍", 5, "link_shuffle"),
-        Item("freeze", "冻结", "时间停住 10 秒", 6, "link_freeze"),
-        Item("bomb", "炸弹", "直接炸掉一对萌宠", 4, "link_bomb"),
+        Item("hint", tr("提示"), tr("标出一对能连上的萌宠"), 4, "link_hint"),
+        Item("shuffle", tr("打乱"), tr("把剩下的萌宠重新洗一遍"), 5, "link_shuffle"),
+        Item("freeze", tr("冻结"), tr("时间停住 10 秒"), 6, "link_freeze"),
+        Item("bomb", tr("炸弹"), tr("直接炸掉一对萌宠"), 4, "link_bomb"),
     )
 
     fun tempPrice(i: Item): Int = ceil(i.price * 1.2).toInt()
@@ -27,9 +27,9 @@ object GameItems {
         var msg = ""
         Store.update { st ->
             val cost = Economy.bulkPrice(i.price, n)
-            val paid = Economy.spend(st, cost) ?: run { msg = "萌点不够了，还差 ${cost - st.economy.points}"; return@update st }
+            val paid = Economy.spend(st, cost) ?: run { msg = tr("萌点不够了，还差 {0}", cost - st.economy.points); return@update st }
             val have = (paid.economy.gameItems[i.key] ?: 0) + n
-            msg = "买了 $n 个「${i.name}」（-$cost 萌点），现在有 $have 个"
+            msg = tr("买了 {0} 个「{1}」（-{2} 萌点），现在有 {3} 个", n, i.name, cost, have)
             paid.copy(economy = paid.economy.copy(gameItems = paid.economy.gameItems + (i.key to have)))
         }
         return msg

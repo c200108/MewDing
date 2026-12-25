@@ -153,24 +153,24 @@ object NoteVideo {
     /** 在后台线程调用 */
     fun import(ctx: Context, uri: Uri, noteId: String, onProgress: (Float) -> Unit, cancelled: () -> Boolean): Result {
         val size = sizeOf(ctx, uri)
-        if (size > NoteVideoFiles.MAX_BYTES) return Result.Fail("视频超过 10GB，请先剪短或压缩再插入")
-        if (size > 0 && ctx.filesDir.usableSpace < size + 200L * 1024 * 1024) return Result.Fail("手机空间不够：这个视频要占 ${NoteExport.mb(size)}，请先清理一些空间")
+        if (size > NoteVideoFiles.MAX_BYTES) return Result.Fail(tr("视频超过 10GB，请先剪短或压缩再插入"))
+        if (size > 0 && ctx.filesDir.usableSpace < size + 200L * 1024 * 1024) return Result.Fail(tr("手机空间不够：这个视频要占 {0}，请先清理一些空间", NoteExport.mb(size)))
         val fs = files
         val rel = fs.newRel(noteId, extOf(ctx, uri), Time.now())
         return try {
-            val input = ctx.contentResolver.openInputStream(uri) ?: return Result.Fail("视频读取失败")
+            val input = ctx.contentResolver.openInputStream(uri) ?: return Result.Fail(tr("视频读取失败"))
             input.use { fs.copy(it, rel, size, onProgress, cancelled) }
-            val dur = probe(fs.file(rel)) ?: run { fs.delete(rel); return Result.Fail("这个文件不是能播放的视频") }
+            val dur = probe(fs.file(rel)) ?: run { fs.delete(rel); return Result.Fail(tr("这个文件不是能播放的视频")) }
             savePoster(fs, rel)
             // 相册选择器给的名字常是一串数字 id，这种就不当标题
             Result.Ok(rel, dur, NoteMedia.displayName(ctx, uri)?.takeUnless { n -> n.all { it.isDigit() } })
         } catch (_: NoteVideoFiles.Cancelled) {
             Result.Cancelled
         } catch (e: IOException) {
-            if (e.message == "too big") Result.Fail("视频超过 10GB，请先剪短或压缩再插入")
-            else Result.Fail(if (ctx.filesDir.usableSpace < 50L * 1024 * 1024) "手机空间不够了" else "视频复制失败")
+            if (e.message == "too big") Result.Fail(tr("视频超过 10GB，请先剪短或压缩再插入"))
+            else Result.Fail(if (ctx.filesDir.usableSpace < 50L * 1024 * 1024) tr("手机空间不够了") else tr("视频复制失败"))
         } catch (_: Throwable) {
-            fs.delete(rel); Result.Fail("视频复制失败")
+            fs.delete(rel); Result.Fail(tr("视频复制失败"))
         }
     }
 

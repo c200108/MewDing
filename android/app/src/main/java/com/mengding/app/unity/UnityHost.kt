@@ -1,5 +1,7 @@
 package com.mengding.app.unity
 
+import com.mengding.app.logic.tr
+
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -13,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import com.mengding.app.data.Store
+import com.mengding.app.logic.Places
 import com.unity3d.player.IUnityPlayerLifecycleEvents
 import com.unity3d.player.UnityPlayer
 import com.unity3d.player.UnityPlayerForActivityOrService
@@ -29,7 +32,7 @@ import org.json.JSONObject
  * 首页特殊场景只有 HD-2D 一种风格（4.0.13 删了微体素）。
  *
  * Kotlin 管数据，Unity 管场景。两边只传 JSON，协议见 unity/Assets/Scripts/AndroidBridge.cs：
- *   发过去：pet / stats / env / feed / drink / wardrobe_open / wardrobe_close / goto / coins / spin / sleep / pet_tap / say / expand / collapse / goto_scene / portal_denied
+ *   发过去：pet / stats / env / feed / drink / wardrobe_open / wardrobe_close / goto / coins / spin / sleep / pet_tap / say / expand / collapse / goto_scene / travel_go / portal_denied
  *   收回来：ready / ack / done / petted / prop_tap / wardrobe_opened / woken / expanded / collapsed / coins_landed / scene_change / travel_begin / portal_request …
  * 带操作编号（id）的指令 Unity 只演一次；扣金币、记打卡都在 Kotlin 这边先做完，所以重发也不会重复扣。
  */
@@ -56,18 +59,18 @@ object UnityHost {
 
     /** 现在在宠物部屋场景里（顶上的标题、相框铭牌跟着变） */
     var inPetRoom by mutableStateOf(false)
-    /** 当前 HD-2D 场景 id（RikaTown / PetRoom / pineforest，4.0.23 起有松果林地）：铭牌、世界地图的「你在这里」跟着变 */
+    /** 当前 HD-2D 场景 id（都有哪些见 logic/Places）：铭牌、世界地图的「你在这里」跟着变 */
     var scene by mutableStateOf("RikaTown")
         private set
 
     private fun applyScene(id: String) { if (id.isNotEmpty()) { scene = id; inPetRoom = id == "PetRoom" } }
 
     /** 场景显示名 */
-    fun sceneTitle(id: String = scene): String = when (id) { "PetRoom" -> "宠物部屋"; "pineforest" -> "松果林地"; "coralharbor" -> "珊瑚港"; "goldsands" -> "金沙原"; else -> "萌叮小镇" }
+    fun sceneTitle(id: String = scene): String = Places.title(id)
 
 
     // ---------- 4.0.24 小地图 ----------
-    /** Unity 拍的整张场景缩略图（scene = 哪个场景拍的；marks = 光圈 p / 主要建筑 b 的 uv，0~1、左下原点） */
+    /** Unity 拍的整张场景缩略图（scene = 哪个场景拍的；marks = 去别的大地图的光圈 g / 房门口的光圈 p / 主要建筑 b 的 uv，0~1、左下原点） */
     data class MiniMap(val scene: String, val image: androidx.compose.ui.graphics.ImageBitmap, val w: Int, val h: Int, val marks: List<Triple<Float, Float, String>>)
     var miniMap by mutableStateOf<MiniMap?>(null)
         private set
@@ -94,22 +97,25 @@ object UnityHost {
     }
 
     private fun android.graphics.Bitmap.asImageBitmapCompat() = asImageBitmap()
-    /** 世界地图上点了能去的地标（萌点已经扣过）：让 Unity 换场景（淡出、重载、宠物站到入口），同时盖上传送等待动画 */
-    fun gotoScene(id: String) { beginTrip(id); send(op("goto_scene").put("text", id)) }
+    /** 世界地图上点了能去的地标（萌点已经扣过）：让 Unity 换场景。Unity 动身时回 travel_begin，换场景的画面从那时开始 */
+    fun gotoScene(id: String) = send(op("goto_scene").put("text", id))
     /** 世界地图上弹出传送确认时先让 Unity 在后台读目标 3D 场景（第一次去时能省 3 秒左右） */
     fun preloadScene(id: String) = send(op("preload").put("text", id))
 
-    /** 正在传送（换大场景）：首页在 Unity 画面上盖一层等待动画，新场景报 ready / scene_change 后揭开（4.0.25） */
-    data class Trip(val target: String, val title: String, val startedAt: Long, val arrivedAt: Long = 0L)
+    /**
+     * 正在换场景：画面在 ui/TravelOverlay。door = 进屋或出屋（快一点）；head = 动身时宠物头顶在哪（没带宠物是 null）；
+     * arrivedAt = 新场景第一帧画好的时间，0 = 还没好
+     */
+    data class Trip(val target: String, val title: String, val door: Boolean, val head: Head?, val startedAt: Long, val arrivedAt: Long = 0L)
     var trip by mutableStateOf<Trip?>(null)
         private set
     /** 传送相关的一句提示（萌点不够等），首页弹一下 */
     var travelNotice by mutableStateOf<Pair<String, Long>?>(null)
         private set
 
-    private fun beginTrip(id: String) {
-        if (id.isEmpty() || id == "PetRoom") return
-        val t = Trip(id, sceneTitle(id), android.os.SystemClock.uptimeMillis())
+    private fun beginTrip(id: String, head: Head?) {
+        if (id.isEmpty()) return
+        val t = Trip(id, sceneTitle(id), door = Places.isRoom(id) || Places.isRoom(scene), head = head, startedAt = android.os.SystemClock.uptimeMillis())
         trip = t
         // 兜底：Unity 一直没报到也别把画面一直盖着
         main.postDelayed({ if (trip?.startedAt == t.startedAt) trip = null }, 20_000)
@@ -120,8 +126,34 @@ object UnityHost {
         if (t.arrivedAt == 0L) trip = t.copy(arrivedAt = android.os.SystemClock.uptimeMillis())
     }
 
-    /** 等待动画淡出完了，由界面调用 */
-    fun clearTrip() { trip = null }
+    /** 新地方整个露出来了，由界面调用（startedAt 对不上说明又动身去了别处，不动它） */
+    fun clearTrip(startedAt: Long) { if (trip?.startedAt == startedAt) trip = null }
+
+    /** 画面已经定住：Unity 可以卸旧场景了（它最多等半秒） */
+    fun travelGo() = send(op("travel_go"))
+
+    /** 把 Unity 现在的画面原样拍下来，换场景时定在屏幕上；拍不到返回 null */
+    suspend fun freeze(): android.graphics.Bitmap? = kotlinx.coroutines.withTimeoutOrNull(200) {
+        kotlinx.coroutines.suspendCancellableCoroutine { k ->
+            fun done(b: android.graphics.Bitmap?) { if (k.isActive) k.resumeWith(Result.success(b)) }
+            val sv = player?.frameLayout?.let(::surface)
+            if (sv == null || sv.width <= 0 || sv.height <= 0 || !sv.holder.surface.isValid) { done(null); return@suspendCancellableCoroutine }
+            runCatching {
+                val bmp = android.graphics.Bitmap.createBitmap(sv.width, sv.height, android.graphics.Bitmap.Config.ARGB_8888)
+                android.view.PixelCopy.request(sv, bmp, { r ->
+                    bmp.setHasAlpha(false)   // Unity 画面里的透明度没有意义，当成不透明的画
+                    done(if (r == android.view.PixelCopy.SUCCESS) bmp else null)
+                }, main)
+            }.onFailure { done(null) }
+        }
+    }
+
+    /** Unity 的画面在容器里第几层不一定，往里找 */
+    private fun surface(v: android.view.View): android.view.SurfaceView? = when (v) {
+        is android.view.SurfaceView -> v
+        is ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { surface(v.getChildAt(it)) }
+        else -> null
+    }
 
     /** 宠物走进去其他大场景的光圈：先扣 1 萌点再走；不够就告诉 Unity 别走（宠物退出光圈）并提示 */
     private fun portalRequest(target: String) {
@@ -129,7 +161,7 @@ object UnityHost {
         val err = com.mengding.app.logic.Travel.pay(com.mengding.app.MengDingApp.app, cost, byMap = false)
         if (err == null) {
             gotoScene(target)
-            if (cost > 0) travelNotice = "光圈传送 -$cost 萌点" to System.nanoTime()
+            if (cost > 0) travelNotice = tr("光圈传送 -{0} 萌点", cost) to System.nanoTime()
         } else {
             send(op("portal_denied").put("text", err))
             travelNotice = err to System.nanoTime()
@@ -223,9 +255,10 @@ object UnityHost {
     /** 新的操作编号；同一件事（比如同一次喂食动画）用同一个编号，Unity 只演一次 */
     fun nextId(prefix: String = "op"): String = "$prefix-${System.currentTimeMillis()}-${++seq}"
 
-    fun setPet(species: String, action: String, outfits: List<String>, owned: List<String> = listOf(species), outing: Boolean = true) {
+    /** owned：已拥有的宠物 → 它穿着的衣服。衣服和宠物一一对应着发（一只一串，逗号隔开），宠物部屋里的也各穿各的 */
+    fun setPet(species: String, action: String, outfits: List<String>, owned: Map<String, List<String>> = mapOf(species to outfits), outing: Boolean = true) {
         val json = op("pet").put("species", species).put("action", action).put("outfits", JSONArray(outfits))
-            .put("owned", JSONArray(owned)).put("outing", outing)
+            .put("owned", JSONArray(owned.keys)).put("wear", JSONArray(owned.values.map { it.joinToString(",") })).put("outing", outing)
         val s = json.toString()
         if (s == lastPet) return
         lastPet = s
@@ -242,6 +275,10 @@ object UnityHost {
 
     private class EnvArgs(val hour: Int, val minute: Int, val night: Boolean, val weather: String, val tempC: Int?, val rain: Boolean, val snow: Boolean)
     private var lastEnvArgs: EnvArgs? = null
+
+    /** 场景现在是不是夜里（和发给 Unity 的一致，开发菜单强制了时间也跟着）；名字牌按它换深浅 */
+    var night by mutableStateOf(com.mengding.app.logic.Time.isNight(java.time.LocalTime.now().hour))
+        private set
 
     /**
      * 场景环境（本地时间、天气）。开发版（BuildConfig.DEV_TOOLS）里开发菜单强制了时间 / 天气就按强制的发（DevScene），test 版没有这段；
@@ -264,6 +301,7 @@ object UnityHost {
             val e = DevScene.apply(DevScene.Env(hour, minute, night, weather, rain, snow))
             hour = e.hour; minute = e.minute; night = e.night; weather = e.weather; rain = e.rain; snow = e.snow
         }
+        this.night = night
         val powerSave = ctx?.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
         val json = op("env").put("hour", hour).put("minute", minute).put("night", night).put("weather", weather)
             .put("tempC", a.tempC ?: 20).put("rain", rain).put("snow", snow).put("powerSave", powerSave)
@@ -337,15 +375,16 @@ object UnityHost {
             }
             "request_expand" -> expand(evt.optString("source", "door"))
             // HD-2D 小镇 ↔ 宠物部屋（走进光圈换场景）：相框铭牌和全屋标题跟着变
-            "scene_change" -> { applyScene(evt.optString("prop")); miniMap = null; miniMapState = null }   // 换场景开始时就发，等待动画要等新场景 ready 才揭开
-            // 4.0.25：Unity 自己开始换场景（比如走进光圈后直接切换）时先报一声，App 盖上等待动画
-            "travel_begin" -> beginTrip(evt.optString("text"))
+            // Unity 开始卸旧场景时发。屏幕上还定着旧地方，场景名等新场景 ready、波纹推开时再换
+            "scene_change" -> { if (trip == null) applyScene(evt.optString("prop")); miniMap = null; miniMapState = null }
+            // Unity 动身换场景（光圈、房门、世界地图都走这里）：带上宠物头顶的位置，铃铛从那里冒出来
+            "travel_begin" -> beginTrip(evt.optString("text"), head(evt.optJSONArray("p")))
             // 4.0.25：宠物走进去相邻大场景的光圈，Unity 先问 App（扣 1 萌点）再走
             "portal_request" -> portalRequest(evt.optString("text"))
             // 小镇边上的光圈（去其他大场景）：打开世界地图，其他大场景在地图上显示「敬请期待」
             "open_worldmap" -> worldMapRequests++
             // 场景数据读不出来（安装包损坏之类，极少见）：首页换回 2D 动态场景，下次启动再试
-            "scene_failed" -> sceneBroken = true
+            "scene_failed" -> { sceneBroken = true; trip = null }
         }
         _events.tryEmit(evt)
     }

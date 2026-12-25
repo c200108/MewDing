@@ -23,19 +23,37 @@ object Economy {
     val checkInBonus = mapOf(7 to 50, 14 to 100, 21 to 150, 30 to 250)
     const val CHECK_IN = 20
 
+    /** 补签卡：每个月 2 张，不累积。签到时发现漏了几天，卡够就自动用掉，联签接着算 */
+    const val MAKEUP = 2
+
+    fun makeupLeft(st: ConfigState, today: java.time.LocalDate = Time.today()): Int =
+        if (st.economy.makeupMonth == today.toString().take(7)) (MAKEUP - st.economy.makeupUsed).coerceIn(0, MAKEUP) else MAKEUP
+
+    /** 现在签到要用几张补签卡；0 = 不用补，或者漏得太多补不上（那就从第 1 天重新记） */
+    fun makeupNeed(st: ConfigState, today: java.time.LocalDate = Time.today()): Int {
+        val last = st.economy.lastCheckIn?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() } ?: return 0
+        // 联签 1 天断了也没什么可惜的，满 30 天本来就要重新记，都不浪费卡
+        if (st.economy.checkInStreak !in 2..29) return 0
+        val missed = java.time.temporal.ChronoUnit.DAYS.between(last, today) - 1
+        return if (missed in 1..makeupLeft(st, today).toLong()) missed.toInt() else 0
+    }
+
     /** 签到 +20；联签到第 7 / 14 / 21 / 30 天另外加送（见 checkInBonus），第 30 天之后从第 1 天重新记 */
     fun checkIn(st0: ConfigState): Pair<ConfigState, Int> {
         val st = freshDaily(st0)
         if (!canCheckIn(st)) return st to 0
         val yesterday = Time.today().minusDays(1).toString()
         val prev = st.economy.checkInStreak
-        val streak = if (st.economy.lastCheckIn == yesterday && prev < 30) prev + 1 else 1
+        val cards = makeupNeed(st)
+        val streak = if ((st.economy.lastCheckIn == yesterday || cards > 0) && prev < 30) prev + 1 else 1
         val bonus = checkInBonus[streak] ?: 0
         val gain = CHECK_IN + bonus
         // 先补算一次累计签到天数（徽章上线前签过的按联签天数算），再加上今天
         val seeded = Badges.seed(st).economy
         val e = seeded.copy(points = st.economy.points + gain, lastCheckIn = Time.todayStr(), checkInStreak = streak,
-            checkInDays = seeded.checkInDays + 1)
+            checkInDays = seeded.checkInDays + 1).let {
+            if (cards == 0) it else it.copy(makeupMonth = Time.todayStr().take(7), makeupUsed = MAKEUP - makeupLeft(st) + cards)
+        }
         return st.copy(economy = e) to gain
     }
 
@@ -116,6 +134,38 @@ object Economy {
         val gain = ((hoursNow - hoursBefore) * 2).coerceAtMost(12 - st.daily.companionPts).coerceAtLeast(0)
         val s2 = st.copy(daily = st.daily.copy(companionMinutes = total, companionPts = st.daily.companionPts + gain))
         return add(s2, gain) to gain
+    }
+
+    /**
+     * 撤销一次打卡：before → after 是那次打卡带来的变化，从现在的状态里退掉。
+     * 萌点已经花掉、退不起时，奖励和「今天已发」的标记都留着：不倒扣，也不会再发一次。送的免费领养已经用掉就不收回，也不会再送。
+     */
+    fun revert(now: ConfigState, before: ConfigState, after: ConfigState): ConfigState {
+        val b = before.economy; val a = after.economy; val e = now.economy
+        if (e.points < a.points - b.points) return now
+        fun <T> back(cur: T, old: T, new: T): T = if (old != new && cur == new) old else cur
+        val gift = a.freeAdopts - b.freeAdopts
+        val takeGift = gift > 0 && e.freeAdopts >= gift
+        val eco = e.copy(
+            points = e.points - (a.points - b.points),
+            waterStreak = back(e.waterStreak, b.waterStreak, a.waterStreak),
+            lastWaterGoalDay = back(e.lastWaterGoalDay, b.lastWaterGoalDay, a.lastWaterGoalDay),
+            sleepStreak = back(e.sleepStreak, b.sleepStreak, a.sleepStreak),
+            lastSleepDay = back(e.lastSleepDay, b.lastSleepDay, a.lastSleepDay),
+            freeAdopts = if (takeGift) e.freeAdopts - gift else e.freeAdopts,
+            waterAdoptClaimed = if (takeGift) back(e.waterAdoptClaimed, b.waterAdoptClaimed, a.waterAdoptClaimed) else e.waterAdoptClaimed,
+            sleepAdoptClaimed = if (takeGift) back(e.sleepAdoptClaimed, b.sleepAdoptClaimed, a.sleepAdoptClaimed) else e.sleepAdoptClaimed,
+        )
+        // 打卡那次可能正好是今天第一次操作，before 里还是昨天的计数
+        val bd = if (before.daily.date == after.daily.date) before.daily else Daily(date = after.daily.date)
+        val d = now.daily
+        val daily = if (d.date != after.daily.date) d else d.copy(
+            reminderPts = (d.reminderPts - (after.daily.reminderPts - bd.reminderPts)).coerceAtLeast(0),
+            waterGoalAwarded = back(d.waterGoalAwarded, bd.waterGoalAwarded, after.daily.waterGoalAwarded),
+            sleepAwarded = back(d.sleepAwarded, bd.sleepAwarded, after.daily.sleepAwarded),
+        )
+        return now.copy(economy = eco, daily = daily,
+            doubleRecoveryUntil = back(now.doubleRecoveryUntil, before.doubleRecoveryUntil, after.doubleRecoveryUntil))
     }
 
     fun spend(st: ConfigState, pts: Int): ConfigState? =

@@ -46,9 +46,9 @@ object NoteMedia {
         val head = ctx.contentResolver.openInputStream(uri)!!.use { s -> ByteArray(64).also { s.read(it) } }
         val ext = sniffAudio(head) ?: run {
             val t = ctx.contentResolver.getType(uri) ?: ""
-            if (t.startsWith("audio/")) extOf(ctx, uri, "m4a") else return "!这个文件不是能播放的音频"
+            if (t.startsWith("audio/")) extOf(ctx, uri, "m4a") else return tr("!这个文件不是能播放的音频")
         }
-        if (ext == "ape" || ext == "wma" || ext == "dsf") return "!暂不支持 ${ext.uppercase()} 格式，请转成 FLAC 或 MP3 再插入"
+        if (ext == "ape" || ext == "wma" || ext == "dsf") return tr("!暂不支持 {0} 格式，请转成 FLAC 或 MP3 再插入", ext.uppercase())
         import(ctx, uri, ext)
     }.getOrNull()
 
@@ -180,7 +180,7 @@ object NotePlayer {
                     .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
                 java.io.FileInputStream(f).use { setDataSource(it.fd) }   // 用文件描述符：不受扩展名影响
                 setOnCompletionListener { stop() }
-                setOnErrorListener { _, _, _ -> stop(); error.value = "这段音频播放出错了"; true }
+                setOnErrorListener { _, _, _ -> stop(); error.value = tr("这段音频播放出错了"); true }
                 prepare()
                 start()
             }
@@ -190,7 +190,7 @@ object NotePlayer {
             runCatching { p?.release() }
             val pp = PcmPlayer(f) { stop() }
             if (pp.start()) pcm = pp
-            else { error.value = "手机不支持这种音频格式，可以转成 MP3 或 FLAC（16 位）再插入"; return }
+            else { error.value = tr("手机不支持这种音频格式，可以转成 MP3 或 FLAC（16 位）再插入"); return }
         }
         _state.value = State(name, true)
     }

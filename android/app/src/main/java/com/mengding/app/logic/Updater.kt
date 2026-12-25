@@ -81,19 +81,19 @@ object Updater {
             if (range > 0) c.setRequestProperty("Range", "bytes=$range-")
             val code = c.responseCode
             if (code in 300..399) {
-                val loc = c.getHeaderField("Location") ?: throw IOException("跳转没有地址")
+                val loc = c.getHeaderField("Location") ?: throw IOException(tr("跳转没有地址"))
                 c.disconnect(); u = URL(URL(u), loc).toString(); return@repeat
             }
             return c
         }
-        throw IOException("跳转太多次")
+        throw IOException(tr("跳转太多次"))
     }
 
     private fun netError(e: Throwable) = if (e is IOException && e.message?.startsWith("!") == true) e.message!!.drop(1) else when (e) {
-        is java.net.UnknownHostException -> "连不上网络，检查一下网络再试"
+        is java.net.UnknownHostException -> tr("连不上网络，检查一下网络再试")
         is java.net.SocketTimeoutException, is java.net.ConnectException ->
-            "连不上 GitHub（国内网络有时访问不到），可以换个网络或稍后再试"
-        else -> "网络出错了：${e.message ?: e.javaClass.simpleName}"
+            tr("连不上 GitHub（国内网络有时访问不到），可以换个网络或稍后再试")
+        else -> tr("网络出错了：{0}", e.message ?: e.javaClass.simpleName)
     }
 
     fun check() {
@@ -106,13 +106,13 @@ object Updater {
             for (url in listOf(UpdateCheck.API) + checkFallbacks) {
                 body = runCatching {
                     val c = open(url)
-                    if (c.responseCode !in 200..299) throw IOException("!检查更新失败（${c.responseCode}）")
+                    if (c.responseCode !in 200..299) throw IOException(tr("!检查更新失败（{0}）", c.responseCode))
                     c.inputStream.bufferedReader().use { it.readText() }.takeIf { UpdateCheck.parse(it).isNotEmpty() }
-                        ?: throw IOException("!没读到版本信息")
+                        ?: throw IOException(tr("!没读到版本信息"))
                 }.onFailure { lastErr = it }.getOrNull()
                 if (body != null) break
             }
-            _state.value = if (body == null) State.Failed(lastErr?.let(::netError) ?: "检查更新失败")
+            _state.value = if (body == null) State.Failed(lastErr?.let(::netError) ?: tr("检查更新失败"))
             else {
                 val latest = UpdateCheck.latest(UpdateCheck.parse(body))
                 when {
@@ -139,7 +139,7 @@ object Updater {
                 try {
                     fetch(url, part, r, url != r.apkUrl)
                     if (cancel) { _state.value = State.Available(r); return@launch }
-                    if (!part.renameTo(out)) throw IOException("保存安装包失败")
+                    if (!part.renameTo(out)) throw IOException(tr("保存安装包失败"))
                     val bad = verify(app, out, r)
                     if (bad != null) { out.delete(); _state.value = State.Failed(bad, r); return@launch }
                     autoInstall = out.path
@@ -150,7 +150,7 @@ object Updater {
                     lastErr = e
                 }
             }
-            _state.value = State.Failed(lastErr?.let(::netError) ?: "下载失败", r)
+            _state.value = State.Failed(lastErr?.let(::netError) ?: tr("下载失败"), r)
         }
     }
 
@@ -169,8 +169,8 @@ object Updater {
         if (r.size > 0 && have >= r.size) { part.delete(); have = 0 }
         val c = open(url, have)
         val code = c.responseCode
-        if (code == 416) { part.delete(); throw IOException("续传位置不对，重新下载") }
-        if (code !in 200..299) throw IOException("!下载失败（$code）")
+        if (code == 416) { part.delete(); throw IOException(tr("续传位置不对，重新下载")) }
+        if (code !in 200..299) throw IOException(tr("!下载失败（{0}）", code))
         if (code == 200 && have > 0) { part.delete(); have = 0 }   // 服务器不支持续传，从头来
         val total = if (r.size > 0) r.size else have + c.contentLengthLong
         RandomAccessFile(part, "rw").use { f ->
@@ -193,20 +193,20 @@ object Updater {
 
     /** 返回 null 表示没问题，否则是给用户看的原因 */
     private fun verify(ctx: Context, f: File, r: UpdateRelease): String? {
-        if (r.size > 0 && f.length() != r.size) return "安装包大小不对，可能没下完整，请重试"
+        if (r.size > 0 && f.length() != r.size) return tr("安装包大小不对，可能没下完整，请重试")
         r.sha256?.let { want ->
             val got = MessageDigest.getInstance("SHA-256").let { md ->
                 f.inputStream().use { s -> val b = ByteArray(256 * 1024); while (true) { val n = s.read(b); if (n < 0) break; md.update(b, 0, n) } }
                 md.digest().joinToString("") { "%02x".format(it) }
             }
-            if (got != want) return "安装包校验没通过（sha256 不一致），已删除"
+            if (got != want) return tr("安装包校验没通过（sha256 不一致），已删除")
         }
         val pm = ctx.packageManager
-        val info = archiveInfo(pm, f) ?: return "安装包打不开，已删除"
-        if (info.packageName != ctx.packageName) return "这不是萌叮的安装包，已删除"
+        val info = archiveInfo(pm, f) ?: return tr("安装包打不开，已删除")
+        if (info.packageName != ctx.packageName) return tr("这不是萌叮的安装包，已删除")
         val vc = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
-        if (vc <= BuildConfig.VERSION_CODE) return "下载到的版本不比现在新，不用装"
-        if (!sameSigner(pm, ctx.packageName, info)) return "安装包签名和当前萌叮不一致，为了安全不安装"
+        if (vc <= BuildConfig.VERSION_CODE) return tr("下载到的版本不比现在新，不用装")
+        if (!sameSigner(pm, ctx.packageName, info)) return tr("安装包签名和当前萌叮不一致，为了安全不安装")
         return null
     }
 
@@ -249,7 +249,7 @@ object Updater {
                     val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
                     s.commit(PendingIntent.getBroadcast(app, id, intent, flags).intentSender)
                 }
-            }.onFailure { _state.value = State.Failed("安装没能开始：${it.message ?: it.javaClass.simpleName}", r) }
+            }.onFailure { _state.value = State.Failed(tr("安装没能开始：{0}", it.message ?: it.javaClass.simpleName), r) }
         }
     }
 
@@ -260,7 +260,7 @@ object Updater {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> confirm?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             PackageInstaller.STATUS_SUCCESS -> _state.value = State.Idle   // 一般走不到：装好后进程会被系统换掉
             PackageInstaller.STATUS_FAILURE_ABORTED -> _state.value = r?.let { rr -> readyFile(ctx, rr)?.let { State.Ready(rr, it) } } ?: State.Idle
-            else -> _state.value = State.Failed("安装失败：${msg ?: "系统没有说明原因"}", r)
+            else -> _state.value = State.Failed(tr("安装失败：{0}", msg ?: tr("系统没有说明原因")), r)
         }
     }
 

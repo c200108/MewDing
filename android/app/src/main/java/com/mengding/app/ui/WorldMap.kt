@@ -1,24 +1,32 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
+import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.Typeface
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -26,24 +34,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -52,20 +63,27 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mengding.app.unity.DioramaPack
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import kotlin.math.ceil
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** 世界地图上的一个地标（坐标是地图像素，原点左上） */
-/** scene = 能去的地标对应的 HD-2D 场景 id（rikatown → 小镇 RikaTown，pineforest → 松果林地）；不能去的为空 */
-data class WorldLandmark(val id: String, val kind: String, val name: String, val x: Float, val y: Float, val playable: Boolean, val scene: String = "") {
+/**
+ * 世界地图上的一个地标（坐标是地图格子，原点左上）。x、y 是这个地方的中心（飞过去时对准它），labelX、labelY 是名牌上沿的中点。
+ * scene = 能去的地标对应的 HD-2D 场景 id（rikatown → 小镇 RikaTown，pineforest → 松果林地）；不能去的为空
+ */
+data class WorldLandmark(val id: String, val kind: String, val name: String, val x: Float, val y: Float, val playable: Boolean, val scene: String = "",
+                         val labelX: Float = x, val labelY: Float = y) {
     /** Unity 里的场景 id（landmarks.json 里小镇写的是小写 rikatown） */
     val unityScene: String get() = if (scene.equals("rikatown", ignoreCase = true)) "RikaTown" else scene
-    /** 现在是不是在这里（宠物部屋算在小镇里） */
-    fun isHere(current: String): Boolean = playable && unityScene == (if (current == "PetRoom") "RikaTown" else current)
+    /** 现在是不是在这里（在屋子里的，算在屋子所在的大地图） */
+    fun isHere(current: String): Boolean = playable && unityScene == com.mengding.app.logic.Places.region(current)
 }
 
 /** 地图的平移缩放：scale = 屏幕像素 / 地图像素；offset = 地图左上角在屏幕上的位置。纯计算，单测覆盖 */
@@ -74,54 +92,94 @@ data class MapView(val scale: Float, val offset: Offset) {
     fun toScreen(map: Offset) = map * scale + offset
 
     /** 双指：以 centroid 为中心缩放 zoom 倍、再平移 pan；结果夹在 [minScale, maxScale]，地图不拖出屏幕 */
-    fun transform(centroid: Offset, pan: Offset, zoom: Float, minScale: Float, maxScale: Float, view: IntSize, map: IntSize): MapView {
+    fun transform(centroid: Offset, pan: Offset, zoom: Float, minScale: Float, maxScale: Float, view: IntSize, map: IntSize, bottom: Float = 0f): MapView {
         val s = (scale * zoom).coerceIn(minScale, maxScale)
         val anchor = toMap(centroid)
         val o = centroid - anchor * s + pan
-        return MapView(s, o).clamped(view, map)
+        return MapView(s, o).clamped(view, map, bottom)
     }
 
-    fun clamped(view: IntSize, map: IntSize): MapView {
-        fun axis(o: Float, viewLen: Int, mapLen: Float): Float =
-            if (mapLen <= viewLen) (viewLen - mapLen) / 2 else o.coerceIn(viewLen - mapLen, 0f)
-        return MapView(scale, Offset(axis(offset.x, view.width, map.width * scale), axis(offset.y, view.height, map.height * scale)))
+    /** bottom：屏幕底下被地名按钮占掉的高度，地图比屏幕矮时在剩下的地方居中 */
+    fun clamped(view: IntSize, map: IntSize, bottom: Float = 0f): MapView {
+        fun axis(o: Float, viewLen: Int, mapLen: Float, used: Float): Float =
+            if (mapLen <= viewLen) max(0f, (viewLen - used - mapLen) / 2) else o.coerceIn(viewLen - mapLen, 0f)
+        return MapView(scale, Offset(axis(offset.x, view.width, map.width * scale, 0f), axis(offset.y, view.height, map.height * scale, bottom)))
     }
 
     companion object {
-        /** 一开始：整张图放进屏幕（短边铺满），再以某个点（萌叮小镇）为中心放大到 zoom 倍 */
-        fun initial(view: IntSize, map: IntSize, focus: Offset?, zoom: Float): MapView {
-            val fit = min(view.width / map.width.toFloat(), view.height / map.height.toFloat())
-            val cover = max(view.width / map.width.toFloat(), view.height / map.height.toFloat())
-            val s = max(cover, fit * zoom)
-            val f = focus ?: Offset(map.width / 2f, map.height / 2f)
-            return MapView(s, Offset(view.width / 2f, view.height / 2f) - f * s).clamped(view, map)
+        /** 最小：整张地图都在屏幕里（四周留一点海） */
+        fun wholeScale(view: IntSize, map: IntSize, bottom: Float = 0f): Float = min(view.width / map.width.toFloat(), (view.height - bottom) / map.height.toFloat()) * .98f
+
+        /** 对准一个地方看近景：一格放大成几个屏幕像素，取整数，像素边才整齐；屏幕再大也不会比铺满还小 */
+        fun nearScale(density: Float, view: IntSize, map: IntSize): Float =
+            max((density * 1.6f).roundToInt().coerceAtLeast(1).toFloat(), ceil(max(view.width / map.width.toFloat(), view.height / map.height.toFloat())))
+
+        fun at(view: IntSize, map: IntSize, focus: Offset, scale: Float, bottom: Float = 0f): MapView =
+            MapView(scale, Offset(view.width / 2f, view.height / 2f) - focus * scale).clamped(view, map, bottom)
+
+        /** 从 a 飞到 b 的途中（t 0..1）：缩放按倍数走，中心点直线走，看着匀 */
+        fun between(a: MapView, b: MapView, t: Float, view: IntSize, map: IntSize, bottom: Float = 0f): MapView {
+            val mid = Offset(view.width / 2f, view.height / 2f)
+            val s = a.scale * (b.scale / a.scale).pow(t)
+            val ca = a.toMap(mid); val cb = b.toMap(mid)
+            return at(view, map, ca + (cb - ca) * t, s, bottom)
         }
 
-        /**
-         * 打开地图时的取景：能去的地方（goals）放得进一屏就让它们都露出来，四周按 pad 留出地名和标题的位置（宁可缩小一点，但不小于铺满）；
-         * 放不下就照旧对准 here。4.0.27：以前只对准现在所在的地方，竖屏时别的地标可能在屏幕外
-         */
-        fun open(view: IntSize, map: IntSize, here: Offset?, goals: List<Offset>, zoom: Float, pad: Rect): MapView {
-            val base = initial(view, map, here, zoom)
-            if (goals.size < 2) return base
-            val l = goals.minOf { it.x }; val r = goals.maxOf { it.x }; val t = goals.minOf { it.y }; val b = goals.maxOf { it.y }
-            val w = view.width - pad.left - pad.right; val h = view.height - pad.top - pad.bottom
-            val s = min(base.scale, min(w / max(1f, r - l), h / max(1f, b - t)))
-            if (s < max(view.width / map.width.toFloat(), view.height / map.height.toFloat())) return base
-            return MapView(s, Offset(pad.left + w / 2 - (l + r) / 2 * s, pad.top + h / 2 - (t + b) / 2 * s)).clamped(view, map)
-        }
+        /** 一个地标的房子大概占多大（离中心多少个地图格子以内） */
+        private const val PLACE = 64f
 
-        /** 点到哪个地标：屏幕上离得最近、且在 radiusPx 以内的 */
+        /** 点到哪个地标：点在名牌上，或点在那个地方的房子附近；都沾边时取最近的 */
         fun hit(marks: List<WorldLandmark>, view: MapView, screen: Offset, radiusPx: Float): WorldLandmark? =
-            marks.map { it to (view.toScreen(Offset(it.x, it.y)) - screen).getDistance() }
-                .filter { it.second <= radiusPx }.minByOrNull { it.second }?.first
+            marks.map { m ->
+                // 放大看时房子也大，整座都点得到：PLACE 个地图格子以内都算，换算成和名牌一样的尺子再比
+                val place = (view.toScreen(Offset(m.x, m.y)) - screen).getDistance() * radiusPx / max(radiusPx, PLACE * view.scale)
+                val d = view.toScreen(Offset(m.labelX, m.labelY)) - screen
+                m to min(place, hypot(d.x / 2.2f, d.y + radiusPx * .5f))      // 名牌是横的，横向放宽
+            }.filter { it.second <= radiusPx }.minByOrNull { it.second }?.first
+
+        /** 名牌左边放在哪：平时以 cx 为中心；这个地方在屏幕里、牌子却伸出左右边时挪回来，字能看全 */
+        fun plateLeft(cx: Float, plate: Int, viewWidth: Int, margin: Float): Float {
+            val left = cx - plate / 2f
+            return if (cx < 0 || cx > viewWidth || plate + margin * 2 > viewWidth) left else left.coerceIn(margin, viewWidth - plate - margin)
+        }
     }
 }
 
+/** 解好的地图：画面、缩小一半的画面（看全图时用，不闪）、地标、留给以后新场景的空位、名牌用的像素字体 */
+private class WorldArt(val image: ImageBitmap, val half: ImageBitmap, val size: IntSize, val marks: List<WorldLandmark>, val slots: List<Offset>, val font: FontFamily?)
+
+private fun loadWorld(ctx: Context): WorldArt {
+    DioramaPack.ensure(ctx.applicationContext, DioramaPack.WORLD)
+    val dir = DioramaPack.dir(ctx, DioramaPack.WORLD)
+    val path = File(dir, "map.img").absolutePath
+    fun decode(sample: Int) = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: error("map.img")
+    val json = JSONObject(File(dir, "landmarks.json").readText())
+    val arr = json.getJSONArray("landmarks")
+    val marks = (0 until arr.length()).map { i ->
+        val o = arr.getJSONObject(i)
+        val x = o.getDouble("x").toFloat(); val y = o.getDouble("y").toFloat()
+        WorldLandmark(o.getString("id"), o.getString("kind"), tr(o.getString("name")), x, y, o.optBoolean("playable"),
+            if (o.isNull("scene")) "" else o.optString("scene"), o.optDouble("labelX", x.toDouble()).toFloat(), o.optDouble("labelY", y.toDouble()).toFloat())
+    }
+    val sl = json.getJSONArray("slots")
+    val slots = (0 until sl.length()).map { i -> sl.getJSONObject(i).let { Offset(it.getDouble("x").toFloat(), it.getDouble("y").toFloat()) } }
+    val full = try { decode(1) } catch (e: OutOfMemoryError) { decode(2) }        // 内存不够就只用一半大小的，位置不受影响
+    val w = json.getInt("w"); val h = json.getInt("h")
+    // 小的那张从大的缩出来，不再解码第二遍
+    val half = if (full.width < w) full else runCatching { android.graphics.Bitmap.createScaledBitmap(full, w / 2, h / 2, true) }.getOrDefault(full)
+    val font = File(dir, "label.ttf").takeIf { it.exists() }?.let { f -> runCatching { FontFamily(Typeface.createFromFile(f)) }.getOrNull() }
+    return WorldArt(full.asImageBitmap(), half.asImageBitmap(), IntSize(w, h), marks, slots, font)
+}
+
+private val SEA = Color(0xFF4088AF)          // 地图四边渐隐成的海色，地图外面接着是它
+private val PLATE = Color(0xFF382E48)
+private val GOLD = Color(0xFFE8BE68)
+private val PAPER = Color(0xFFFAF3E2)
+
 /**
- * 世界地图（HD-2D 首页左下角的「地图」）：tools/hd2d/world_gen.py 离线生成的像素世界，打在 assets/hd2d/worldmap.pak 里，
- * 第一次打开时和小镇的资源包一样解到私有目录。双指缩放、拖动；点能去的地标（萌叮小镇、4.0.23 起松果林地）就过去，
- * 已经在那里就关地图；其他地标先「敬请期待」。
+ * 世界地图（HD-2D 首页左下角的「地图」）：代码画的像素世界，打在 assets/hd2d/worldmap.pak 里（map.img（WebP）+ landmarks.json + label.ttf），
+ * 第一次打开时解到私有目录。打开先对准宠物所在的地方；双指缩放、拖动、双击放大；底下一排地名点了就飞过去看，右上「看全图」。
+ * 点地图上能去的地标就传送，已经在那里就关地图；没开放的地标和留给以后的空位先「敬请期待」。
  */
 @Composable
 fun WorldMapDialog(current: String = "RikaTown", onDismiss: () -> Unit, onGo: (String) -> Unit = {}) {
@@ -129,39 +187,33 @@ fun WorldMapDialog(current: String = "RikaTown", onDismiss: () -> Unit, onGo: (S
     // 提示条画在对话框里面（App 的 toast 在主窗口，会被对话框挡住）
     var hint by remember { mutableStateOf<Pair<String, Long>?>(null) }
     LaunchedEffect(hint) { val h = hint ?: return@LaunchedEffect; kotlinx.coroutines.delay(1800); if (hint == h) hint = null }
-    var bmp by remember { mutableStateOf<ImageBitmap?>(null) }
-    var marks by remember { mutableStateOf(emptyList<WorldLandmark>()) }
+    var art by remember { mutableStateOf<WorldArt?>(null) }
     var failed by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<WorldLandmark?>(null) }
     val points = com.mengding.app.data.Store.config.collectAsState().value.economy.points
+    var look by remember { mutableStateOf<Look?>(null) }      // 底下的地名、右上「看全图」点了哪个
     LaunchedEffect(Unit) {
-        val ok = withContext(Dispatchers.IO) {
-            runCatching {
-                DioramaPack.ensure(ctx.applicationContext, DioramaPack.WORLD)
-                val dir = DioramaPack.dir(ctx, DioramaPack.WORLD)
-                val b = BitmapFactory.decodeFile(File(dir, "map.png").absolutePath) ?: error("map.png")
-                val arr = JSONObject(File(dir, "landmarks.json").readText()).getJSONArray("landmarks")
-                val list = (0 until arr.length()).map { i ->
-                    val o = arr.getJSONObject(i)
-                    WorldLandmark(o.getString("id"), o.getString("kind"), o.getString("name"), o.getDouble("x").toFloat(), o.getDouble("y").toFloat(), o.optBoolean("playable"),
-                        if (o.isNull("scene")) "" else o.optString("scene"))
-                }
-                b.asImageBitmap() to list
-            }.getOrNull()
-        }
-        if (ok == null) failed = true else { bmp = ok.first; marks = ok.second }
+        val ok = withContext(Dispatchers.IO) { runCatching { loadWorld(ctx) }.getOrNull() }
+        if (ok == null) failed = true else art = ok
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(Color(0xFF2C6CA6))) {   // 4.0.25：海蓝底色（插画地图四周是海）
-            val image = bmp
-            // 4.0.25：点能去的地标先弹确认（世界地图传送 3 萌点），确认后扣萌点再走；已经在那里就直接关地图
-            if (image != null) MapCanvas(image, marks, current, onPick = { m -> if (m.isHere(current)) onDismiss() else confirm = m },
-                onSoon = { hint = "「${it.name}」敬请期待～" to System.nanoTime() })
-            else Text(if (failed) "地图加载失败，稍后再试" else "正在展开地图…", Modifier.align(Alignment.Center), color = Color.White, fontSize = 15.sp)
-            hint?.let { (text, _) ->
-                Text(text, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp).clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xE62A2233)).padding(horizontal = 16.dp, vertical = 9.dp), color = Color.White, fontSize = 14.sp)
+        // 窗口占满整个屏幕。不设的话系统把窗口裁在状态栏和导航栏中间，里面却按整屏排，底下那排地名就被切掉了
+        val root = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.SideEffect {
+            (root.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window?.let { win ->
+                val lp = win.attributes
+                if (android.os.Build.VERSION.SDK_INT >= 30) lp.fitInsetsTypes = 0
+                else lp.flags = lp.flags or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                win.attributes = lp
             }
+        }
+        Box(Modifier.fillMaxSize().background(SEA)) {
+            val a = art
+            // 4.0.25：点能去的地标先弹确认（世界地图传送 3 萌点），确认后扣萌点再走；已经在那里就直接关地图
+            if (a != null) MapCanvas(a, current, look, onPick = { m -> if (m.isHere(current)) onDismiss() else confirm = m },
+                onSoon = { hint = tr("「{0}」敬请期待～", it.name) to System.nanoTime() }, onSlot = { hint = tr("这里以后会有新地方～") to System.nanoTime() })
+            else Text(if (failed) tr("地图加载失败，稍后再试") else tr("正在展开地图…"), Modifier.align(Alignment.Center), color = Color.White, fontSize = 15.sp)
             LaunchedEffect(confirm) { confirm?.let { com.mengding.app.unity.UnityHost.preloadScene(it.unityScene) } }
             confirm?.let { m ->
                 val cost = com.mengding.app.logic.Travel.cost(byMap = true, target = m.unityScene)
@@ -169,16 +221,16 @@ fun WorldMapDialog(current: String = "RikaTown", onDismiss: () -> Unit, onGo: (S
                 Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { confirm = null }, contentAlignment = Alignment.Center) {
                     Column(Modifier.padding(24.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xF22A2233)).clickable(enabled = false) {}
                         .padding(horizontal = 22.dp, vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("传送到「${m.name}」", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                        Text(if (cost > 0) "世界地图传送要花 $cost 萌点（现在有 $points）" else "免费", Modifier.padding(top = 6.dp),
+                        Text(tr("传送到「{0}」", m.name), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(if (cost > 0) tr("世界地图传送要花 {0} 萌点（现在有 {1}）", cost, points) else tr("免费"), Modifier.padding(top = 6.dp),
                             color = if (enough) Color(0xFFDDE2F6) else Color(0xFFFFB4A8), fontSize = 13.sp)
-                        if (cost > 0) Text("走到光圈里去相邻场景只要 ${com.mengding.app.logic.Travel.PORTAL_COST} 萌点", Modifier.padding(top = 2.dp),
+                        if (cost > 0) Text(tr("走到光圈里去相邻场景只要 {0} 萌点", com.mengding.app.logic.Travel.PORTAL_COST), Modifier.padding(top = 2.dp),
                             color = Color(0xFFB8BED6), fontSize = 11.sp)
                         Row(Modifier.padding(top = 14.dp)) {
-                            Text("再想想", Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x33FFFFFF)).clickable { confirm = null }
+                            Text(tr("再想想"), Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x33FFFFFF)).clickable { confirm = null }
                                 .padding(horizontal = 18.dp, vertical = 9.dp), color = Color.White, fontSize = 14.sp)
                             Box(Modifier.size(12.dp))
-                            Text(if (enough) "传送" else "萌点不够", Modifier.clip(RoundedCornerShape(14.dp))
+                            Text(if (enough) tr("传送") else tr("萌点不够"), Modifier.clip(RoundedCornerShape(14.dp))
                                 .background(if (enough) Color(0xFFF6C542) else Color(0x33FFFFFF))
                                 .clickable(enabled = enough) {
                                     val err = com.mengding.app.logic.Travel.pay(ctx, cost, byMap = true)
@@ -192,67 +244,128 @@ fun WorldMapDialog(current: String = "RikaTown", onDismiss: () -> Unit, onGo: (S
             }
             // 顶栏：标题 + 关闭。4.0.25：横屏时右边有挖孔 / 手势区，按安全区留边，叉号不再被裁掉一半
             Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xCC2A2233)).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Text("晨风岛", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("萌叮群岛 · 双指缩放 · 点地标传送", color = Color(0xFFDDE2F6), fontSize = 11.sp)
+                Box(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xCC2A2233)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                        Text(tr("晨风岛"), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(tr("萌叮群岛 · 双指缩放 · 点地标传送"), color = Color(0xFFDDE2F6), fontSize = 11.sp)
+                    }
                 }
-                Box(Modifier.weight(1f))
+                if (art != null) Text(tr("看全图"), Modifier.padding(end = 10.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xCC2A2233))
+                    .clickable { look = Look(null, System.nanoTime()) }.padding(horizontal = 14.dp, vertical = 10.dp), color = Color.White, fontSize = 14.sp, maxLines = 1)
                 Box(Modifier.size(40.dp).clip(CircleShape).background(Color(0xCC2A2233)).clickable { onDismiss() }, contentAlignment = Alignment.Center) {
                     Text("✕", color = Color.White, fontSize = 18.sp)
                 }
+            }
+            // 底下一排地名：点了飞过去看，不传送
+            if (confirm == null) Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing)) {
+                // 开发版：打开过开发菜单，地名上面就多一排屋子，点哪间直接去哪间（不花萌点）；用户版没有
+                if (com.mengding.app.BuildConfig.DEV_TOOLS) {
+                    LaunchedEffect(Unit) { com.mengding.app.unity.DevScene.load(ctx) }
+                    if (com.mengding.app.unity.DevScene.unlocked) DevRooms(current) { onDismiss(); onGo(it) }
+                }
+                art?.let { w -> PlaceChips(w.marks, w.font) { look = Look(it.id, System.nanoTime()) } }
+            }
+            // 提示条放最后画，不被底下的按钮盖住
+            hint?.let { (text, _) ->
+                Text(text, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = if (com.mengding.app.BuildConfig.DEV_TOOLS) 124.dp else 76.dp).clip(RoundedCornerShape(20.dp))
+                    .background(Color(0xE62A2233)).padding(horizontal = 16.dp, vertical = 9.dp), color = Color.White, fontSize = 14.sp)
             }
         }
     }
 }
 
+/** 要看的地方：id 为空是看全图；at 让同一个地方点第二次也算数 */
+internal data class Look(val id: String?, val at: Long)
+
 @Composable
-private fun MapCanvas(image: ImageBitmap, marks: List<WorldLandmark>, current: String, onPick: (WorldLandmark) -> Unit, onSoon: (WorldLandmark) -> Unit) {
-    val mapSize = IntSize(image.width, image.height)
+internal fun PlaceChips(marks: List<WorldLandmark>, font: FontFamily?, onLook: (WorldLandmark) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        marks.forEach { m ->
+            Text(m.name, Modifier.border(2.dp, if (m.playable) GOLD else Color(0xFFA08A80), RoundedCornerShape(5.dp)).background(if (m.playable) PLATE else PAPER, RoundedCornerShape(5.dp))
+                .clickable { onLook(m) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                color = if (m.playable) Color(0xFFFFF6E0) else Color(0xFF4A3C4A), fontSize = 15.sp, fontFamily = font, maxLines = 1)
+        }
+    }
+}
+
+/** 开发菜单的一部分：宠物部屋和 29 间屋子排成一行，左右滑 */
+@Composable
+internal fun DevRooms(current: String, modifier: Modifier = Modifier, onGo: (String) -> Unit) {
+    Row(modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        com.mengding.app.logic.Places.ALL.values.filter { !it.outdoor }.forEach { p ->
+            val here = p.id == current
+            Text(p.title, Modifier.clip(RoundedCornerShape(14.dp)).background(if (here) Color(0xFFF6C542) else Color(0xCC2A2233))
+                .clickable(enabled = !here) { onGo(p.id) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                color = if (here) Color(0xFF2A2233) else Color.White, fontSize = 13.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun MapCanvas(art: WorldArt, current: String, look: Look?, onPick: (WorldLandmark) -> Unit, onSoon: (WorldLandmark) -> Unit, onSlot: () -> Unit) {
+    val mapSize = art.size
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     var view by remember { mutableStateOf<MapView?>(null) }
-    var minScale by remember { mutableFloatStateOf(1f) }
     val density = LocalDensity.current
-    val town = marks.firstOrNull { it.isHere(current) } ?: marks.firstOrNull { it.playable }
-    BoxWithConstraints(Modifier.fillMaxSize().onSizeChanged { sz ->
-        viewSize = sz
-        minScale = max(sz.width / mapSize.width.toFloat(), sz.height / mapSize.height.toFloat())
-        view = with(density) { MapView.open(sz, mapSize, town?.let { Offset(it.x, it.y) }, marks.filter { it.playable }.map { Offset(it.x, it.y) }, 2.2f,
-            Rect(30.dp.toPx(), 16.dp.toPx(), 30.dp.toPx(), 40.dp.toPx())) }
-    }.pointerInput(mapSize) {
-        detectTransformGestures { centroid, pan, zoom, _ ->
-            val v = view ?: return@detectTransformGestures
-            view = v.transform(centroid, pan, zoom, minScale, minScale * 8f, viewSize, mapSize)
+    val here = art.marks.firstOrNull { it.isHere(current) } ?: art.marks.firstOrNull { it.playable }
+    val bottom = with(density) { 60.dp.toPx() }        // 底下那排地名
+    val fly = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    fun near() = MapView.nearScale(density.density, viewSize, mapSize)
+    fun zoomed(p: Offset, pan: Offset, zoom: Float) {
+        scope.launch { fly.stop() }
+        view = view?.transform(p, pan, zoom, MapView.wholeScale(viewSize, mapSize, bottom), max(near(), density.density * 5f), viewSize, mapSize, bottom)
+    }
+    LaunchedEffect(look) {
+        val from = view ?: return@LaunchedEffect
+        val to = when (val id = (look ?: return@LaunchedEffect).id) {
+            null -> MapView.at(viewSize, mapSize, Offset(mapSize.width / 2f, mapSize.height / 2f), MapView.wholeScale(viewSize, mapSize, bottom), bottom)
+            else -> art.marks.first { it.id == id }.let { MapView.at(viewSize, mapSize, Offset(it.x, it.y), near(), bottom) }
         }
-    }.pointerInput(marks) {
-        detectTapGestures { p ->
+        fly.snapTo(0f)
+        fly.animateTo(1f, tween(750, easing = FastOutSlowInEasing)) { view = MapView.between(from, to, value, viewSize, mapSize, bottom) }
+    }
+    Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { sz ->
+        val old = view
+        val mid = old?.toMap(Offset(viewSize.width / 2f, viewSize.height / 2f))
+        viewSize = sz
+        view = if (old == null || mid == null) MapView.at(sz, mapSize, here?.let { Offset(it.x, it.y) } ?: Offset(mapSize.width / 2f, mapSize.height / 2f), near(), bottom)
+            else MapView.at(sz, mapSize, mid, max(old.scale, MapView.wholeScale(sz, mapSize, bottom)), bottom)       // 转屏：还看着原来的地方
+    }.pointerInput(art) {
+        detectTransformGestures { centroid, pan, zoom, _ -> zoomed(centroid, pan, zoom) }
+    }.pointerInput(art) {
+        detectTapGestures(onDoubleTap = { zoomed(it, Offset.Zero, 2f) }) { p ->
             val v = view ?: return@detectTapGestures
-            val m = MapView.hit(marks, v, p, with(density) { 30.dp.toPx() }) ?: return@detectTapGestures
-            if (m.playable && m.unityScene.isNotEmpty()) onPick(m) else onSoon(m)
+            val r = with(density) { 30.dp.toPx() }
+            val m = MapView.hit(art.marks, v, p, r)
+            if (m == null) { if (art.slots.any { (v.toScreen(it) - p).getDistance() <= r }) onSlot() }
+            else if (m.playable && m.unityScene.isNotEmpty()) onPick(m) else onSoon(m)
         }
     }) {
-        val v = view ?: return@BoxWithConstraints
         Canvas(Modifier.fillMaxSize()) {
-            drawImage(image, dstOffset = IntOffset(v.offset.x.roundToInt(), v.offset.y.roundToInt()),
-                dstSize = IntSize((mapSize.width * v.scale).roundToInt(), (mapSize.height * v.scale).roundToInt()),
-                filterQuality = FilterQuality.Medium)   // 4.0.25：手绘插画地图，平滑缩放
-            // 地标：小圆点 + 光圈（你在的地方金色，能去的浅金，其他白色）
-            marks.forEach { m ->
-                val c = v.toScreen(Offset(m.x, m.y))
-                val r = 7.dp.toPx()
-                drawCircle(Color(0x88000000), r + 3.dp.toPx(), c)
-                drawCircle(if (m.isHere(current)) Color(0xFFF6C542) else if (m.playable) Color(0xFFFFE9A8) else Color.White, r, c)
-                drawCircle(Color(0xFF2A2233), r * .45f, c)
-            }
+            val v = view ?: return@Canvas
+            val w = (mapSize.width * v.scale).roundToInt(); val h = (mapSize.height * v.scale).roundToInt()
+            drawImage(if (v.scale < .7f) art.half else art.image, dstOffset = IntOffset(v.offset.x.roundToInt(), v.offset.y.roundToInt()), dstSize = IntSize(w, h),
+                filterQuality = if (v.scale >= 2f) FilterQuality.None else FilterQuality.Medium)       // 放大时像素边要整齐，缩小时要平滑
         }
-        // 地名：像素地图上用 App 的字体写（中文清楚），放在点的下面
-        marks.forEach { m ->
-            val c = v.toScreen(Offset(m.x, m.y))
-            Text(if (m.isHere(current)) "${m.name} · 你在这里" else m.name,
-                Modifier.offset { IntOffset(c.x.roundToInt() - 60.dp.roundToPx(), c.y.roundToInt() + 12.dp.roundToPx()) }
-                    .size(width = 120.dp, height = 24.dp),
-                color = if (m.isHere(current)) Color(0xFFFFE9A8) else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black, Offset(1f, 1f), 3f)))
+        // 名牌：大小不跟着地图缩放；整张图都在屏幕里时小一号，免得挤在一起
+        // 还没算好看哪里（第一帧）就先不放，不然会在错的地方闪一下
+        val placed = view != null
+        val small = (view?.scale ?: 1f) < .22f * density.density
+        val far = (view?.scale ?: 1f) < .6f * density.density
+        if (placed) art.marks.forEach { m ->
+            val on = m.isHere(current)
+            // 看得远时地方挨得近，只写地名，用金色底表示你在这里
+            Text(if (on && !far) tr("{0} · 你在这里", m.name) else m.name,
+                Modifier.layout { it, _ ->
+                    val p = it.measure(Constraints())
+                    val c = (view ?: MapView(1f, Offset.Zero)).toScreen(Offset(m.labelX, m.labelY))
+                    layout(0, 0) { p.place(MapView.plateLeft(c.x, p.width, viewSize.width, 8.dp.toPx()).roundToInt(), c.y.roundToInt() + 5.dp.roundToPx()) }
+                }.background(Color(0xFF2C2436)).padding(1.5.dp).background(if (m.playable) GOLD else Color(0xFF96807A)).padding(1.5.dp)
+                    .background(if (on) GOLD else if (m.playable) PLATE else PAPER).padding(horizontal = if (small) 4.dp else 8.dp, vertical = if (small) 1.dp else 4.dp),
+                color = if (on) Color(0xFF2A2233) else if (m.playable) Color(0xFFFFF6E0) else Color(0xFF4A3C4A),
+                fontSize = if (!small) 16.sp else if (m.name.length > 8) 10.sp else 11.sp, fontFamily = art.font, maxLines = 1, softWrap = false)
         }
     }
 }

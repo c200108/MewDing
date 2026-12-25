@@ -155,4 +155,11 @@ class RemindersTest {
         assertTrue(Reminders.missed(later, PrivateState(), noon).none { it.at < at(today, "11:00") })
         assertTrue("没排过就不判断", Reminders.missed(ConfigState(), PrivateState(), noon).isEmpty())
     }
+
+    @Test fun remindersStillRingAfterTheClockIsSetBack() {
+        val now = 1_800_000_000_000L; val min = 60_000L
+        assertEquals("平时从上次检查往后找", now - 3 * min, Reminders.fireFrom(now - 3 * min, now))
+        assertEquals("很久没检查只补 10 分钟", now - 10 * min, Reminders.fireFrom(now - 600 * min, now))
+        assertEquals("时间往回拨了一周", now - 10 * min, Reminders.fireFrom(now + 7 * 24 * 60 * min, now))
+    }
 }

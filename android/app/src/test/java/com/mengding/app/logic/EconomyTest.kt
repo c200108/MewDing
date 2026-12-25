@@ -29,7 +29,7 @@ class EconomyTest {
     }
 
     @Test fun brokenStreakStartsOver() {
-        val st0 = ConfigState().let { it.copy(economy = it.economy.copy(lastCheckIn = Time.today().minusDays(3).toString(), checkInStreak = 6)) }
+        val st0 = ConfigState().let { it.copy(economy = it.economy.copy(lastCheckIn = Time.today().minusDays(4).toString(), checkInStreak = 6)) }   // 漏 3 天，两张补签卡补不上
         val (st, gain) = Economy.checkIn(st0)
         assertEquals(20, gain); assertEquals(1, st.economy.checkInStreak)
     }

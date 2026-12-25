@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -79,7 +81,7 @@ fun SplashScreen(onDone: () -> Unit) {
             verticalArrangement = Arrangement.Center,
         ) {
             Image(
-                painterResource(if (ui.key == "classic") R.drawable.classic_splash else ui.logo), "萌叮",
+                painterResource(if (ui.key == "classic") R.drawable.classic_splash else ui.logo), tr("萌叮"),
                 Modifier.size(if (ui.key == "classic") 286.dp else 168.dp)
                     .graphicsLayer {
                         scaleX = logoScale.value; scaleY = logoScale.value
@@ -92,11 +94,11 @@ fun SplashScreen(onDone: () -> Unit) {
             )
             Gap(22.dp)
             Column(Modifier.graphicsLayer { alpha = contentAlpha.value }, horizontalAlignment = Alignment.CenterHorizontally) {
-                if (ui.wordmark != null) Image(painterResource(ui.wordmark), "萌叮", Modifier.width(190.dp), contentScale = ContentScale.FillWidth)
-                else Text("萌叮", fontSize = 42.sp, fontWeight = FontWeight.Bold, color = P.ink)
+                if (ui.wordmark != null) Image(painterResource(ui.wordmark), tr("萌叮"), Modifier.width(190.dp), contentScale = ContentScale.FillWidth)
+                else Text(tr("萌叮"), fontSize = 42.sp, fontWeight = FontWeight.Bold, color = P.ink)
                 Gap(8.dp)
                 if (ui.slogan != null) Image(painterResource(ui.slogan), null, Modifier.width(230.dp), contentScale = ContentScale.FillWidth)
-                else Text("小小提醒，大大快乐", fontSize = 16.sp, color = P.sub)
+                else Text(tr("小小提醒，大大快乐"), fontSize = 16.sp, color = P.sub)
                 Gap(36.dp)
                 when {
                     ui.splash.isNotEmpty() -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

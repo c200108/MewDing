@@ -86,7 +86,7 @@ object NoteHtml {
             names[f.absolutePath] = n
         }
         ZipOutputStream(zipFile.outputStream().buffered(BUF)).use { z ->
-            z.setComment("萌叮便签网页包：解压后打开 $baseName.html")
+            z.setComment(tr("萌叮便签网页包：解压后打开 {0}.html", baseName))
             z.setLevel(Deflater.DEFAULT_COMPRESSION)
             z.putNextEntry(ZipEntry("$baseName/$baseName.html"))
             writeHtml(NonClosing(z), note, date, media, progress, linkOf = { f -> names[f.absolutePath]?.let { "media/" + it } })
@@ -146,7 +146,7 @@ object NoteHtml {
      */
     private fun writeHtml(out: OutputStream, note: Note, date: String, media: Media, progress: Progress, linkOf: ((File) -> String?)?) {
         val w = out.bufferedWriter(Charsets.UTF_8)
-        val title = esc(note.title.ifBlank { "萌叮便签" })
+        val title = esc(note.title.ifBlank { tr("萌叮便签") })
         w.write(head(title)); w.write("<h1>$title</h1><div class=\"date\">${esc(date)}</div>\n")
         val pre = prefixes(note.blocks)
         /** 嵌入：先把已写的文字冲出去，再把文件 Base64 一块块直接写进底层流 */
@@ -182,11 +182,11 @@ object NoteHtml {
                     val p = "<p style=\"${css.joinToString(";")}\">${esc(pre[i])}${esc(b.text).ifEmpty { "&nbsp;" }}</p>"
                     w.write(if (sp.quote) "<blockquote>$p</blockquote>\n" else "$p\n")
                 }
-                BlockType.IMAGE -> b.file?.let { media.image(it) }?.let { w.write("<figure><img src=\"${dataUri(it)}\" alt=\"图片\"></figure>\n") }
+                BlockType.IMAGE -> b.file?.let { media.image(it) }?.let { w.write(tr("<figure><img src=\"{0}\" alt=\"图片\"></figure>\n", dataUri(it))) }
                 BlockType.VIDEO -> {
                     val f = b.file?.let { media.video(it) }?.takeIf { it.exists() }
                     val poster = b.file?.let { media.poster(it) }
-                    val label = "视频 · ${fmt(b.durationMs)}"
+                    val label = tr("视频 · {0}", fmt(b.durationMs))
                     when {
                         f != null && linkOf != null -> linkOf(f)?.let { src ->
                             val pa = poster?.let { " poster=\"${dataUri(it)}\"" } ?: ""
@@ -194,20 +194,20 @@ object NoteHtml {
                         }
                         f != null -> embed("<figure><video controls preload=\"metadata\" src=\"", mimeOf(f.name), f, "\"></video><figcaption>$label</figcaption></figure>\n")
                         else -> {
-                            poster?.let { w.write("<figure><img src=\"${dataUri(it)}\" alt=\"视频封面\"></figure>\n") }
-                            w.write("<div class=\"audio\"><div class=\"al\">▶ $label（视频文件找不到了）</div></div>\n")
+                            poster?.let { w.write(tr("<figure><img src=\"{0}\" alt=\"视频封面\"></figure>\n", dataUri(it))) }
+                            w.write(tr("<div class=\"audio\"><div class=\"al\">▶ {0}（视频文件找不到了）</div></div>\n", label))
                         }
                     }
                 }
                 BlockType.AUDIO -> {
                     val f = b.file?.let { media.audio(it) }?.takeIf { it.exists() }
-                    val label = "${if (b.recorded) "录音" else esc(b.text.ifBlank { "音频" })} · ${fmt(b.durationMs)}"
+                    val label = "${if (b.recorded) tr("录音") else esc(b.text.ifBlank { tr("音频") })} · ${fmt(b.durationMs)}"
                     when {
                         f != null && linkOf != null -> linkOf(f)?.let { src ->
                             w.write("<div class=\"audio\"><div class=\"al\">♪ $label</div><audio controls preload=\"metadata\" src=\"${esc(src)}\"></audio></div>\n")
                         }
                         f != null -> embed("<div class=\"audio\"><div class=\"al\">♪ $label</div><audio controls preload=\"metadata\" src=\"", mimeOf(f.name), f, "\"></audio></div>\n")
-                        else -> w.write("<div class=\"audio\"><div class=\"al\">♪ $label（音频文件找不到了）</div></div>\n")
+                        else -> w.write(tr("<div class=\"audio\"><div class=\"al\">♪ {0}（音频文件找不到了）</div></div>\n", label))
                     }
                 }
                 BlockType.TABLE -> {
@@ -221,7 +221,7 @@ object NoteHtml {
                 }
             }
         }
-        w.write("<div class=\"foot\">来自 萌叮便签</div>\n</main></body></html>\n")
+        w.write(tr("<div class=\"foot\">来自 萌叮便签</div>\n</main></body></html>\n"))
         w.flush()
     }
 

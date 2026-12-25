@@ -85,11 +85,29 @@ class MarkdownTest {
         assertEquals("标题\n新功能：大地图：pak 读取\n· 列表 项", s)
     }
 
+    @Test fun todoSetextAndComments() {
+        val b = Markdown.parse("大标题\n===\n小标题\n---\n- [ ] 没做\n- [x] 做了\n<!-- versionCode: 60 -->\n\n---\n```\n<!-- 留着 -->\n```")
+        assertEquals(Markdown.Heading(1, listOf(Plain("大标题"))), b[0])
+        assertEquals(Markdown.Heading(2, listOf(Plain("小标题"))), b[1])
+        assertEquals(Markdown.Item(0, false, 0, listOf(Plain("没做")), false), b[2])
+        assertEquals(Markdown.Item(0, false, 0, listOf(Plain("做了")), true), b[3])
+        assertEquals(Markdown.Rule, b[4])
+        assertEquals(Markdown.CodeBlock("", "<!-- 留着 -->"), b[5])
+        assertEquals(6, b.size)
+    }
+
+    @Test fun imagesHtmlAndBareLinks() {
+        assertEquals("看 截图 吧", Markdown.toPlain("看 ![截图](https://a.b/c.png) 吧"))
+        assertEquals("上\n下 重点 a < b & c > d", Markdown.toPlain("上<br/>下 <b>重点</b> a < b &amp; c &gt; d"))
+        assertEquals(listOf(Plain("见 "), Markdown.Link(listOf(Plain("https://a.b/c")), "https://a.b/c"), Plain("。")), Markdown.inline("见 https://a.b/c。"))
+        assertEquals("List<String>", Markdown.toPlain("List<String>"))
+    }
+
     /** 用真实的更新日志（4.0.13 / 4.0.14 那两节）对一遍：解析不丢内容、表格行数对、纯文本里没有裸露的 Markdown 符号 */
     @Test fun realChangelog() {
         val f = generateSequence(File("").absoluteFile) { it.parentFile }.map { File(it, "更新日志.md") }.firstOrNull { it.isFile } ?: return
         val all = f.readText()
-        val start = all.indexOf("## 4.0.14-test"); val end = all.indexOf("## 4.0.12-test")
+        val start = all.indexOf("## 0.4.14（"); val end = all.indexOf("## 0.4.12（")
         if (start < 0 || end < 0) return
         val md = all.substring(start, end)
         val b = Markdown.parse(md)

@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -191,13 +193,14 @@ object GameHaptics {
 fun PauseChip(paused: Boolean, enabled: Boolean, onClick: () -> Unit) {
     MdButton(onClick, androidx.compose.ui.Modifier, enabled, MdRole.PRIMARY,
         androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
-        androidx.compose.material3.Text(if (paused) "▶ 继续" else "Ⅱ 暂停", fontSize = 13.sp)
+        androidx.compose.material3.Text(if (paused) tr("▶ 继续") else tr("Ⅱ 暂停"), fontSize = 13.sp)
     }
 }
 
-/** 萌点图标：全 App 统一用像素金币小红心（商店里的那个） */
+/** 萌点图标：全 App 都是金币里一颗小红心，画法跟着界面风格（像素风是商店里的那枚像素金币） */
 @Composable
-fun PointsIcon(size: Dp, modifier: Modifier = Modifier) = PixelImg("adv_coin_0", size, modifier)
+fun PointsIcon(size: Dp, modifier: Modifier = Modifier) =
+    if (Md.kind == MdKind.PIXEL) PixelImg("adv_coin_0", size, modifier) else StyleIconView(StyleIcons.Coin, null, size, modifier, sticker = false)
 
 @Composable
 fun PixelImg(name: String, size: Dp, modifier: Modifier = Modifier) {
@@ -223,9 +226,9 @@ fun claimGamePoints(game: String, pts: Int, what: String): String {
     // 小任务「玩一局任意小游戏」+1；领到萌点的话徽章「游戏手柄」+1、叮一声
     com.mengding.app.logic.Actions.gamePlayed(com.mengding.app.MengDingApp.app, gained)
     return when {
-        gained > 0 -> "$what，萌点 +$gained（这个游戏今天就领这一次）"
-        gained < 0 -> "$what，今天这个游戏已经领过萌点，明天再来"
-        else -> "$what，不够换萌点，再玩一局吧"
+        gained > 0 -> tr("{0}，萌点 +{1}（这个游戏今天就领这一次）", what, gained)
+        gained < 0 -> tr("{0}，今天这个游戏已经领过萌点，明天再来", what)
+        else -> tr("{0}，不够换萌点，再玩一局吧", what)
     }
 }
 
@@ -243,7 +246,7 @@ fun PlayTimeReward(playing: Boolean) {
                 acc = 0
                 var gained = 0
                 Store.update { st -> Economy.gameSeconds(st, 10).also { gained = it.second }.first }
-                if (gained > 0) toast("玩了一会儿，萌点 +$gained")
+                if (gained > 0) toast(tr("玩了一会儿，萌点 +{0}", gained))
             }
         }
     }

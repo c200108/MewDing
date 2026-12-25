@@ -1,5 +1,7 @@
 package com.mengding.app
 
+import com.mengding.app.logic.tr
+
 import android.content.Intent
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
@@ -29,6 +31,10 @@ class MainActivity : ComponentActivity() {
     var unlocked by mutableStateOf(false)
     private var pausedAt = 0L
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(com.mengding.app.AppLang.wrap(base))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -51,6 +57,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // 存储满时没存上的记录：清出空间回来就补存
+        Store.retrySave()
         if (com.mengding.app.logic.Consent.allowsBackground(this)) Store.update { PetSim.simulate(it, Time.now()) }
         // 打开 App 时，之前"收起"的悬浮宠物恢复显示
         if (FloatingPet.hiddenByUser) { FloatingPet.hiddenByUser = false; PetService.instance?.applySettings() }
@@ -93,11 +101,11 @@ class MainActivity : ComponentActivity() {
             bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
         else @Suppress("DEPRECATION") bm.canAuthenticate()
         if (can != BiometricManager.BIOMETRIC_SUCCESS) {
-            com.mengding.app.ui.MdToasts.show("手机没有设置锁屏密码，隐私锁暂时不起作用")
+            com.mengding.app.ui.MdToasts.show(tr("手机没有设置锁屏密码，隐私锁暂时不起作用"))
             unlocked = true
             return
         }
-        val b = BiometricPrompt.Builder(this).setTitle("解锁萌叮").setSubtitle("验证身份后查看你的记录")
+        val b = BiometricPrompt.Builder(this).setTitle(tr("解锁萌叮")).setSubtitle(tr("验证身份后查看你的记录"))
         if (Build.VERSION.SDK_INT >= 30) {
             b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
         } else {

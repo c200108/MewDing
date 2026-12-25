@@ -130,9 +130,26 @@ class RulesTest {
         assertEquals("tired", act(ok.copy(stamina = 20f)))
         assertEquals("饿比困优先", "hungry", act(ok.copy(stamina = 20f, satiety = 10f)))
         assertEquals("渴比饿优先", "thirsty", act(ok.copy(stamina = 20f, satiety = 10f, hydration = 10f)))
-        assertEquals("沉睡最优先（除了临时动作）", "exhausted", act(ok.copy(hydration = 10f, sleeping = true)))
+        assertEquals("沉睡最优先（除了临时动作）", "sleep", act(ok.copy(hydration = 10f, sleeping = true)))
+        assertEquals("累趴下的才显示没电", "exhausted", act(ok.copy(hydration = 10f, stamina = 5f, sleeping = true)))
         PetFx.play("pet", 60_000)
         assertEquals("临时动作盖过一切", "pet", act(ok.copy(sleeping = true)))
+    }
+
+    /** 哄睡的睡到精神好才醒，每分钟算一次也不会中途醒；自己累趴下的还是睡到 30 就醒 */
+    @Test fun lulledPetSleepsUntilRested() {
+        val now = 1_700_000_000_000L
+        val p = Pet("p", "cat", "咪", stamina = 50f, satiety = 90f, hydration = 90f, sleeping = true, lulled = true)
+        var st = ConfigState(pets = listOf(p), outingId = "p", lastSimAt = now)
+        for (m in 1..60) st = PetSim.simulate(st, now + m * 60_000L)
+        assertTrue("一小时后还睡着", st.pets[0].sleeping); assertEquals(62f, st.pets[0].stamina, .5f)
+        st = PetSim.simulate(st, now + 3 * 3_600_000L)
+        assertFalse("精神好了就醒", st.pets[0].sleeping); assertFalse(st.pets[0].lulled)
+        // 叫醒以后又累趴下：不算哄睡，睡到 30 就醒
+        var tired = ConfigState(pets = listOf(p.copy(stamina = 9f, sleeping = false)), outingId = "p", lastSimAt = now)
+        tired = PetSim.simulate(tired, now + 60_000L)
+        assertTrue(tired.pets[0].sleeping); assertFalse(tired.pets[0].lulled)
+        assertEquals("睡着了", PetSim.describe(p.copy(stamina = 20f)))
     }
 
     /** 状态卡上的字要和画面里一致：叫醒了、刚走到新场景的不说「正在沉睡」，哄睡的不说「体力耗尽」 */

@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -34,7 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,8 +55,8 @@ object Nav {
     fun back() { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
 }
 
-/** art：界面主题的彩色图标；没有就用线条图标 icon */
-private data class Tab(val key: String, val label: String, val icon: ImageVector, val art: Int? = null)
+/** px：像素风的图标；icon：奶油、漫画、线条三种风格的图标 */
+private data class Tab(val key: String, val label: String, val px: PxArt, val icon: StyleIcon)
 
 /** 冷启动时只放一次启动页 */
 private var splashDone = false
@@ -76,9 +77,31 @@ fun AppRoot(act: MainActivity) {
         }
         // 解锁徽章的大徽章动画盖在最上面（启动页放完之后）
         if (!splash && !needConsent && cfg.profile.onboarded) { CoachLayer(); BadgeUnlockLayer() }
+        if (!splash && !needConsent) DamageDialog()
+        if (!splash && !needConsent && (!cfg.settings.privacyLock || act.unlocked)) WhatsNewDialog()
+        val saveFailed by Store.saveFailed.collectAsState()
+        // 打卡的提示自己会说明（toastRecord），不盖掉它
+        LaunchedEffect(saveFailed) { if (saveFailed && MdToasts.current.value?.top != true) MdToasts.show(SAVE_FAILED) }
         MdToastHost()
         if (splash) SplashScreen { splashDone = true; splash = false }
     }
+}
+
+/** 启动时发现数据文件坏了：说清楚哪些已经恢复、哪些没找回来 */
+@Composable
+private fun DamageDialog() {
+    val d = Store.damage.collectAsState().value ?: return
+    MdDialog(
+        onDismissRequest = {},
+        title = { Text(if (d.lost.isEmpty()) tr("数据已经恢复") else tr("有数据没能读出来")) },
+        text = {
+            Column {
+                if (d.restored.isNotEmpty()) Text(tr("「{0}」的文件坏了，已经换回上一次保存的内容，最后一次改动可能没有。", d.restored.joinToString(tr("」「"))))
+                if (d.lost.isNotEmpty()) Text(tr("「{0}」读不出来，坏文件留在手机里没有删。如果你导出过备份，可以在引导第一页或「我的 → 隐私与数据」里导入。", d.lost.joinToString(tr("」「"))))
+            }
+        },
+        confirmButton = { TextButton({ Store.damageSeen() }) { Text(tr("知道了")) } },
+    )
 }
 
 @Composable
@@ -90,11 +113,11 @@ private fun LockScreen(onUnlock: () -> Unit) {
     ) {
         Image(painterResource(LocalUiTheme.current.logo), null, Modifier.size(120.dp).clip(RoundedCornerShape(32.dp)))
         Gap(20.dp)
-        Text("萌叮已上锁", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = P.ink)
+        Text(tr("萌叮已上锁"), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = P.ink)
         Gap(8.dp)
-        Text("验证身份后查看你的记录", color = P.sub)
+        Text(tr("验证身份后查看你的记录"), color = P.sub)
         Gap(28.dp)
-        PrimaryButton("解锁", Modifier.width(180.dp), icon = Ic.Lock, onClick = onUnlock)
+        PrimaryButton(tr("解锁"), Modifier.width(180.dp), icon = Ic.Lock, onClick = onUnlock)
     }
 }
 
@@ -102,12 +125,11 @@ private fun LockScreen(onUnlock: () -> Unit) {
 private fun Main() {
     val cfg by Store.config.collectAsState()
     val showPeriod = Period.enabled(cfg)
-    val ui = LocalUiTheme.current
     val tabs = buildList {
-        add(Tab("home", "今日", Ic.Home, ui.today))
-        if (showPeriod) add(Tab("period", "经期", Ic.Calendar))
-        add(Tab("shop", "商店", Ic.Bag))
-        add(Tab("me", "我的", Ic.Me))
+        add(Tab("home", tr("今日"), PxArts.Today, StyleIcons.Today))
+        if (showPeriod) add(Tab("period", tr("经期"), PxArts.Period, StyleIcons.Period))
+        add(Tab("shop", tr("商店"), PxArts.Shop, StyleIcons.Shop))
+        add(Tab("me", tr("我的"), PxArts.Me, StyleIcons.Me))
     }
     if (tabs.none { it.key == Nav.tab }) Nav.tab = "home"
     BackHandler(Nav.stack.isNotEmpty()) { Nav.back() }
@@ -129,7 +151,7 @@ private fun Main() {
         // 全屋展开（横屏）时把底部标签栏让给场景
         if (Nav.stack.isEmpty() && !(Nav.tab == "home" && com.mengding.app.unity.UnityHost.expanded)) {
             MdNavBar {
-                tabs.forEach { t -> MdNavItem(Nav.tab == t.key, t.label, t.icon, t.art) { Nav.tab = t.key } }
+                tabs.forEach { t -> MdNavItem(Nav.tab == t.key, t.label, t.px, t.icon) { Nav.tab = t.key } }
             }
         }
     }
@@ -165,9 +187,13 @@ private fun SubPage(page: String) {
         page == "display" -> PetDisplayPage()
         page == "icon" -> IconPage()
         page == "stats" -> StatsPage()
+        page == "records" -> RecordsPage()
+        page == "report" -> ReportPage()
+        page == "note_trash" -> NoteTrashPage()
         page == "privacy" -> PrivacyPage()
         page == "perms" -> PermissionsPage()
         page == "about" -> AboutPage()
+        page == "changelog" -> ChangelogPage()
         page == "licenses" -> LicensesPage()
         page == "terms" -> TermsPage()
         page == "policy" -> PrivacyPolicyPage()
@@ -175,6 +201,7 @@ private fun SubPage(page: String) {
         page == "contact" -> ContactPage()
         page == "adopt" -> AdoptPage()
         page == "font" -> FontPage()
+        page == "lang" -> LanguagePage()
         page == "room" -> RoomScreen()
         page == "notes" -> NotesScreen()
         page == "games" -> GamesScreen()
@@ -188,12 +215,14 @@ private fun SubPage(page: String) {
         page == "speech" -> SpeechPage()
         page == "health" -> HealthPage()
         page == "customs" -> CustomRemindersPage()
+        page.startsWith("customlog:") -> CustomHistoryPage(page.removePrefix("customlog:"))
+        page.startsWith("album:") -> AlbumPage(page.removePrefix("album:"))
         page.startsWith("custom:") -> CustomEditPage(page.removePrefix("custom:"))
         page == "badges" -> BadgesPage()
         page == "theme" -> ThemePage()
         page == "shop" -> ShopPage()
         page.startsWith("note:") -> NoteEditorPage(page.removePrefix("note:"))
         page.startsWith("pet:") -> PetDetailPage(page.removePrefix("pet:"))
-        else -> PageScaffold("页面不存在") {}
+        else -> PageScaffold(tr("页面不存在")) {}
     }
 }

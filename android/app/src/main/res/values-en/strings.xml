@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MewDing</string>
+    <string name="widget_name">MewDing pet</string>
+    <string name="widget_desc">An animated pet and today\'s water progress</string>
+    <string name="widget_next_name">MewDing next reminder</string>
+    <string name="widget_next_desc">When and what the next reminder is</string>
+    <string name="widget_countdown_name">MewDing countdown</string>
+    <string name="widget_countdown_desc">Days until the next important date</string>
+    <string name="tile_drink">Drink up</string>
+    <string name="sc_drink">Drank water</string>
+    <string name="sc_drink_long">Log a glass of water</string>
+    <string name="sc_pet">Pat pet</string>
+    <string name="sc_next">Next reminder</string>
+    <string name="preview_date">Important date</string>
+    <string name="preview_days">12 days</string>
+    <string name="preview_around">Around 1/18</string>
+    <string name="preview_next">Next reminder</string>
+    <string name="preview_water">Today · Water</string>
+</resources>

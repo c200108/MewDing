@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -253,7 +255,7 @@ internal class PacGame(private val rows: List<String>) {
                 }
             }
         }
-        if (!extraLife && score >= 10000) { extraLife = true; lives++; pops += Pop(pet.x, pet.y, "+1 命") }
+        if (!extraLife && score >= 10000) { extraLife = true; lives++; pops += Pop(pet.x, pet.y, tr("+1 命")) }
     }
 
     private fun petCenter() {
@@ -430,14 +432,14 @@ fun PacGamePage() {
     fun settle(why: String) {
         if (settled || game.beansTotal <= 0) return
         settled = true
-        toast(claimGamePoints("pac", com.mengding.app.logic.Economy.pacPoints(game.beansTotal), "$why，共吃到 ${game.beansTotal} 颗豆"))
+        toast(claimGamePoints("pac", com.mengding.app.logic.Economy.pacPoints(game.beansTotal), tr("{0}，共吃到 {1} 颗豆", why, game.beansTotal)))
     }
-    game.onClear = { settle("第 ${game.level} 关过关") }
+    game.onClear = { settle(tr("第 {0} 关过关", game.level)) }
     game.onOver = {
         newBest = GameScores.submit("pac", it)
-        settle("这局结束")
+        settle(tr("这局结束"))
     }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { GameScores.submit("pac", game.score); settle("离开游戏") } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { GameScores.submit("pac", game.score); settle(tr("离开游戏")) } }
     game.sfx = { GameAudio.play(it) }
     GameMusic("pac_bgm.ogg", started && !paused && game.phase != Phase.OVER)
     LaunchedEffect(Unit) {
@@ -447,15 +449,15 @@ fun PacGamePage() {
             last = now; tick = now
         }
     }
-    PageScaffold("萌宠吃豆", scroll = false) {
+    PageScaffold(tr("萌宠吃豆"), scroll = false) {
         @Suppress("UNUSED_EXPRESSION") tick
         HRow {
-            Text("分数 ${game.score}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = P.ink)
-            Text("最高 ${maxOf(GameScores.best("pac"), game.score)}", fontSize = 13.sp, color = P.sub)
-            Text("豆 ${game.beansTotal}", fontSize = 13.sp, color = P.mintDeep, fontWeight = FontWeight.Bold)
+            Text(tr("分数 {0}", game.score), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = P.ink)
+            Text(tr("最高 {0}", maxOf(GameScores.best("pac"), game.score)), fontSize = 13.sp, color = P.sub)
+            Text(tr("豆 {0}", game.beansTotal), fontSize = 13.sp, color = P.mintDeep, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
             repeat(game.lives.coerceAtMost(5)) { PixelImg("ui_heart", 18.dp) }
-            Text("第 ${game.level} 关", fontSize = 13.sp, color = P.sub)
+            Text(tr("第 {0} 关", game.level), fontSize = 13.sp, color = P.sub)
             PauseChip(paused, started && game.phase != Phase.OVER) { paused = !paused }
             VibrateToggle()
             SoundToggle()
@@ -486,9 +488,9 @@ fun PacGamePage() {
                 }
                 val msg = when {
                     !started -> null
-                    paused -> "暂停中"
-                    game.phase == Phase.READY -> if (game.level > 1 && game.eaten == 0) "第 ${game.level} 关 准备！" else "准备！"
-                    game.phase == Phase.CLEAR -> "过关啦！"
+                    paused -> tr("暂停中")
+                    game.phase == Phase.READY -> if (game.level > 1 && game.eaten == 0) tr("第 {0} 关 准备！", game.level) else tr("准备！")
+                    game.phase == Phase.CLEAR -> tr("过关啦！")
                     else -> null
                 }
                 msg?.let {
@@ -501,15 +503,15 @@ fun PacGamePage() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         if (game.phase == Phase.OVER) {
-                            Text("游戏结束", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = P.ink)
-                            Text("得分 ${game.score}" + if (newBest) "  新纪录！" else "", fontSize = 15.sp, color = P.pink)
+                            Text(tr("游戏结束"), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = P.ink)
+                            Text(tr("得分 {0}", game.score) + if (newBest) tr("  新纪录！") else "", fontSize = 15.sp, color = P.pink)
                         } else {
                             PixelImg("ui_icon_pac", 56.dp)
-                            Text("按住方向键一直走，点一下走一格；也可以在迷宫上按住滑动。\n吃光豆豆就过关；吃到铃铛豆可以反抓捣蛋云。",
+                            Text(tr("按住方向键一直走，点一下走一格；也可以在迷宫上按住滑动。\n吃光豆豆就过关；吃到铃铛豆可以反抓捣蛋云。"),
                                 fontSize = 13.sp, color = P.sub, textAlign = TextAlign.Center)
                         }
                         Gap(10.dp)
-                        PrimaryButton(if (game.phase == Phase.OVER) "再来一局" else "开始") {
+                        PrimaryButton(if (game.phase == Phase.OVER) tr("再来一局") else tr("开始")) {
                             if (game.phase == Phase.OVER) { game.restart(); newBest = false; settled = false }
                             started = true; paused = false
                         }

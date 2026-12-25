@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
@@ -85,23 +87,23 @@ fun VideoBlock(b: Block, onDelete: () -> Unit) {
     ) {
         poster?.let { Image(it, null, Modifier.fillMaxWidth().aspectRatio((it.width.toFloat() / it.height.coerceAtLeast(1)).coerceAtLeast(0.8f)), contentScale = ContentScale.Crop) }
         if (exists) Box(Modifier.size(56.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-            Icon(Ic.Play, "播放", Modifier.size(28.dp), tint = Color.White)
-        } else Text("视频丢失了", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+            Icon(Ic.Play, tr("播放"), Modifier.size(28.dp), tint = Color.White)
+        } else Text(tr("视频丢失了"), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Icon(Ic.Video, null, Modifier.size(16.dp), tint = Color.White)
             Spacer(Modifier.width(6.dp))
-            Text(b.text.ifBlank { "视频" }, Modifier.weight(1f), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(b.text.ifBlank { tr("视频") }, Modifier.weight(1f), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(NoteMedia.fmt(b.durationMs), color = Color.White, fontSize = 12.sp)
         }
         Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f))
             .clickable { ask = true }, contentAlignment = Alignment.Center) {
-            Icon(Ic.Close, "删除视频", Modifier.size(16.dp), tint = Color.White)
+            Icon(Ic.Close, tr("删除视频"), Modifier.size(16.dp), tint = Color.White)
         }
     }
     if (play) b.file?.let { VideoPlayerDialog(it) { play = false } }
     if (ask) MdConfirm(
-        title = "删除这段视频？", message = "视频文件会从手机里一起删掉。", confirm = "删除", danger = true,
+        title = tr("删除这段视频？"), message = tr("视频文件会从手机里一起删掉。"), confirm = tr("删除"), danger = true,
         onDismiss = { ask = false }, onConfirm = { ask = false; onDelete() },
     )
 }
@@ -133,7 +135,7 @@ fun VideoPlayerDialog(rel: String, onClose: () -> Unit) {
             override fun onPlaybackStateChanged(s: Int) {
                 if (s == Player.STATE_ENDED) { player.pause(); player.seekTo(0); controls = true }
             }
-            override fun onPlayerError(e: androidx.media3.common.PlaybackException) { error = "这段视频手机放不了（${e.errorCodeName}）" }
+            override fun onPlayerError(e: androidx.media3.common.PlaybackException) { error = tr("这段视频手机放不了（{0}）", e.errorCodeName) }
         }
         player.addListener(l)
         onDispose { player.removeListener(l); player.release() }
@@ -159,7 +161,7 @@ fun VideoPlayerDialog(rel: String, onClose: () -> Unit) {
             if (controls) {
                 Row(Modifier.align(Alignment.TopStart).fillMaxWidth().statusBarsPadding().padding(start = 8.dp, end = 8.dp, top = 36.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)).clickable(onClick = onClose),
-                        contentAlignment = Alignment.Center) { Icon(Ic.Back, "返回", Modifier.size(22.dp), tint = Color.White) }
+                        contentAlignment = Alignment.Center) { Icon(Ic.Back, tr("返回"), Modifier.size(22.dp), tint = Color.White) }
                 }
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f))
                     // 弹窗窗口里拿不到导航栏高度，按手势条 / 三键导航留足
@@ -168,7 +170,7 @@ fun VideoPlayerDialog(rel: String, onClose: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(44.dp).clip(CircleShape).clickable { if (player.isPlaying) player.pause() else player.play() },
                             contentAlignment = Alignment.Center) {
-                            Icon(if (playing) Ic.Pause else Ic.Play, if (playing) "暂停" else "播放", Modifier.size(26.dp), tint = Color.White)
+                            Icon(if (playing) Ic.Pause else Ic.Play, if (playing) tr("暂停") else tr("播放"), Modifier.size(26.dp), tint = Color.White)
                         }
                         Spacer(Modifier.weight(1f))
                         Text("${NoteMedia.fmt(pos)} / ${NoteMedia.fmt(dur)}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)

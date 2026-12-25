@@ -31,6 +31,37 @@ object Actions {
         Refresh.all(ctx)
     }
 
+    /** 打卡后去掉同一件事的「稍后提醒」（要在 after 之前调，after 会重排闹钟） */
+    private fun dropSnooze(vararg kinds: Reminders.Kind, extra: (String) -> Boolean = { true }) =
+        Store.update { it.copy(snoozes = Reminders.withoutSnooze(it.snoozes, kinds.toSet(), extra)) }
+
+    // ---------------- 撤销刚才的打卡 ----------------
+
+    private var undo: (() -> String)? = null
+
+    /** 刚才那次打卡的撤销；没有可撤的返回 null。取一次就清掉 */
+    fun takeUndo(): (() -> String)? = undo.also { undo = null }
+
+    /** before / now 是打卡前后的状态：撤销时只退这次打卡带来的萌点、连续天数和徽章 */
+    private fun undoable(ctx: Context, what: String, before: ConfigState, restore: (com.mengding.app.data.PrivateState) -> com.mengding.app.data.PrivateState) {
+        val now = Store.cfg
+        undo = {
+            val with = Store.priv
+            Store.updatePrivate(restore)
+            val without = Store.priv
+            Store.update { Badges.revert(Economy.revert(it, before, now), before, with, without) }
+            after(ctx)
+            tr("已撤销：{0}", what)
+        }
+    }
+
+    /** 改今天或昨天的记录（统计页），达标奖励跟着对上 */
+    fun editRecords(ctx: Context, f: (com.mengding.app.data.PrivateState) -> com.mengding.app.data.PrivateState) {
+        Store.updatePrivate(f)
+        Store.update { Records.settleWater(it, todayWater()) }
+        after(ctx)
+    }
+
     /** 今天的小任务计数 +1（摸摸、游戏、便签、喂部屋宠物、自定义提醒） */
     private fun count(st: ConfigState, f: (com.mengding.app.data.Daily) -> com.mengding.app.data.Daily) =
         Economy.freshDaily(st).let { it.copy(daily = f(it.daily)) }
@@ -47,10 +78,10 @@ object Actions {
     fun claimTask(ctx: Context, key: String): String {
         var gain = 0; var all = false
         Store.update { st -> Tasks.claim(st, Store.priv, key).also { gain = it.second; all = it.third }.first }
-        if (gain <= 0) return "这条还没完成哦"
+        if (gain <= 0) return tr("这条还没完成哦")
         if (all) com.mengding.app.pet.Ding.ring(ctx, times = 3) else ding(ctx)
         Refresh.all(ctx)
-        return if (all) "三条都完成啦！萌点 +${gain - Tasks.BONUS}，全勤奖 +${Tasks.BONUS}" else "领到萌点 +$gain"
+        return if (all) tr("三条都完成啦！萌点 +{0}，全勤奖 +{1}", gain - Tasks.BONUS, Tasks.BONUS) else tr("领到萌点 +{0}", gain)
     }
 
     /** 检查徽章有没有新解锁，有就发萌点；返回这次解锁的（界面拿去放大徽章动画） */
@@ -82,6 +113,7 @@ object Actions {
 
     fun deleteCustom(ctx: Context, id: String) {
         Store.updatePrivate { p -> p.copy(customs = p.customs.filterNot { it.id == id }, customLog = p.customLog.filterNot { it.id == id }) }
+        dropSnooze(Reminders.Kind.CUSTOM) { it.substringBefore('|') == id }
         after(ctx)
     }
 
@@ -95,24 +127,27 @@ object Actions {
         val mark = Customs.slotToMark(r, Store.priv, day, slot)
         // 固定时刻型：这个时刻已经打过勾（比如通知栏和首页各点了一次）就不重复记
         if (r.mode != "interval" && (mark.isEmpty() || Customs.logsOn(Store.priv, id, day).any { !it.skipped && it.slot == mark }))
-            return "${r.name} 这次已经打过勾了"
+            return tr("{0} 这次已经打过勾了", r.name)
         Store.updatePrivate { p -> p.copy(customLog = (p.customLog + com.mengding.app.data.CustomLog(id, day.toString(), Time.now(), mark)).takeLast(3000)) }
         var gained = 0
         Store.update { st0 -> Economy.reminderDone(count(st0) { it.copy(customs = it.customs + 1) }).also { gained = it.second }.first }
+        // 固定时刻型只去掉这一个时刻的，间隔型做了一次就都不用再催
+        dropSnooze(Reminders.Kind.CUSTOM) { it.substringBefore('|') == id && (r.mode == "interval" || it.substringAfter('|', "") == mark) }
         ding(ctx)
-        val praise = listOf("真棒！${r.name}完成啦", "做得好，奖励一个摸摸", "好习惯又 +1", "你今天也在好好照顾自己呢").random()
+        val praise = listOf(tr("真棒！{0}完成啦", r.name), tr("做得好，奖励一个摸摸"), tr("好习惯又 +1"), tr("你今天也在好好照顾自己呢")).random()
         PetFx.say(praise)
         com.mengding.app.pet.PetService.instance?.speak(praise, sound = false)
         after(ctx)
-        return "${r.name} 完成" + if (gained > 0) "，萌点 +$gained" else ""
+        return tr("{0} 完成", r.name) + if (gained > 0) tr("，萌点 +{0}", gained) else ""
     }
 
     /** 今天跳过这条自定义提醒：今天剩下的都不响了 */
     fun customSkip(ctx: Context, id: String): String {
         val r = Store.priv.customs.firstOrNull { it.id == id } ?: return ""
         Store.updatePrivate { p -> p.copy(customLog = (p.customLog + com.mengding.app.data.CustomLog(id, Time.todayStr(), Time.now(), skipped = true)).takeLast(3000)) }
+        dropSnooze(Reminders.Kind.CUSTOM) { it.substringBefore('|') == id }
         after(ctx)
-        return "今天不再提醒「${r.name}」"
+        return tr("今天不再提醒「{0}」", r.name)
     }
 
     fun todayWater(): Int {
@@ -125,8 +160,8 @@ object Actions {
 
     /** 这一杯能不能记：已经到上限、或这一杯会超过上限时返回不让记的原因，能记返回 null */
     fun waterRejection(before: Int, ml: Int, cap: Int): String? = when {
-        before >= cap -> "今天已经喝了 ${before}ml，是目标的两倍了，喝太多水对身体不好，明天再喝吧"
-        before + ml > cap -> "这一杯 ${ml}ml 会超过今天的上限 ${cap}ml（目标的两倍），最多还能记 ${cap - before}ml，选小一点吧"
+        before >= cap -> tr("今天已经喝了 {0}ml，是目标的两倍了，喝太多水对身体不好，明天再喝吧", before)
+        before + ml > cap -> tr("这一杯 {0}ml 会超过今天的上限 {1}ml（目标的两倍），最多还能记 {2}ml，选小一点吧", ml, cap, cap - before)
         else -> null
     }
 
@@ -134,13 +169,17 @@ object Actions {
     fun waterRoomLeft(): Int = (waterCap() - todayWater()).coerceAtLeast(0)
 
     /** 记一杯水。ml 默认是上次在转轮上选的量（100~400ml）；会超过今天上限就不记 */
-    fun drink(ctx: Context, ml0: Int = Store.cfg.settings.cupMl, fromReminder: Boolean = false): String {
+    fun drink(ctx: Context, ml0: Int = Store.cfg.settings.cupMl, fromReminder: Boolean = false, kind: String = "water"): String {
+        undo = null
+        val st1 = Store.cfg
         val ml = ml0.coerceIn(100, 400)
         val before = todayWater()
         val cap = waterCap()
         waterRejection(before, ml, cap)?.let { return it }
         val now = Time.now()
-        Store.updatePrivate { it.copy(water = (it.water + WaterLog(now, ml)).takeLast(5000)) }
+        val log = WaterLog(now, ml, kind)
+        val what = if (kind == "water" || kind == "other") "" else Drinks.name(kind)
+        Store.updatePrivate { it.copy(water = (it.water + log).takeLast(5000)) }
         var gained = 0
         Store.update { st0 ->
             var st = Economy.freshDaily(st0)
@@ -148,14 +187,16 @@ object Actions {
             if (todayWater() >= st.settings.waterGoalMl) Economy.waterGoal(st).let { st = it.first; gained += it.second }
             st
         }
+        undoable(ctx, tr("喝{0} {1}ml", what.ifEmpty { tr("水") }, ml), st1) { Records.removeWater(it, log) }
+        dropSnooze(Reminders.Kind.WATER)
         after(ctx)
         ding(ctx)
         val total = todayWater()
         val goal = Store.cfg.settings.waterGoalMl
         return buildString {
-            append("记下了：喝了 ${ml}ml，今天共 ${total}ml")
-            if (total >= goal) append("，已达标") else append("，还差 ${goal - total}ml")
-            if (gained > 0) append("。萌点 +$gained")
+            append(tr("记下了：喝了 {0}ml{1}，今天共 {2}ml", ml, if (what.isEmpty()) "" else " $what", total))
+            if (total >= goal) append(tr("，已达标")) else append(tr("，还差 {0}ml", goal - total))
+            if (gained > 0) append(tr("。萌点 +{0}", gained))
         }
     }
 
@@ -163,7 +204,10 @@ object Actions {
         Store.priv.meals.any { it.day == Time.todayStr() && it.label == label }
 
     fun eat(ctx: Context, label: String, note: String = "", fromReminder: Boolean = false): String {
-        if (mealLogged(label)) return "$label 已经记过了"
+        undo = null
+        if (mealLogged(label)) return tr("{0} 已经记过了", tr(label))
+        val st1 = Store.cfg
+        val day = Time.today()
         Store.updatePrivate { it.copy(meals = (it.meals + MealLog(Time.todayStr(), label, Time.now(), note)).takeLast(3000)) }
         var gained = 0
         Store.update { st0 ->
@@ -172,9 +216,11 @@ object Actions {
             if (fromReminder) Economy.reminderDone(st).let { st = it.first; gained += it.second }
             st
         }
+        undoable(ctx, label, st1) { Records.setMeal(it, day, label, null) }
+        dropSnooze(Reminders.Kind.MEAL) { it == label }
         after(ctx)
         ding(ctx)
-        return "$label 记下了" + if (gained > 0) "，萌点 +$gained" else ""
+        return tr("{0} 记下了", tr(label)) + if (gained > 0) tr("，萌点 +{0}", gained) else ""
     }
 
     /** 离现在最近的一餐（还没记的） */
@@ -193,6 +239,7 @@ object Actions {
     fun goSleep(ctx: Context, fromReminder: Boolean = false): String {
         val now = Time.now()
         val night = tonight()
+        val old = Store.priv.sleeps.firstOrNull { it.day == night }
         Store.updatePrivate { p ->
             val others = p.sleeps.filterNot { it.day == night }
             p.copy(sleeps = (others + SleepLog(night, bedAt = now)).takeLast(1000))
@@ -217,48 +264,57 @@ object Actions {
             if (fromReminder) Economy.reminderDone(st).let { st = it.first; gained += it.second }
             st
         }
+        undoable(ctx, tr("睡觉"), st0) { p -> p.copy(sleeps = p.sleeps.filterNot { it.day == night } + listOfNotNull(old)) }
+        dropSnooze(Reminders.Kind.SLEEP_PRE, Reminders.Kind.SLEEP)
         after(ctx)
         ding(ctx)
-        return (if (onTime) "按时睡觉，真棒！宠物今晚体力恢复翻倍" else "晚安，记下了") +
-            if (gained > 0) "。萌点 +$gained" else ""
+        return (if (onTime) tr("按时睡觉，真棒！宠物今晚体力恢复翻倍") else tr("晚安，记下了")) +
+            if (gained > 0) tr("。萌点 +{0}", gained) else ""
     }
 
     fun wakeUp(ctx: Context, quality: Int): String {
         val now = Time.now()
         val night = Time.today().minusDays(1).toString()
+        val st1 = Store.cfg
+        val before = Store.priv.sleeps.firstOrNull { it.day == night }
         Store.updatePrivate { p ->
             val old = p.sleeps.firstOrNull { it.day == night } ?: SleepLog(night)
             p.copy(sleeps = p.sleeps.filterNot { it.day == night } + old.copy(wakeAt = now, quality = quality))
         }
         Store.update { Economy.reminderDone(it).first }
+        undoable(ctx, tr("起床"), st1) { p -> p.copy(sleeps = p.sleeps.filterNot { it.day == night } + listOfNotNull(before)) }
+        dropSnooze(Reminders.Kind.MORNING)
         after(ctx)
         ding(ctx)
-        return "早上好，记下了"
+        return tr("早上好，记下了")
     }
 
     fun snooze(ctx: Context, kind: String, minutes: Int, extra: String = "") {
         Store.update { st ->
             st.copy(snoozes = (st.snoozes + Snooze(kind, Time.now() + minutes * 60_000L, extra)).takeLast(20))
         }
-        Reminders.reschedule(ctx)
+        after(ctx)
     }
 
     fun waterOffToday(ctx: Context) {
         Store.update { st -> Economy.freshDaily(st).let { it.copy(daily = it.daily.copy(waterOff = true)) } }
-        Reminders.reschedule(ctx)
+        dropSnooze(Reminders.Kind.WATER)
+        after(ctx)
     }
 
     fun checkIn(ctx: Context): String {
         var gained = 0
+        val cards = Economy.makeupNeed(Store.cfg)
         Store.update { st -> Economy.checkIn(st).also { gained = it.second }.first }
         Refresh.all(ctx)
-        if (gained <= 0) return "今天已经签过到了"
+        if (gained <= 0) return tr("今天已经签过到了")
         ding(ctx)
         val streak = Store.cfg.economy.checkInStreak
         val extra = gained - Economy.CHECK_IN
         val next = Economy.checkInBonus.keys.firstOrNull { it > streak }
-        return "签到成功，萌点 +$gained" + (if (extra > 0) "（联签 $streak 天奖励 +$extra）" else "（联签 $streak 天）") +
-            (next?.let { "，再签 ${it - streak} 天额外送 ${Economy.checkInBonus[it]}" } ?: "，明天起重新记联签")
+        return tr("签到成功，萌点 +{0}", gained) + (if (extra > 0) tr("（联签 {0} 天奖励 +{1}）", streak, extra) else tr("（联签 {0} 天）", streak)) +
+            (if (cards > 0) tr("，用了 {0} 张补签卡，这个月还剩 {1} 张", cards, Economy.makeupLeft(Store.cfg)) else "") +
+            (next?.let { tr("，再签 {0} 天额外送 {1}", it - streak, Economy.checkInBonus[it]) } ?: tr("，明天起重新记联签"))
     }
 
     /** 摸摸宠物：每天前 10 次加经验 */
@@ -276,7 +332,7 @@ object Actions {
         }
         PetFx.play("pet", 2000)
         Refresh.all(ctx)
-        return "它很开心"
+        return tr("它很开心")
     }
 
     /** 兼容旧入口：宠物喂食应从部屋宠物详情页进入。 */
@@ -292,16 +348,25 @@ object Actions {
             })
         }
         Refresh.all(ctx)
-        return if (!ok) "萌点不够了" else if (food) "喂了一份饭（-2 萌点）" else "喂了一份水（-1 萌点）"
+        return if (!ok) tr("萌点不够了") else if (food) tr("喂了一份饭（-2 萌点）") else tr("喂了一份水（-1 萌点）")
     }
 
-    /** 哄睡：体力不满 80 才肯睡，睡到 30 以上自然醒 */
+    /** 哄睡：体力不满 80 才肯睡，睡到 80 自己醒；中间摸它、叫它随时会醒。在 HD-2D 场景里还要让它走去床上睡，见 [lullInScene] */
     fun lull(ctx: Context): String {
         val p = PetSim.outing(Store.cfg) ?: return ""
-        if (p.stamina >= 80) return "${p.name} 精神很好，还不想睡"
-        Store.update { st -> st.copy(pets = st.pets.map { if (it.id == p.id) it.copy(sleeping = true) else it }) }
+        if (p.stamina >= PetSim.RESTED) return tr("{0} 精神很好，还不想睡", p.name)
+        com.mengding.app.pet.PetFx.wokenUntil = 0L   // 刚被摸醒、正陪着主人的，也马上去睡
+        Store.update { st -> st.copy(pets = st.pets.map { if (it.id == p.id) it.copy(sleeping = true, lulled = true) else it }) }
         Refresh.all(ctx)
-        return "${p.name} 睡着了"
+        return tr("{0} 睡着了", p.name)
+    }
+
+    /** 哄睡，并且让 HD-2D 场景里的它也走到床边跳上去（点的是哪张床 Unity 记着；附近没有床就原地趴下）。场景没开着就只是睡着 */
+    fun lullInScene(ctx: Context): String {
+        val msg = lull(ctx)
+        val p = PetSim.outing(Store.cfg)?.takeIf { it.sleeping && com.mengding.app.unity.UnityHost.ready } ?: return msg
+        com.mengding.app.unity.UnityHost.command("sleep")
+        return tr("{0} 去睡觉啦", p.name)
     }
 
     /** 3D 小屋里摸它 / 点地面把它叫醒：不管多累都先醒来陪主人 90 秒（和 Unity 那边的「陪玩时间」一样长），之后还累会自己再睡 */
@@ -314,38 +379,39 @@ object Actions {
 
     fun wakePet(ctx: Context, petId: String): String {
         val p = Store.cfg.pets.firstOrNull { it.id == petId } ?: return ""
-        if (p.stamina < 30) return "${p.name} 还太累了，叫不醒"
+        if (p.stamina < 30) return tr("{0} 还太累了，叫不醒", p.name)
         Store.update { st -> st.copy(pets = st.pets.map { if (it.id == petId) it.copy(sleeping = false) else it }) }
         Refresh.all(ctx)
-        return "${p.name} 醒了"
+        return tr("{0} 醒了", p.name)
     }
 
     fun setOuting(ctx: Context, petId: String): String {
         val p = Store.cfg.pets.firstOrNull { it.id == petId } ?: return ""
-        if (p.sleeping || p.stamina < 10) return "${p.name} 体力耗尽，沉睡中，不愿意出门"
+        if (p.sleeping && p.stamina >= 30) return tr("{0} 睡得正香，先叫醒它再出门", p.name)
+        if (p.sleeping || p.stamina < 10) return tr("{0} 体力耗尽，沉睡中，不愿意出门", p.name)
         Store.update { it.copy(outingId = petId) }
         Refresh.all(ctx)
-        return "${p.name} 出门陪你啦"
+        return tr("{0} 出门陪你啦", p.name)
     }
 
     /** 把当前出门的宠物召回部屋。 */
     fun recall(ctx: Context, petId: String): String {
-        if (Store.cfg.outingId != petId) return "它现在不在出门"
+        if (Store.cfg.outingId != petId) return tr("它现在不在出门")
         Store.update { it.copy(outingId = null) }
         Refresh.all(ctx)
-        return "${Store.cfg.pets.firstOrNull { it.id == petId }?.name ?: "宠物"} 回到部屋了"
+        return tr("{0} 回到部屋了", Store.cfg.pets.firstOrNull { it.id == petId }?.name ?: tr("宠物"))
     }
 
     fun adopt(ctx: Context, species: String, name: String, free: Boolean): String {
         var msg = ""
         Store.update { st ->
             val pet = Pet(UUID.randomUUID().toString(), species, name.ifBlank { Catalog.of(species).defaultName }, adoptedAt = Time.now())
-            if (st.pets.isEmpty()) return@update st.copy(pets = listOf(pet), outingId = pet.id).also { msg = "领养成功" }
+            if (st.pets.isEmpty()) return@update st.copy(pets = listOf(pet), outingId = pet.id).also { msg = tr("领养成功") }
             val paid = if (free) {
                 if (st.economy.freeAdopts <= 0) null else st.copy(economy = st.economy.copy(freeAdopts = st.economy.freeAdopts - 1))
             } else Economy.spend(st, Catalog.price(st.pets.size))
-            if (paid == null) { msg = if (free) "没有免费领养次数" else "萌点不够了"; st }
-            else { msg = "欢迎 ${pet.name} 住进部屋"; paid.copy(pets = paid.pets + pet) }
+            if (paid == null) { msg = if (free) tr("没有免费领养次数") else tr("萌点不够了"); st }
+            else { msg = tr("欢迎 {0} 住进部屋", pet.name); paid.copy(pets = paid.pets + pet) }
         }
         Refresh.all(ctx)
         return msg
@@ -356,10 +422,10 @@ object Actions {
         val f = com.mengding.app.pet.Foods.of(ctx, key) ?: return ""
         var msg = ""
         Store.update { st ->
-            val cost = Economy.bulkPrice(f.price, n)
-            val paid = Economy.spend(st, cost) ?: run { msg = "萌点不够了，还差 ${cost - st.economy.points}"; return@update st }
+            val cost = Economy.bulkPrice(com.mengding.app.pet.Foods.price(f), n)
+            val paid = Economy.spend(st, cost) ?: run { msg = tr("萌点不够了，还差 {0}", cost - st.economy.points); return@update st }
             val have = (paid.economy.pantry[key] ?: 0) + n
-            msg = "买了 $n 个${f.name}（-$cost 萌点），库存 $have 个"
+            msg = tr("买了 {0} 个{1}（-{2} 萌点），库存 {3} 个", n, f.name, cost, have)
             paid.copy(economy = paid.economy.copy(pantry = paid.economy.pantry + (key to have)))
         }
         return msg
@@ -368,6 +434,7 @@ object Actions {
     /** 喂一样食物或饮料：先用库存，没有库存就当场花萌点买；喂到最爱的额外 +10 并播放开心动画 */
     fun feedItem(ctx: Context, petId: String, key: String, inventoryOnly: Boolean = false): String {
         val f = com.mengding.app.pet.Foods.of(ctx, key) ?: return ""
+        val price = com.mengding.app.pet.Foods.price(f)
         var msg = ""
         var fav = false
         var ok = false
@@ -375,16 +442,16 @@ object Actions {
             val pet = st.pets.firstOrNull { it.id == petId } ?: return@update st
             val stock = st.economy.pantry[key] ?: 0
             if (inventoryOnly && stock <= 0) {
-                msg = "库存不足，请先到商店补充"
+                msg = tr("库存不足，请先到商店补充")
                 return@update st
             }
             val paid = if (stock > 0) st.copy(economy = st.economy.copy(pantry = st.economy.pantry + (key to stock - 1)))
-                else Economy.spend(st, f.price) ?: run { msg = "萌点不够了"; return@update st }
+                else Economy.spend(st, price) ?: run { msg = tr("萌点不够了"); return@update st }
             fav = pet.species in f.favorite
             val bonus = if (fav) 10f else 0f
             ok = true
-            msg = "${pet.name} 吃了${f.name}" + (if (stock > 0) "（库存还剩 ${stock - 1}）" else "（-${f.price} 萌点）") +
-                if (fav) "，是它最爱的！" else ""
+            msg = "${pet.name} ${if (f.drink) tr("喝了") else tr("吃了")}${f.name}" + (if (stock > 0) tr("（库存还剩 {0}）", stock - 1) else tr("（-{0} 萌点）", price)) +
+                if (fav) tr("，是它最爱的！") else ""
             paid.copy(pets = paid.pets.map {
                 if (it.id != petId) it
                 else PetSim.feed(it, satiety = f.satiety + if (f.drink) 0f else bonus, hydration = f.hydration + if (f.drink) bonus else 0f, exp = if (fav) 8 else 5)
@@ -392,7 +459,7 @@ object Actions {
             })
         }
         if (ok) Store.update { st -> count(st) { it.copy(feeds = it.feeds + 1) } }
-        if (msg.isNotEmpty() && !msg.startsWith("萌点") && !msg.startsWith("库存不足")) {
+        if (msg.isNotEmpty() && !msg.startsWith(tr("萌点")) && !msg.startsWith(tr("库存不足"))) {
             val pet = Store.cfg.pets.firstOrNull { it.id == petId }
             if (pet != null && pet.id == PetSim.outing(Store.cfg)?.id) {
                 PetFx.play(if (f.drink) "drink" else "eat", FEED_ANIM_MS, foodKey = key)
@@ -406,9 +473,9 @@ object Actions {
         val item = com.mengding.app.pet.Outfits.of(ctx, key) ?: return ""
         var msg = ""
         Store.update { st ->
-            if (key in st.economy.ownedOutfits) { msg = "已经有了"; return@update st }
-            val paid = Economy.spend(st, item.price) ?: run { msg = "萌点不够了，还差 ${item.price - st.economy.points}"; return@update st }
-            msg = "买到了「${item.name}」"
+            if (key in st.economy.ownedOutfits) { msg = tr("已经有了"); return@update st }
+            val paid = Economy.spend(st, item.price) ?: run { msg = tr("萌点不够了，还差 {0}", item.price - st.economy.points); return@update st }
+            msg = tr("买到了「{0}」", item.name)
             paid.copy(economy = paid.economy.copy(ownedOutfits = paid.economy.ownedOutfits + key))
         }
         return msg
@@ -436,11 +503,11 @@ object Actions {
         val trimmed = name.trim()
         val count = trimmed.codePointCount(0, trimmed.length)
         val next = trimmed.substring(0, trimmed.offsetByCodePoints(0, minOf(8, count)))
-        if (next.isEmpty()) return "名字不能为空"
-        val pet = Store.cfg.pets.firstOrNull { it.id == petId } ?: return "找不到这只宠物"
-        if (next == pet.name) return "名字没有变化"
+        if (next.isEmpty()) return tr("名字不能为空")
+        val pet = Store.cfg.pets.firstOrNull { it.id == petId } ?: return tr("找不到这只宠物")
+        if (next == pet.name) return tr("名字没有变化")
         val cost = next.codePointCount(0, next.length)
-        if (Store.cfg.economy.points < cost) return "萌点不够，需要 $cost 萌点"
+        if (Store.cfg.economy.points < cost) return tr("萌点不够，需要 {0} 萌点", cost)
         Store.update { st ->
             st.copy(
                 economy = st.economy.copy(points = st.economy.points - cost),
@@ -448,7 +515,7 @@ object Actions {
             )
         }
         Refresh.all(ctx)
-        return "改名成功（-$cost 萌点）"
+        return tr("改名成功（-{0} 萌点）", cost)
     }
 
     fun togglePeriodDay(ctx: Context, day: String): String {
@@ -460,6 +527,6 @@ object Actions {
         var gained = 0
         if (added) Store.update { st -> Economy.record(st).also { gained = it.second }.first }
         after(ctx)
-        return (if (added) "标记为经期" else "取消标记") + if (gained > 0) "，萌点 +$gained" else ""
+        return (if (added) tr("标记为经期") else tr("取消标记")) + if (gained > 0) tr("，萌点 +{0}", gained) else ""
     }
 }

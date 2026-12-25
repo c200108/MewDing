@@ -44,7 +44,7 @@ object Period {
 
     fun forecast(p: PrivateState, today: LocalDate = Time.today()): Forecast {
         val cs = cycles(p.periodDays)
-        if (cs.isEmpty()) return Forecast(28, 5, null, null, null, null, "还没有记录", null)
+        if (cs.isEmpty()) return Forecast(28, 5, null, null, null, null, tr("还没有记录"), null)
         val gaps = cs.zipWithNext { a, b -> ChronoUnit.DAYS.between(a.start, b.start).toInt() }.filter { it in 15..60 }
         val recent = gaps.takeLast(6)
         val cycleLen = if (recent.isEmpty()) 28 else {
@@ -63,9 +63,9 @@ object Period {
         }
         val ov = next.minusDays(14)
         val conf = when (recent.size) {
-            0 -> "只记录了一次，先按 28 天估算"
-            in 1..2 -> "记录较少，仅供参考"
-            else -> "根据最近 ${recent.size} 个周期推算"
+            0 -> tr("只记录了一次，先按 28 天估算")
+            in 1..2 -> tr("记录较少，仅供参考")
+            else -> tr("根据最近 {0} 个周期推算", recent.size)
         }
         return Forecast(cycleLen, periodLen, next, ov, ov.minusDays(5), ov.plusDays(1), conf, current)
     }
@@ -86,21 +86,21 @@ object Period {
     }
 
     val careTips = listOf(
-        "多喝温水，少喝冰饮",
-        "小腹不舒服可以用暖水袋热敷",
-        "今天别太累，早点休息",
-        "吃点温热的食物，少吃生冷辛辣",
-        "情绪起伏是正常的，对自己温柔一点",
-        "适当散步比久坐更舒服",
-        "记得按时更换卫生用品",
+        tr("多喝温水，少喝冰饮"),
+        tr("小腹不舒服可以用暖水袋热敷"),
+        tr("今天别太累，早点休息"),
+        tr("吃点温热的食物，少吃生冷辛辣"),
+        tr("情绪起伏是正常的，对自己温柔一点"),
+        tr("适当散步比久坐更舒服"),
+        tr("记得按时更换卫生用品"),
     )
 
     val careTaTips = listOf(
-        "给 TA 倒一杯温水吧",
-        "TA 这几天可能没精神，多体谅一点",
-        "备点红糖姜茶或者暖宝宝",
-        "今天少惹 TA 生气，多说几句好听的",
-        "家务多做一点，让 TA 好好休息",
+        tr("给 TA 倒一杯温水吧"),
+        tr("TA 这几天可能没精神，多体谅一点"),
+        tr("备点红糖姜茶或者暖宝宝"),
+        tr("今天少惹 TA 生气，多说几句好听的"),
+        tr("家务多做一点，让 TA 好好休息"),
     )
 
     fun tipOfDay(list: List<String>, day: LocalDate = Time.today()) = list[(day.toEpochDay() % list.size).toInt()]

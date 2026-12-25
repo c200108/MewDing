@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,7 +36,7 @@ import com.mengding.app.logic.UpdateRelease
 import com.mengding.app.logic.Updater
 import com.mengding.app.logic.Updater.State
 
-/** 关于萌叮 → 在线更新：检查 → 下载（进度、可取消）→ 安装 */
+/** 关于萌叮 → 更新日志入口 + 在线更新：检查 → 下载（进度、可取消）→ 安装 */
 @Composable
 fun UpdateCard() {
     val ctx = LocalContext.current
@@ -48,62 +50,65 @@ fun UpdateCard() {
         }
     }
     MCard {
+        NavRow(Ic.Star, tr("更新日志"), tr("看看每一版更新了什么")) { Nav.go("changelog") }
+        Divider()
+        Gap()
         Row(verticalAlignment = Alignment.CenterVertically) {
             MdRowIcon(Ic.Gift)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("在线更新", fontSize = 15.sp, color = P.ink, fontWeight = FontWeight.SemiBold)
-                Text("当前 ${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = P.sub)
+                Text(tr("在线更新"), fontSize = 15.sp, color = P.ink)
+                Text(tr("当前 {0}", BuildConfig.VERSION_NAME), fontSize = 12.sp, color = P.sub)
             }
             when (st) {
-                is State.Checking -> Text("检查中…", fontSize = 13.sp, color = P.sub)
+                is State.Checking -> Text(tr("检查中…"), fontSize = 13.sp, color = P.sub)
                 is State.Downloading, is State.Installing -> {}
                 else -> MdButton({ Updater.check() }, Modifier.height(36.dp), role = MdRole.PRIMARY,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text("检查更新", fontSize = 14.sp) }
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text(tr("检查更新"), fontSize = 14.sp) }
             }
         }
         when (val s = st) {
-            is State.UpToDate -> Hint(if (s.latest != null) "已经是最新版（GitHub 上最新是 ${s.latest}）" else "GitHub 上还没有可下载的版本")
+            is State.UpToDate -> Hint(if (s.latest != null) tr("已经是最新版（GitHub 上最新是 {0}）", s.latest) else tr("GitHub 上还没有可下载的版本"))
             is State.Failed -> {
                 Hint(s.msg, P.danger)
-                s.r?.let { r -> Gap(8.dp); MdButton({ Updater.download(ctx, r) }, Modifier.fillMaxWidth(), role = MdRole.SOLID) { Text("重新下载") } }
+                s.r?.let { r -> Gap(8.dp); MdButton({ Updater.download(ctx, r) }, Modifier.fillMaxWidth(), role = MdRole.SOLID) { Text(tr("重新下载")) } }
             }
             is State.Available -> {
                 Gap(10.dp)
                 ReleaseInfo(s.r) { showNotes = s.r }
                 Gap(10.dp)
-                MdButton({ Updater.download(ctx, s.r) }, Modifier.fillMaxWidth(), role = MdRole.SOLID) { Text("下载并更新（${mb(s.r.size)}）") }
+                MdButton({ Updater.download(ctx, s.r) }, Modifier.fillMaxWidth(), role = MdRole.SOLID) { Text(tr("下载并更新（{0}）", mb(s.r.size))) }
             }
             is State.Downloading -> {
                 Gap(10.dp)
-                Text("正在下载 ${s.r.versionName}" + if (s.viaMirror) "（通过加速镜像下载）" else "", fontSize = 13.sp, color = P.ink)
+                Text(tr("正在下载 {0}", s.r.versionName) + if (s.viaMirror) tr("（通过加速镜像下载）") else "", fontSize = 13.sp, color = P.ink)
                 Gap(6.dp)
                 MdProgressBar(s.progress)
                 Gap(4.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (s.progress >= 0) "${(s.progress * 100).toInt()}% · 共 ${mb(s.r.size)}" else "下载中…", Modifier.weight(1f), fontSize = 12.sp, color = P.sub)
-                    TextButton({ Updater.cancelDownload() }) { Text("取消") }
+                    Text(if (s.progress >= 0) tr("{0}% · 共 {1}", (s.progress * 100).toInt(), mb(s.r.size)) else tr("下载中…"), Modifier.weight(1f), fontSize = 12.sp, color = P.sub)
+                    TextButton({ Updater.cancelDownload() }) { Text(tr("取消")) }
                 }
-                Text("可以离开这个页面，下载会在后台继续；断了下次会接着下。", fontSize = 11.sp, color = P.sub)
+                Text(tr("可以离开这个页面，下载会在后台继续；断了下次会接着下。"), fontSize = 11.sp, color = P.sub)
             }
             is State.Ready -> {
                 Gap(10.dp)
-                Hint("${s.r.versionName} 下载好了，已校验签名和完整性")
+                Hint(tr("{0} 下载好了，已校验签名和完整性", s.r.versionName))
                 Gap(8.dp)
-                MdButton({ Updater.install(ctx, s.r, s.file) }, Modifier.fillMaxWidth(), role = MdRole.SOLID) { Text("立即安装") }
+                MdButton({ Updater.install(ctx, s.r, s.file) }, Modifier.fillMaxWidth(), role = MdRole.SOLID) { Text(tr("立即安装")) }
                 // 下载完自动接着装，少点一次
                 LaunchedEffect(s.file) { if (Updater.consumeAutoInstall(s.file)) Updater.install(ctx, s.r, s.file) }
             }
-            is State.Installing -> Hint("正在安装…系统会弹出确认，点「更新」就好。装完萌叮会自动重启，数据都在。")
+            is State.Installing -> Hint(tr("正在安装…系统会弹出确认，点「更新」就好。装完萌叮会自动重启，数据都在。"))
             is State.NeedPermission -> {}
             else -> {}
         }
     }
     (st as? State.NeedPermission)?.let { s ->
         MdConfirm(
-            title = "允许萌叮安装更新",
-            message = "安卓要求先在系统设置里打开「允许安装未知应用」，萌叮才能装下载好的新版。打开后回到这里会自动继续安装。",
-            confirm = "去打开",
+            title = tr("允许萌叮安装更新"),
+            message = tr("安卓要求先在系统设置里打开「允许安装未知应用」，萌叮才能装下载好的新版。打开后回到这里会自动继续安装。"),
+            confirm = tr("去打开"),
             onDismiss = { Updater.dismissPermission(s) },
             onConfirm = { ctx.startActivity(Updater.permissionIntent(ctx)) },
         )
@@ -111,14 +116,14 @@ fun UpdateCard() {
     showNotes?.let { r ->
         MdDialog(
             onDismissRequest = { showNotes = null },
-            title = { Text("${r.versionName} 更新说明") },
+            title = { Text(tr("{0} 更新说明", r.versionName)) },
             // 更新说明是 Markdown（标题、粗体、列表、代码、链接、表格），用自带的轻量渲染器画，不再显示原文符号
             text = {
                 val md = UpdateCheck.readableNotes(r.notes, 20000)
-                if (md.isBlank()) Text("这一版没有写说明")
+                if (md.isBlank()) Text(tr("这一版没有写说明"))
                 else MarkdownView(md, Modifier.verticalScroll(rememberScrollState()))
             },
-            confirmButton = { TextButton({ showNotes = null }) { Text("知道了") } },
+            confirmButton = { TextButton({ showNotes = null }) { Text(tr("知道了")) } },
         )
     }
 }
@@ -127,14 +132,14 @@ fun UpdateCard() {
 private fun ReleaseInfo(r: UpdateRelease, onMore: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(end = 2.dp, bottom = 2.dp).mdBlock(P.mint).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("新版本 ${r.versionName}", Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = P.ink)
+            Text(tr("新版本 {0}", r.versionName), Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = P.ink)
             Text(r.publishedAt.take(10), fontSize = 12.sp, color = P.sub)
         }
         Gap(4.dp)
         // 摘要：Markdown 转成纯文本（去掉 **、|、# 这些符号）再截断
         val notes = com.mengding.app.logic.Markdown.toPlain(UpdateCheck.readableNotes(r.notes, 20000)).let { if (it.length <= 240) it else it.take(240).trimEnd() + "…" }
         if (notes.isNotBlank()) Text(notes, Modifier.heightIn(max = 140.dp), fontSize = 12.sp, color = P.sub, lineHeight = 17.sp)
-        TextButton(onMore) { Text("看完整说明", fontSize = 13.sp) }
+        TextButton(onMore) { Text(tr("看完整说明"), fontSize = 13.sp) }
     }
 }
 
@@ -144,4 +149,4 @@ private fun Hint(text: String, color: androidx.compose.ui.graphics.Color = P.sub
     Text(text, fontSize = 13.sp, color = color)
 }
 
-private fun mb(b: Long) = if (b <= 0) "大小未知" else "%.1f MB".format(b / 1048576.0)
+private fun mb(b: Long) = if (b <= 0) tr("大小未知") else "%.1f MB".format(b / 1048576.0)

@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,12 +50,12 @@ import java.util.UUID
 @Composable
 fun PeriodScreen() {
     val cfg by Store.config.collectAsState()
-    PageScaffold("经期") {
+    PageScaffold(tr("经期")) {
         MyPeriod(cfg.settings.ovulationShown)
         Gap(10.dp)
-        Text("想帮伴侣、家人或朋友记经期，可以用「关心 TA」（在「我的 → 提醒设置」里开关，打开后在「便签」里）。", fontSize = 12.sp, color = P.sub)
+        Text(tr("想帮伴侣、家人或朋友记经期，可以用「我的」里的「关心 TA」。"), fontSize = 12.sp, color = P.sub)
         Gap()
-        Text("预测根据你的记录推算，仅供参考，不能用于避孕或医疗判断。", fontSize = 12.sp, color = P.sub)
+        Text(tr("预测根据你的记录推算，仅供参考，不能用于避孕或医疗判断。"), fontSize = 12.sp, color = P.sub)
     }
 }
 
@@ -68,38 +70,38 @@ private fun MyPeriod(showOvulation: Boolean) {
     MCard {
         Text(
             when {
-                f.current != null -> "经期第 ${java.time.temporal.ChronoUnit.DAYS.between(f.current.start, today) + 1} 天"
-                f.nextStart == null -> "还没有记录"
-                else -> "距离下次经期约 ${Period.daysUntil(f.nextStart)} 天"
+                f.current != null -> tr("经期第 {0} 天", java.time.temporal.ChronoUnit.DAYS.between(f.current.start, today) + 1)
+                f.nextStart == null -> tr("还没有记录")
+                else -> tr("距离下次经期约 {0} 天", Period.daysUntil(f.nextStart))
             }, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = P.ink,
         )
         Gap(4.dp)
         Text(
-            if (f.nextStart == null) "在下面的日历上点一下经期开始的那天，标记为经期。"
-            else "预计 ${f.nextStart.monthValue} 月 ${f.nextStart.dayOfMonth} 日开始 · 周期约 ${f.cycleLen} 天 · 经期约 ${f.periodLen} 天",
+            if (f.nextStart == null) tr("在下面的日历上点一下经期开始的那天，标记为经期。")
+            else tr("预计 {0} 月 {1} 日开始 · 周期约 {2} 天 · 经期约 {3} 天", f.nextStart.monthValue, f.nextStart.dayOfMonth, f.cycleLen, f.periodLen),
             fontSize = 13.sp, color = P.sub,
         )
         if (f.nextStart != null) Text(f.confidence, fontSize = 12.sp, color = P.sub)
         if (showOvulation && f.ovulation != null) {
-            Text("预计排卵日 ${f.ovulation.monthValue} 月 ${f.ovulation.dayOfMonth} 日，易孕期 ${f.fertileFrom?.dayOfMonth} 日到 ${f.fertileTo?.dayOfMonth} 日",
+            Text(tr("预计排卵日 {0} 月 {1} 日，易孕期 {2} 日到 {3} 日", f.ovulation.monthValue, f.ovulation.dayOfMonth, f.fertileFrom?.dayOfMonth, f.fertileTo?.dayOfMonth),
                 fontSize = 12.sp, color = P.purple)
         }
         if (f.current != null) {
             Gap(8.dp)
-            Text("今天的关怀：${Period.tipOfDay(Period.careTips)}", fontSize = 13.sp, color = P.pink)
+            Text(tr("今天的关怀：{0}", Period.tipOfDay(Period.careTips)), fontSize = 13.sp, color = P.pink)
         }
     }
     Gap()
     MCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundIcon(Ic.Back) { month = month.minusMonths(1) }
-            Text("${month.year} 年 ${month.monthValue} 月", Modifier.weight(1f), fontSize = 16.sp,
+            Text(tr("{0} 年 {1} 月", month.year, month.monthValue), Modifier.weight(1f), fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold, color = P.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             RoundIcon(Ic.Next) { month = month.plusMonths(1) }
         }
         Gap(10.dp)
         Row(Modifier.fillMaxWidth()) {
-            listOf("一", "二", "三", "四", "五", "六", "日").forEach {
+            listOf(tr("一"), tr("二"), tr("三"), tr("四"), tr("五"), tr("六"), tr("日")).forEach {
                 Text(it, Modifier.weight(1f), fontSize = 12.sp, color = P.sub, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
@@ -146,8 +148,8 @@ private fun MyPeriod(showOvulation: Boolean) {
         }
         Gap(8.dp)
         HRow(gap = 14.dp) {
-            Legend(P.pink, "经期"); Legend(P.pinkSoft, "预测")
-            if (showOvulation) Legend(P.purple.copy(alpha = 0.25f), "易孕期")
+            Legend(P.pink, tr("经期")); Legend(P.pinkSoft, tr("预测"))
+            if (showOvulation) Legend(P.purple.copy(alpha = 0.25f), tr("易孕期"))
         }
     }
     day?.let { DaySheet(it) { day = null } }
@@ -177,28 +179,28 @@ private fun DaySheet(d: LocalDate, onClose: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("${d.monthValue} 月 ${d.dayOfMonth} 日") },
+        title = { Text(tr("{0} 月 {1} 日", d.monthValue, d.dayOfMonth)) },
         text = {
             Column {
-                ToggleRow("这天是经期", checked = marked) { toast(Actions.togglePeriodDay(ctx, key)) }
+                ToggleRow(tr("这天是经期"), checked = marked) { toast(Actions.togglePeriodDay(ctx, key)) }
                 if (marked) {
-                    Text("流量", fontSize = 13.sp, color = P.sub)
-                    HRow { listOf("少", "中", "多").forEachIndexed { i, s -> Pill(s, note.flow == i + 1) { save(note.copy(flow = i + 1)) } } }
+                    Text(tr("流量"), fontSize = 13.sp, color = P.sub)
+                    HRow { listOf(tr("少"), tr("中"), tr("多")).forEachIndexed { i, s -> Pill(s, note.flow == i + 1) { save(note.copy(flow = i + 1)) } } }
                     Gap(8.dp)
-                    Text("痛感", fontSize = 13.sp, color = P.sub)
-                    HRow { listOf("不痛", "轻微", "明显", "很痛").forEachIndexed { i, s -> Pill(s, note.pain == i) { save(note.copy(pain = i)) } } }
+                    Text(tr("痛感"), fontSize = 13.sp, color = P.sub)
+                    HRow { listOf(tr("不痛"), tr("轻微"), tr("明显"), tr("很痛")).forEachIndexed { i, s -> Pill(s, note.pain == i) { save(note.copy(pain = i)) } } }
                 }
                 Gap(8.dp)
-                Text("心情", fontSize = 13.sp, color = P.sub)
+                Text(tr("心情"), fontSize = 13.sp, color = P.sub)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("开心", "平静", "烦躁", "低落", "敏感").forEach { m ->
+                    listOf(tr("开心"), tr("平静"), tr("烦躁"), tr("低落"), tr("敏感")).forEach { m ->
                         Pill(m, m in note.moods) { save(note.copy(moods = if (m in note.moods) note.moods - m else note.moods + m)) }
                     }
                 }
                 Gap(8.dp)
-                Text("身体", fontSize = 13.sp, color = P.sub)
+                Text(tr("身体"), fontSize = 13.sp, color = P.sub)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("腹痛", "腰酸", "头痛", "乳房胀痛", "长痘", "疲惫", "失眠", "食欲大").forEach { m ->
+                    listOf(tr("腹痛"), tr("腰酸"), tr("头痛"), tr("乳房胀痛"), tr("长痘"), tr("疲惫"), tr("失眠"), tr("食欲大")).forEach { m ->
                         Pill(m, m in note.symptoms) {
                             save(note.copy(symptoms = if (m in note.symptoms) note.symptoms - m else note.symptoms + m))
                         }
@@ -206,7 +208,7 @@ private fun DaySheet(d: LocalDate, onClose: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClose) { Text("完成") } },
+        confirmButton = { TextButton(onClose) { Text(tr("完成")) } },
     )
 }
 
@@ -215,9 +217,9 @@ private fun DaySheet(d: LocalDate, onClose: () -> Unit) {
 fun CarePage() {
     val ctx = LocalContext.current
     val cfg by Store.config.collectAsState()
-    PageScaffold("关心 TA") {
+    PageScaffold(tr("关心 TA")) {
         MCard(padding = 12.dp) {
-            ToggleRow("提醒我关心 TA", "TA 经期前 2 天提醒你备好红糖、少惹 TA 生气；经期中每天一条照顾 TA 的小建议",
+            ToggleRow(tr("提醒我关心 TA"), tr("TA 经期前 2 天提醒你备好红糖、少惹 TA 生气；经期中每天一条照顾 TA 的小建议"),
                 cfg.settings.careModeOn) { v ->
                 Store.update { it.copy(settings = it.settings.copy(careModeOn = v)) }
                 Reminders.reschedule(ctx)
@@ -226,7 +228,7 @@ fun CarePage() {
         Gap(10.dp)
         CareSection()
         Gap()
-        Text("预测根据你替 TA 记的日期推算，仅供参考。这些记录只存在你手机上，不会通知对方。", fontSize = 12.sp, color = P.sub)
+        Text(tr("预测根据你替 TA 记的日期推算，仅供参考。这些记录只存在你手机上，不会通知对方。"), fontSize = 12.sp, color = P.sub)
     }
 }
 
@@ -237,7 +239,7 @@ private fun CareSection() {
     val priv by Store.private.collectAsState()
     var editing by remember { mutableStateOf<CarePerson?>(null) }
     if (priv.care.isEmpty()) {
-        MCard { Text("帮伴侣或家人记经期，到时候提醒你多照顾 TA。这些记录只是你替 TA 记的，不会通知对方。", fontSize = 14.sp, color = P.sub) }
+        MCard { Text(tr("帮伴侣或家人记经期，到时候提醒你多照顾 TA。这些记录只是你替 TA 记的，不会通知对方。"), fontSize = 14.sp, color = P.sub) }
         Gap(10.dp)
     }
     priv.care.forEach { c ->
@@ -250,9 +252,9 @@ private fun CareSection() {
                     Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
                     Text(
                         when {
-                            next == null -> "还没填最近一次开始日期"
-                            inP -> "TA 正在经期 · ${Period.tipOfDay(Period.careTaTips)}"
-                            else -> "下次大约 ${next.monthValue} 月 ${next.dayOfMonth} 日（${Period.daysUntil(next)} 天后）"
+                            next == null -> tr("还没填最近一次开始日期")
+                            inP -> tr("TA 正在经期 · {0}", Period.tipOfDay(Period.careTaTips))
+                            else -> tr("下次大约 {0} 月 {1} 日（{2} 天后）", next.monthValue, next.dayOfMonth, Period.daysUntil(next))
                         }, fontSize = 13.sp, color = P.sub,
                     )
                 }
@@ -260,7 +262,7 @@ private fun CareSection() {
             }
         }
     }
-    GhostButton("添加要关心的人", icon = Ic.Plus) { editing = CarePerson(UUID.randomUUID().toString(), "") }
+    GhostButton(tr("添加要关心的人"), icon = Ic.Plus) { editing = CarePerson(UUID.randomUUID().toString(), "") }
 
     editing?.let { c0 ->
         var name by remember(c0.id) { mutableStateOf(c0.name) }
@@ -270,14 +272,14 @@ private fun CareSection() {
         val isNew = priv.care.none { it.id == c0.id }
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text(if (isNew) "添加要关心的人" else "编辑") },
+            title = { Text(if (isNew) tr("添加要关心的人") else tr("编辑")) },
             text = {
                 Column {
-                    OutlinedTextField(name, { name = it.take(10) }, label = { Text("称呼，比如老婆、妈妈") }, singleLine = true)
+                    OutlinedTextField(name, { name = it.take(10) }, label = { Text(tr("称呼，比如老婆、妈妈")) }, singleLine = true)
                     Gap(8.dp)
-                    BirthdayRowLike("最近一次开始", start) { start = it }
-                    StepperRow("周期", cycle, 1, 20, 45, "天") { cycle = it }
-                    StepperRow("经期", len, 1, 2, 10, "天") { len = it }
+                    BirthdayRowLike(tr("最近一次开始"), start) { start = it }
+                    StepperRow(tr("周期"), cycle, 1, 20, 45, tr("天")) { cycle = it }
+                    StepperRow(tr("经期"), len, 1, 2, 10, tr("天")) { len = it }
                 }
             },
             confirmButton = {
@@ -289,17 +291,17 @@ private fun CareSection() {
                         if (isNew && priv.care.isEmpty()) Store.update { it.copy(settings = it.settings.copy(careModeOn = true)) }
                         Store.update { Economy.record(it).first }
                         Reminders.reschedule(ctx)
-                        toast("保存好了")
+                        toast(tr("保存好了"))
                     }
                     editing = null
-                }) { Text("保存") }
+                }) { Text(tr("保存")) }
             },
             dismissButton = {
                 if (!isNew) TextButton({
                     Store.updatePrivate { p -> p.copy(care = p.care.filterNot { it.id == c0.id }) }
                     editing = null
-                }) { Text("删除", color = P.danger) }
-                else TextButton({ editing = null }) { Text("取消") }
+                }) { Text(tr("删除"), color = P.danger) }
+                else TextButton({ editing = null }) { Text(tr("取消")) }
             },
         )
     }
@@ -309,7 +311,7 @@ private fun CareSection() {
 @Composable
 private fun BirthdayRowLike(title: String, value: String?, onChange: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    ValueRow(title, value ?: "选择日期") { open = true }
+    ValueRow(title, value ?: tr("选择日期")) { open = true }
     if (open) DateDialog({ open = false }, initial = value) { onChange(it); open = false }
 }
 

@@ -1,5 +1,7 @@
 package com.mengding.app.pet
 
+import com.mengding.app.logic.tr
+
 import android.app.Notification
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -121,6 +123,10 @@ class PetService : Service(), SensorEventListener {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(com.mengding.app.AppLang.wrap(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -153,7 +159,7 @@ class PetService : Service(), SensorEventListener {
             if ("floating" !in s.tipsSeen) {
                 Store.update { it.copy(settings = it.settings.copy(tipsSeen = (it.settings.tipsSeen + "floating").distinct())) }
                 val h = android.os.Handler(android.os.Looper.getMainLooper())
-                listOf("轻点我一下，就是摸摸我～", "按住我拖一拖，可以把我放到别的地方", "长按我会弹出菜单：哄睡、躲起来、做动作……")
+                listOf(tr("轻点我一下，就是摸摸我～"), tr("按住我拖一拖，可以把我放到别的地方"), tr("长按我会弹出菜单：哄睡、躲起来、做动作……"))
                     .forEachIndexed { i, t -> h.postDelayed({ speak(t, sound = false, durationMs = 4000L) }, 1200L + i * 4300L) }
             }
         } else {
@@ -209,8 +215,8 @@ class PetService : Service(), SensorEventListener {
     private fun line(st: com.mengding.app.data.ConfigState): String {
         val cups = Actions.todayWater() / st.settings.cupMl.coerceAtLeast(1)
         val goalCups = st.settings.waterGoalMl / st.settings.cupMl.coerceAtLeast(1)
-        val next = Reminders.nextTime()?.let { " · 下次提醒 ${Time.hm(it)}" } ?: ""
-        return "喝水 $cups/$goalCups 杯$next"
+        val next = Reminders.nextTime()?.let { tr(" · 下次提醒 {0}", Time.hm(it)) } ?: ""
+        return tr("喝水 {0}/{1} 杯{2}", cups, goalCups, next)
     }
 
     private fun buildNotification(): Notification {
@@ -224,10 +230,10 @@ class PetService : Service(), SensorEventListener {
             .setOnlyAlertOnce(true)
             .setContentIntent(Notifier.openApp(this))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        if (pet == null) return b.setContentTitle("萌叮").build()
+        if (pet == null) return b.setContentTitle(tr("萌叮")).build()
         val action = PetFx.actionFor(pet, st)
         val a = Sprites.action(action)
-        val title = "${pet.name} 正在陪你 · ${PetSim.describe(pet, Time.now() < PetFx.wokenUntil)}"
+        val title = tr("{0} 正在陪你 · {1}", pet.name, PetSim.describe(pet, Time.now() < PetFx.wokenUntil))
         val rv = RemoteViews(packageName, R.layout.notif_pet)
         frameIds.forEachIndexed { i, id -> rv.setImageViewBitmap(id, Sprites.frame(this, pet.species, action, i, 2, pet.worn)) }
         rv.setInt(R.id.flipper, "setFlipInterval", a.delay)
@@ -237,8 +243,8 @@ class PetService : Service(), SensorEventListener {
             .setContentText(line(st))
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(rv)
-            .addAction(0, "喝一杯", Notifier.action(this, ActionReceiver.DRINK, 0, req = 7001))
-            .addAction(0, "摸摸它", Notifier.action(this, ActionReceiver.PET, 0, req = 7002))
+            .addAction(0, tr("喝一杯"), Notifier.action(this, ActionReceiver.DRINK, 0, req = 7001))
+            .addAction(0, tr("摸摸它"), Notifier.action(this, ActionReceiver.PET, 0, req = 7002))
             .build()
     }
 

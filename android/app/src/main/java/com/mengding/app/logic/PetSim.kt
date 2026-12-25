@@ -10,6 +10,15 @@ import com.mengding.app.data.Pet
 object PetSim {
     private const val STEP_H = 0.25
 
+    /** 体力到这里算精神好：哄它睡它不肯，哄睡着的也睡到这里才醒 */
+    const val RESTED = 80f
+
+    /** 自动食盆：每补算一步看一次（CareActions.installBowl 挂上） */
+    @Volatile var bowl: ((ConfigState) -> ConfigState)? = null
+
+    /** 在部屋待着的宠物饿得、渴得慢一半，养得多也顾得过来 */
+    private const val HOME_RATE = 0.5
+
     fun simulate(st0: ConfigState, now: Long): ConfigState {
         var st = st0
         if (st.lastSimAt == 0L) return st.copy(lastSimAt = now)
@@ -26,6 +35,7 @@ object PetSim {
             val userAsleep = Time.inWindow(t, sleepStart, sleepEnd)
             val doubled = t < st.doubleRecoveryUntil
             st = st.copy(pets = st.pets.map { step(it, h, it.id == st.outingId, userAsleep, doubled) })
+            bowl?.let { st = it(st) }
             if (st.outingId != null && !userAsleep) companionMin += h * 60
         }
         st = st.copy(lastSimAt = now)
@@ -43,12 +53,14 @@ object PetSim {
         var satiety = p.satiety.toDouble()
         var hydration = p.hydration.toDouble()
         var sleeping = p.sleeping
-        val half = if (userAsleep) 0.5 else 1.0
+        val lulled = p.sleeping && p.lulled
+        val home = if (outing) 1.0 else HOME_RATE
+        val half = (if (userAsleep) 0.5 else 1.0) * home
         if (sleeping) {
             stamina += 12 * h * (if (doubled) 2 else 1)
-            satiety -= 1.5 * h
-            hydration -= 2 * h
-            if (stamina >= 30) sleeping = false
+            satiety -= 1.5 * h * home
+            hydration -= 2 * h * home
+            if (stamina >= (if (lulled) RESTED else 30f)) sleeping = false
         } else {
             val mult = when {
                 stamina >= 70 -> 0.7
@@ -69,6 +81,7 @@ object PetSim {
             satiety = satiety.coerceIn(0.0, 100.0).toFloat(),
             hydration = hydration.coerceIn(0.0, 100.0).toFloat(),
             sleeping = sleeping,
+            lulled = lulled && sleeping,
         )
     }
 
@@ -82,14 +95,16 @@ object PetSim {
     )
 
     /** 宠物状态的中文描述。woken = 刚被叫醒或刚走到新场景，正陪着主人（PetFx.wokenUntil 之前），这时不能说它「正在沉睡」 */
-    fun describe(p: Pet, woken: Boolean = false): String = when {
-        p.sleeping && woken -> "困得不行，想睡一会儿"
-        p.sleeping && p.stamina >= 30 -> "睡着了"   // 哄睡的，体力并没有耗尽
-        p.sleeping -> "体力耗尽，正在沉睡"
-        p.hydration < 30 -> "口渴了"
-        p.satiety < 30 -> "肚子饿了"
-        p.stamina < 30 -> "有点犯困"
-        p.stamina >= 80 && p.satiety >= 60 && p.hydration >= 60 -> "精神很好"
-        else -> "状态不错"
+    /** dozing = 画面上它正趴着睡（到了你的睡觉时段），这时不能说它「精神很好」 */
+    fun describe(p: Pet, woken: Boolean = false, dozing: Boolean = false): String = when {
+        p.sleeping && woken -> tr("困得不行，想睡一会儿")
+        dozing && !p.sleeping -> tr("睡着了")
+        p.sleeping && (p.lulled || p.stamina >= 30) -> tr("睡着了")   // 哄睡的，体力并没有耗尽
+        p.sleeping -> tr("体力耗尽，正在沉睡")
+        p.hydration < 30 -> tr("口渴了")
+        p.satiety < 30 -> tr("肚子饿了")
+        p.stamina < 30 -> tr("有点犯困")
+        p.stamina >= 80 && p.satiety >= 60 && p.hydration >= 60 -> tr("精神很好")
+        else -> tr("状态不错")
     }
 }

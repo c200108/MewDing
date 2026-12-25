@@ -1,5 +1,7 @@
 package com.mengding.app.ui
 
+import com.mengding.app.logic.tr
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,29 +53,29 @@ import kotlin.random.Random
 
 @Composable
 fun GamesScreen() {
-    CoachFor("games", listOf(Coach.Tip("games_first", "萌宠吃豆、大冒险、连连看每个每天能领一次萌点，成绩越好领得越多")))
-    PageScaffold("解压小游戏") {
+    CoachFor("games", listOf(Coach.Tip("games_first", tr("萌宠吃豆、大冒险、连连看每个每天能领一次萌点，成绩越好领得越多"))))
+    PageScaffold(tr("解压小游戏")) {
         val best = Store.config.collectAsState().value.economy.gameBest
         androidx.compose.foundation.layout.Box(Modifier.coachTarget("games_first")) {
-        GameCard("萌宠吃豆", "带着宠物在花园迷宫里吃豆豆，躲开捣蛋云；吃到铃铛豆就能反抓它们。" +
-            (best["pac"]?.let { "  最高 $it" } ?: ""), true, pixel = "ui_icon_pac") { Nav.go("game_pac") }
+        GameCard(tr("萌宠吃豆"), tr("带着宠物在花园迷宫里吃豆豆，躲开捣蛋云；吃到铃铛豆就能反抓它们。") +
+            (best["pac"]?.let { tr("  最高 {0}", it) } ?: ""), true, pixel = "ui_icon_pac") { Nav.go("game_pac") }
         }
         Gap(10.dp)
-        GameCard("萌叮大冒险", "横版跳跃闯关：顶礼物盒、吃萌萌菇变大、拿魔力星无敌，跑到铃铛旗杆过关。" +
-            (best["adv"]?.let { "  最高 $it" } ?: ""), true, pixel = "ui_icon_adv") { Nav.go("game_adv") }
+        GameCard(tr("萌叮大冒险"), tr("横版跳跃闯关：顶礼物盒、吃萌萌菇变大、拿魔力星无敌，跑到铃铛旗杆过关。") +
+            (best["adv"]?.let { tr("  最高 {0}", it) } ?: ""), true, pixel = "ui_icon_adv") { Nav.go("game_adv") }
         Gap(10.dp)
-        GameCard("萌宠连连看", "把一样的萌宠连起来消掉；简单、普通、困难、无人生还四种难度，有提示、打乱、炸弹、冻结时间道具。",
+        GameCard(tr("萌宠连连看"), tr("把一样的萌宠连起来消掉；简单、普通、困难、无人生还四种难度，有提示、打乱、炸弹、冻结时间道具。"),
             true, pixel = "ui_icon_link") { Nav.go("game_link") }
         Gap(10.dp)
         Gap(18.dp)
-        SectionTitle("解压一下（不计萌点，随便玩）")
-        GameCard("捏云", "揉一揉、捏一捏软乎乎的云，揉够了下一场小雨，地上开出小花；宠物在云上打滚。", true, pixel = "ui_icon_cloud") { Nav.go("game_cloud") }
+        SectionTitle(tr("解压一下（不计萌点，随便玩）"))
+        GameCard(tr("捏云"), tr("揉一揉、捏一捏软乎乎的云，揉够了下一场小雨，地上开出小花；宠物在云上打滚。"), true, pixel = "ui_icon_cloud") { Nav.go("game_cloud") }
         Gap(10.dp)
-        GameCard("理毛线", "拖动线结，把缠在一起的毛线理到一根都不交叉，织成一件小东西。", true, pixel = "ui_icon_yarn") { Nav.go("game_yarn") }
+        GameCard(tr("理毛线"), tr("拖动线结，把缠在一起的毛线理到一根都不交叉，织成一件小东西。"), true, pixel = "ui_icon_yarn") { Nav.go("game_yarn") }
         Gap(10.dp)
-        GameCard("墨池", "往水面滴颜料、用手指划出大理石纹，可以存成手机壁纸。", true, pixel = "ui_icon_ink") { Nav.go("game_ink") }
+        GameCard(tr("墨池"), tr("往水面滴颜料、用手指划出大理石纹，可以存成手机壁纸。"), true, pixel = "ui_icon_ink") { Nav.go("game_ink") }
         Gap(14.dp)
-        Text("萌宠吃豆、萌叮大冒险、萌宠连连看每天各能领一次萌点；解压小游戏不计萌点。", fontSize = 12.sp, color = P.sub)
+        Text(tr("萌宠吃豆、萌叮大冒险、萌宠连连看每天各能领一次萌点；解压小游戏不计萌点。"), fontSize = 12.sp, color = P.sub)
     }
 }
 
@@ -87,7 +89,7 @@ private fun GameCard(title: String, desc: String, open: Boolean, pixel: String? 
                 else Icon(if (open) Ic.Cloud else Ic.Lock, null, Modifier.size(28.dp), tint = if (open) P.mintDeep else P.sub)
             }
             Column(Modifier.weight(1f)) {
-                Text(title + if (open) "" else "（即将上线）", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
+                Text(title + if (open) "" else tr("（即将上线）"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
                 Text(desc, fontSize = 13.sp, color = P.sub)
             }
         }

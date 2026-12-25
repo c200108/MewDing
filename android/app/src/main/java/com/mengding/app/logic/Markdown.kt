@@ -3,7 +3,8 @@ package com.mengding.app.logic
 /**
  * 轻量 Markdown 解析（更新说明用，不引第三方库）：
  * 块：标题（# ~ ######）、段落、无序 / 有序列表（缩进两格算一层，最多三层）、代码块（```）、引用（>）、分隔线、表格（| a | b | + |---|）。
- * 行内：**粗体** / __粗体__、*斜体* / _斜体_、`代码`、[文字](链接)、<自动链接>、~~删除线~~、反斜杠转义。
+ * 另认：待办列表（- [ ] / - [x]）、下划线式标题（=== / ---）；<!-- 注释 --> 不显示。
+ * 行内：图片只显示说明文字、<br> 换行、裸网址可点、常见 HTML 标签去掉只留文字；**粗体** / __粗体__、*斜体* / _斜体_、`代码`、[文字](链接)、<自动链接>、~~删除线~~、反斜杠转义。
  * 解析结果是纯数据（方便单测），界面那边（ui/MarkdownView）再画成 Compose。
  */
 object Markdown {
@@ -19,24 +20,33 @@ object Markdown {
     sealed interface Block
     data class Heading(val level: Int, val text: List<Inline>) : Block
     data class Para(val text: List<Inline>) : Block
-    data class Item(val depth: Int, val ordered: Boolean, val number: Int, val text: List<Inline>) : Block
+    /** checked：待办列表 - [ ] / - [x]，普通列表是 null */
+    data class Item(val depth: Int, val ordered: Boolean, val number: Int, val text: List<Inline>, val checked: Boolean? = null) : Block
     data class CodeBlock(val lang: String, val text: String) : Block
     data class Quote(val text: List<Inline>) : Block
     data object Rule : Block
     data class Table(val header: List<List<Inline>>, val rows: List<List<List<Inline>>>, val align: List<Char>) : Block
 
     private val heading = Regex("""^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$""")
+    private val setext = Regex("""^ {0,3}(=+|-{2,})\s*$""")
+    private val todo = Regex("""^\[([ xX])]\s+""")
+    private val comment = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL)
+    private val fenced = Regex("""(?ms)^\s*```.*?^\s*```\s*?$""")
+    private val br = Regex("""^<br\s*/?>""", RegexOption.IGNORE_CASE)
+    private val tag = Regex("""^</?(b|strong|i|em|u|s|del|ins|kbd|sub|sup|small|mark|p|div|span|center|details|summary|a|img|picture|source|code|pre|ul|ol|li|h[1-6])(\s[^<>]*)?/?>""", RegexOption.IGNORE_CASE)
+    private val bareUrl = Regex("""^https?://[A-Za-z0-9\-._~:/?#@!$&'*+,;=%]+""")
+    private val entities = mapOf("&nbsp;" to " ", "&lt;" to "<", "&gt;" to ">", "&amp;" to "&", "&quot;" to "\"", "&#39;" to "'")
     private val bullet = Regex("""^(\s*)([-*+])\s+(.*)$""")
     private val ordered = Regex("""^(\s*)(\d{1,9})[.)]\s+(.*)$""")
     private val rule = Regex("""^ {0,3}([-*_])(\s*\1){2,}\s*$""")
     private val tableSep = Regex("""^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)*\|?\s*$""")
 
     fun parse(src: String): List<Block> {
-        val lines = src.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ").split('\n')
+        val lines = dropComments(src).replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ").split('\n')
         val out = ArrayList<Block>()
         val para = StringBuilder()
         fun flush() {
-            if (para.isNotBlank()) out += Para(inline(para.toString().trim()))
+            if (para.isNotBlank()) inline(para.toString().trim()).let { if (plain(it).isNotBlank()) out += Para(it) }
             para.setLength(0)
         }
         var i = 0
@@ -60,7 +70,11 @@ object Markdown {
                     out += Heading(m.groupValues[1].length, inline(m.groupValues[2]))
                     i++
                 }
-                rule.matches(line) && para.isEmpty() -> { flush(); out += Rule; i++ }
+                para.isNotEmpty() && setext.matches(line) -> {
+                    out += Heading(if (t[0] == '=') 1 else 2, inline(para.toString().trim()))
+                    para.setLength(0); i++
+                }
+                rule.matches(line) -> { flush(); out += Rule; i++ }
                 t.startsWith("|") || (t.contains('|') && i + 1 < lines.size && tableSep.matches(lines[i + 1]) && lines[i + 1].contains('-')) -> {
                     if (i + 1 < lines.size && tableSep.matches(lines[i + 1]) && lines[i + 1].contains('-')) {
                         flush()
@@ -82,7 +96,11 @@ object Markdown {
                 bullet.matches(line) && !rule.matches(line) -> {
                     flush()
                     val m = bullet.find(line)!!
-                    out += Item(depth(m.groupValues[1]), false, 0, inline(continued(m.groupValues[3], lines, i).also { i = it.second }.first))
+                    val (text, next) = continued(m.groupValues[3], lines, i)
+                    i = next
+                    val box = todo.find(text)
+                    out += Item(depth(m.groupValues[1]), false, 0, inline(if (box == null) text else text.substring(box.value.length)),
+                        box?.let { it.groupValues[1] != " " })
                 }
                 ordered.matches(line) -> {
                     flush()
@@ -104,6 +122,15 @@ object Markdown {
         }
         flush()
         return out
+    }
+
+    /** 去掉 <!-- 注释 -->（代码块里的不动）。发布说明里的 versionCode、sha256 就写在注释里 */
+    private fun dropComments(src: String): String {
+        if ("<!--" !in src) return src
+        return src.split(fenced).let { parts ->
+            val code = fenced.findAll(src).map { it.value }.toList()
+            parts.mapIndexed { k, s -> s.replace(comment, "") + code.getOrElse(k) { "" } }.joinToString("")
+        }
     }
 
     /** 列表项后面缩进的续行并进这一项；返回（内容, 下一行下标） */
@@ -172,6 +199,14 @@ object Markdown {
                     plain(); out += Italic(inline(s.substring(i + 1, end))); i = end + 1; continue
                 }
             }
+            // 图片不联网加载，只显示说明文字
+            if (c == '!' && i + 1 < s.length && s[i + 1] == '[') {
+                val close = matching(s, i + 1, '[', ']')
+                if (close > 0 && close + 1 < s.length && s[close + 1] == '(') {
+                    val pe = matching(s, close + 1, '(', ')')
+                    if (pe > 0) { buf.append(s, i + 2, close); i = pe + 1; continue }
+                }
+            }
             if (c == '[') {
                 val close = matching(s, i, '[', ']')
                 if (close > 0 && close + 1 < s.length && s[close + 1] == '(') {
@@ -183,11 +218,24 @@ object Markdown {
                 }
             }
             if (c == '<') {
+                val rest = s.substring(i)
+                val nl = br.find(rest)
+                if (nl != null) { buf.append('\n'); i += nl.value.length; continue }
+                val html = tag.find(rest)
+                if (html != null) { i += html.value.length; continue }
                 val end = s.indexOf('>', i)
                 if (end > 0) {
                     val u = s.substring(i + 1, end)
                     if (u.startsWith("http://") || u.startsWith("https://")) { plain(); out += Link(listOf(Plain(u)), u); i = end + 1; continue }
                 }
+            }
+            if (c == '&') {
+                val e = entities.entries.firstOrNull { s.startsWith(it.key, i) }
+                if (e != null) { buf.append(e.value); i += e.key.length; continue }
+            }
+            if (c == 'h' && (i == 0 || !s[i - 1].isLetterOrDigit())) {
+                val u = bareUrl.find(s.substring(i))?.value?.trimEnd('.', ',', ';', ':', '!', '?', '*', '_', '\'')
+                if (u != null) { plain(); out += Link(listOf(Plain(u)), u); i += u.length; continue }
             }
             buf.append(c); i++
         }
@@ -244,14 +292,14 @@ object Markdown {
         when (b) {
             is Heading -> plain(b.text)
             is Para -> plain(b.text)
-            is Item -> "  ".repeat(b.depth) + (if (b.ordered) "${b.number}. " else "· ") + plain(b.text)
+            is Item -> "  ".repeat(b.depth) + (if (b.ordered) "${b.number}. " else when (b.checked) { null -> "· "; true -> "☑ "; false -> "☐ " }) + plain(b.text)
             is CodeBlock -> b.text
             is Quote -> plain(b.text)
             Rule -> "———"
             is Table -> b.rows.joinToString("\n") { r ->
                 val first = plain(r.firstOrNull().orEmpty()).trim()
                 val rest = r.drop(1).joinToString(" ") { plain(it).trim() }.trim()
-                if (first.isEmpty()) rest else if (rest.isEmpty()) first else "$first：$rest"
+                if (first.isEmpty()) rest else if (rest.isEmpty()) first else tr("{0}：{1}", first, rest)
             }
         }
     }.trim()
