@@ -147,13 +147,22 @@ class PetService : Service(), SensorEventListener {
         return START_STICKY
     }
 
+    /**
+     * 桌宠窗口现在该不该在：开关开着、没被「收起」、悬浮窗权限给了。
+     * 没有宠物出门（都召回部屋了）也不放：否则屏幕上留一个看不见的窗口，点空白处还会冒气泡
+     */
+    private val float = FloatSync(
+        shown = { floating != null },
+        wanted = { Store.cfg.settings.floatingPet && !FloatingPet.hiddenByUser && PetSim.outing(Store.cfg) != null && Settings.canDrawOverlays(this) },
+        apply = ::applyNow)
+
     /** 根据设置开关悬浮宠物和计步 */
-    fun applySettings() {
+    fun applySettings() = float.apply()
+
+    private fun applyNow() {
         val s = Store.cfg.settings
         if (!wanted()) { stopSelf(); return }
-        val canOverlay = Settings.canDrawOverlays(this)
-        // 没有宠物出门（都召回部屋了）就不放桌宠窗口：否则屏幕上留一个看不见的窗口，点空白处还会冒气泡
-        if (s.floatingPet && canOverlay && !FloatingPet.hiddenByUser && PetSim.outing(Store.cfg) != null) {
+        if (float.wanted()) {
             if (floating == null) floating = FloatingPet(this).also { it.show() }
             // 第一次打开桌面宠物：它自己冒三句小提示（轻点 / 拖动 / 长按），每句停 4 秒；「我的 → 重新显示新手提示」后会再说一遍
             if ("floating" !in s.tipsSeen) {
@@ -200,7 +209,7 @@ class PetService : Service(), SensorEventListener {
     /** 刷新通知和悬浮宠物；内容没变就不重发通知 */
     fun refresh(force: Boolean = false) {
         // 召回 / 带出门之后桌宠窗口跟着收起 / 出来
-        if ((floating != null) != (PetSim.outing(Store.cfg) != null && Store.cfg.settings.floatingPet)) { applySettings(); return }
+        if (float.settle()) return
         floating?.refresh()
         if (!screenOn && !force) return
         val st = Store.cfg
@@ -256,5 +265,27 @@ class PetService : Service(), SensorEventListener {
         runCatching { unregisterReceiver(screen) }
         if (stepSensorOn) getSystemService(SensorManager::class.java).unregisterListener(this)
         super.onDestroy()
+    }
+}
+
+/**
+ * 桌宠窗口「现在在不在」和「该不该在」对一次。applySettings 末尾会 refresh，refresh 发现对不上又要 applySettings：
+ * 以前两边判断不一样（refresh 漏看了权限和「收起」），就来回互相调用，直到闪退，之后每次打开都闪退。
+ * 现在只有一个判断，而且正在 apply 时不再回头调，窗口没放成也只是这次不显示。
+ */
+internal class FloatSync(private val shown: () -> Boolean, val wanted: () -> Boolean, private val apply: () -> Unit) {
+    private var busy = false
+
+    fun apply() {
+        if (busy) return
+        busy = true
+        try { apply.invoke() } finally { busy = false }
+    }
+
+    /** 对不上就 apply 一次；返回是不是 apply 过（apply 里已经刷新过了） */
+    fun settle(): Boolean {
+        if (busy || shown() == wanted()) return false
+        apply()
+        return true
     }
 }
