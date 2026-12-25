@@ -1,16 +1,16 @@
 [
  {
-  "tag_name": "v1.1.0",
-  "name": "萌叮 1.1.0",
+  "tag_name": "v1.1.1",
+  "name": "萌叮 1.1.1",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-12-25T12:26:49Z",
-  "body": "- 扩大五张地图，重画世界地图，新增 29 间室内\n- 上新 34 样食物饮料和 30 件衣服\n- 新增周报、回忆相册、桌面小组件和英文界面\n- 支持撤销打卡、补签和一键喂食\n- 优化喝水提醒、界面风格和传送动画\n\n<!-- versionCode: 60 -->\n<!-- sha256: 66653e80cf8965a77b46d7f4192a25a7bb441d0ca255de0d759d00b55042a1c5 -->\n",
+  "published_at": "2026-12-25T14:23:05Z",
+  "body": "- 修复桌面宠物闪退\n\n<!-- versionCode: 61 -->\n<!-- sha256: e2ba7c0e815d56726f55f3eea234893ae321e8cb3f86f8663b2bd12b1a0b933f -->\n",
   "assets": [
    {
-    "name": "MewDing-1.1.0.apk",
-    "size": 71567593,
-    "browser_download_url": "https://github.com/c200108/MewDing/releases/download/v1.1.0/MewDing-1.1.0.apk"
+    "name": "MewDing-1.1.1.apk",
+    "size": 71568269,
+    "browser_download_url": "https://github.com/c200108/MewDing/releases/download/v1.1.1/MewDing-1.1.1.apk"
    }
   ]
  }
