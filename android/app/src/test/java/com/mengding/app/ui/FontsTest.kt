@@ -37,4 +37,14 @@ class FontsTest {
         listOf("站酷快乐体", "目哉像素体", "得意黑", "霞鹜文楷", "未来荧黑", "站酷小薇", "站酷庆科黄油体", "寒蝉团圆体", "悠哉字体", "小赖字体", "方舟像素")
             .forEach { assertTrue(it, it in html) }
     }
+
+    /** 字体页叠卡：下好的和系统默认在上面，没下的收成一摞；同时只开一张；没下载的名字小图一款不缺 */
+    @Test fun fontDeck() {
+        val keys = AppFonts.all.map { it.key }
+        val (mine, more) = FontDeck.split(keys) { it == "muzai" }
+        assertTrue(mine == listOf("system", "muzai") && more.size == keys.size - 2)
+        assertTrue(FontDeck.toggle("system", "muzai") == "muzai" && FontDeck.toggle("muzai", "muzai") == null && FontDeck.toggle(null, "ark") == "ark")
+        val art = File("src/main/res/drawable-nodpi").list()!!.filter { it.startsWith("fontname_") }.map { it.removePrefix("fontname_").removeSuffix(".webp") }.toSet()
+        assertTrue(art == keys.toSet() - "system")
+    }
 }

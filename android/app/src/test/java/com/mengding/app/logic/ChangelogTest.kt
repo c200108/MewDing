@@ -1,6 +1,8 @@
 package com.mengding.app.logic
 
+import com.mengding.app.ui.nothingToShow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -43,5 +45,15 @@ class ChangelogTest {
         assertNull(Changelog.toShow(l, "5.1.0", "", false))
         assertNull(Changelog.toShow(l, "5.1.1", "5.1.0", true))                         // 没写日志的版本不弹
         assertNotNull(Changelog.of(l, "v5.0.0-test"))
+    }
+
+    /** 同一版的 test 包互相升级时没有说明可弹，也要记下新版本号，不然后面的弹窗一直等 */
+    @Test fun marksVersionSeenWhenThereIsNothingToShow() {
+        val l = Changelog.parse("## 1.3.0\n- 新增甲\n## 1.1.1\n- 修复乙")
+        assertTrue(nothingToShow(l, "1.3.0-test2", "1.3.0-test1"))
+        assertTrue("这一版没写日志", nothingToShow(l, "1.3.1", "1.3.0"))
+        assertFalse("有说明先弹", nothingToShow(l, "1.3.0-test2", "1.1.1"))
+        assertFalse("从没记过的旧版先弹", nothingToShow(l, "1.3.0-test2", ""))
+        assertFalse("已经记下了", nothingToShow(l, "1.3.0-test2", "1.3.0-test2"))
     }
 }

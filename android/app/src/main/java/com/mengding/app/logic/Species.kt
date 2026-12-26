@@ -1,6 +1,6 @@
 package com.mengding.app.logic
 
-/** 宠物图鉴。key 对应 assets/pets/<key>.png */
+/** 宠物图鉴。key 对应 assets/pets/<key>.webp */
 data class Species(val key: String, val name: String, val defaultName: String, val intro: String)
 
 object Catalog {

@@ -49,7 +49,7 @@ import com.mengding.app.logic.PetSim
 import com.mengding.app.pet.Foods
 
 /**
- * 商店（底部标签）：食物 / 饮料 / 服装三类，每类一个像素分类图标。
+ * 商店（底部标签）：食物 / 饮料 / 服装 / 游戏 / 风格，每类一个像素分类图标。
  * 食物和饮料买了放进"库存"，喂宠物时先用库存；服装买了放进衣柜。价格按实际价值：清水 1 萌点、蛋糕 12 萌点、小皇冠 300 萌点。
  */
 @Composable
@@ -68,9 +68,9 @@ fun ShopScreen() {
             Text(tr("签到、打卡、玩小游戏攒萌点"), fontSize = 11.sp, color = P.sub)
         }
         Gap(10.dp)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(Triple("food", tr("食物"), "cat_food"), Triple("drink", tr("饮料"), "cat_drink"), Triple("outfit", tr("服装"), "cat_outfit"),
-                Triple("game", tr("游戏"), "cat_game"))
+                Triple("game", tr("游戏"), "cat_game"), Triple("style", tr("风格"), "cat_style"))
                 .forEach { (k, label, icon) ->
                     val sel = cat == k
                     Column(
@@ -78,8 +78,8 @@ fun ShopScreen() {
                             .clickable { cat = k; Nav.shopCategory = k }.padding(vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        ShopIcon(icon, 44.dp)
-                        Text(label, fontSize = 14.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                        ShopIcon(icon, 40.dp)
+                        TabLabel(label, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                             color = if (sel) tagInk() else P.ink)
                     }
                 }
@@ -88,9 +88,18 @@ fun ShopScreen() {
         when (cat) {
             "outfit" -> OutfitShopContent()
             "game" -> GameItemShop()
+            "style" -> StyleShelf()
             else -> FoodShop(drink = cat == "drink")
         }
     }
+}
+
+/** 五个分类挤一排：放不下（小屏、大字号、英文）就把字缩小，不换行也不截断 */
+@Composable
+private fun TabLabel(text: String, fontWeight: FontWeight, color: androidx.compose.ui.graphics.Color) {
+    var size by androidx.compose.runtime.remember(text, androidx.compose.ui.platform.LocalDensity.current.fontScale) { mutableStateOf(14f) }
+    Text(text, fontSize = size.sp, fontWeight = fontWeight, color = color, maxLines = 1, softWrap = false,
+        onTextLayout = { if (it.didOverflowWidth && size > 7f) size -= 1f })
 }
 
 @Composable

@@ -119,16 +119,19 @@ object PetVoice {
         }
     }
 
-    /** 提醒用的叫声：走「通知」音量（不是媒体音量），后台也能放；再震一下 */
-    fun alert(ctx: Context, species: String) {
+    private var ringing: android.media.MediaPlayer? = null
+
+    /** 便签提醒的「叮叮叮」：走「通知」音量（不是媒体音量），后台也能放；再震一下。编辑提醒时选铃声也用它试听 */
+    fun noteRing(ctx: Context) {
+        runCatching { ringing?.release() }; ringing = null
         runCatching {
             android.media.MediaPlayer().apply {
                 setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                val afd = ctx.resources.openRawResourceFd(raw(species))
+                val afd = ctx.resources.openRawResourceFd(com.mengding.app.R.raw.note_ring)
                 setDataSource(afd.fileDescriptor, afd.startOffset, afd.length); afd.close()
-                setOnCompletionListener { it.release() }
-                prepare(); start()
+                setOnCompletionListener { it.release(); if (ringing === it) ringing = null }
+                prepare(); start(); ringing = this
             }
         }
         vibrate(ctx)

@@ -6,7 +6,7 @@ import android.graphics.BitmapFactory
 import org.json.JSONObject
 
 /**
- * 像素宠物精灵图：assets/pets/<宠物>.png，每行一个动作、每列一帧，每格 48×48。
+ * 像素宠物精灵图：assets/pets/<宠物>.webp，每行一个动作、每列一帧，每格 48×48。
  * 动作顺序和帧间隔读 assets/pets/meta.json（由 美术/像素宠物/export_android.py 生成）。
  */
 object Sprites {
@@ -69,7 +69,7 @@ object Sprites {
     @Synchronized
     fun sheet(ctx: Context, species: String): Bitmap = sheets.getOrPut(species) {
         val opts = BitmapFactory.Options().apply { inScaled = false }
-        ctx.assets.open("pets/$species.png").use { BitmapFactory.decodeStream(it, null, opts)!! }
+        ctx.assets.open("pets/$species.webp").use { BitmapFactory.decodeStream(it, null, opts)!! }
     }
 
     /** 这个动作是不是"捧着吃 / 喝"的动作 */
@@ -86,7 +86,7 @@ object Sprites {
 
     @Synchronized
     private fun pawSheet(ctx: Context, species: String): Bitmap? = pawSheets.getOrPut(species) {
-        runCatching { ctx.assets.open("pets/paws/$species.png").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false }) } }.getOrNull()
+        runCatching { ctx.assets.open("pets/paws/$species.webp").use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false }) } }.getOrNull()
     }
 
     @Synchronized
@@ -127,7 +127,7 @@ object Sprites {
     @Synchronized
     fun wearSheet(ctx: Context, species: String, outfit: String): Bitmap? = wearSheets.getOrPut("$species/$outfit") {
         runCatching {
-            ctx.assets.open("pets/wear/${species}__$outfit.png").use {
+            ctx.assets.open("pets/wear/${species}__$outfit.webp").use {
                 BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
             }
         }.getOrNull()

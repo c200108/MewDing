@@ -69,10 +69,10 @@ object AccountEraser {
         }
         // 4. 桌面图标换回默认
         runCatching { IconSwitcher.apply(ctx, "default") }
-        // 5. 本机加密密钥
-        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry("mengding_private") }
-        // 6. 内存里的数据归零，先刷一下桌面小组件（显示成空的「萌叮」）
+        // 5. 内存里的数据归零（后台保存也停下，不会再用到密钥），先刷一下桌面小组件（显示成空的「萌叮」）
         Store.resetMemory()
+        // 6. 本机加密密钥
+        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry("mengding_private") }
         Consent.resetMemory()
         runCatching { com.mengding.app.widget.PetWidget.updateAll(ctx) }
         runCatching { com.mengding.app.widget.InfoWidgets.updateAll(ctx) }

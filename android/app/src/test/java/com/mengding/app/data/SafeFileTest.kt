@@ -107,4 +107,62 @@ class SafeFileTest {
         assertTrue(d.queue.retry())
         assertEquals("2 杯", d.disk["记录"])
     }
+
+    // ---------- 后台保存 ----------
+
+    /** jobs = 交给后台、还没跑的活；手动跑，方便看先后 */
+    private class Later {
+        val d = Disk(); val jobs = ArrayDeque<Runnable>(); val results = mutableListOf<Boolean>(); var encoded = 0
+        val queue = SaveQueue({ n, b -> if (d.full) false else { d.disk[n] = String(b); true } }, { encoded++; d.now.getValue(it).toByteArray() })
+        val saver = BackgroundSaver(queue, { jobs += it }) { results += it }
+        fun set(name: String, text: String) { d.now[name] = text; saver.mark(name) }
+        fun runAll() { while (jobs.isNotEmpty()) jobs.removeFirst().run() }
+    }
+
+    @Test fun manyChangesAreSavedOnce() {
+        val l = Later(); repeat(20) { l.set("记录", "$it 杯") }
+        assertTrue("还没轮到后台，不能卡在这里写盘", l.d.disk.isEmpty())
+        l.runAll()
+        assertEquals("19 杯", l.d.disk["记录"]); assertEquals(1, l.encoded)
+    }
+
+    @Test fun flushSavesWhatIsWaiting() {
+        val l = Later(); l.set("记录", "喝水"); l.set("配置", "萌点")
+        l.saver.flush()
+        assertEquals(mapOf("记录" to "喝水", "配置" to "萌点"), l.d.disk.toMap())
+        l.runAll(); assertEquals("后面轮到时没有要存的，不重复写", 2, l.encoded)
+    }
+
+    @Test fun nextSaveAlsoBringsBackWhatFailed() {
+        val l = Later(); l.d.full = true; l.set("记录", "喝水"); l.runAll()
+        l.d.full = false; l.set("配置", "萌点"); l.runAll()
+        assertEquals(mapOf("记录" to "喝水", "配置" to "萌点"), l.d.disk.toMap()); assertFalse(l.results.last())
+    }
+
+    @Test fun backgroundFailureIsReportedAndRetried() {
+        val l = Later(); l.d.full = true; l.set("记录", "喝水"); l.runAll()
+        assertEquals(listOf(true), l.results)
+        l.d.full = false; assertTrue(l.saver.retry()); assertEquals("喝水", l.d.disk["记录"]); assertFalse(l.results.last())
+    }
+
+    @Test fun nothingIsWrittenAfterErase() {
+        val l = Later(); l.set("记录", "喝水"); l.saver.clear(); l.runAll()
+        assertTrue(l.d.disk.isEmpty())
+    }
+
+    @Test fun brokenEncodeCountsAsNotSaved() {
+        var ok = false; val disk = mutableMapOf<String, String>()
+        val q = SaveQueue({ n, b -> disk[n] = String(b); true }, { if (ok) "好".toByteArray() else error("密钥暂时读不到") })
+        q.save("a"); assertTrue(q.failed); assertFalse(q.retry())
+        ok = true; assertTrue(q.retry()); assertEquals("好", disk["a"])
+    }
+
+    @Test fun realThreadsKeepTheLastValue() {
+        val disk = java.util.concurrent.ConcurrentHashMap<String, String>(); val now = java.util.concurrent.atomic.AtomicInteger()
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val s = BackgroundSaver(SaveQueue({ n, b -> Thread.sleep(1); disk[n] = String(b); true }, { "${now.get()}".toByteArray() }), pool) {}
+        repeat(500) { now.incrementAndGet(); s.mark("a"); if (it % 97 == 0) s.flush() }
+        s.flush(); assertEquals("500", disk["a"])
+        pool.shutdown(); assertTrue(pool.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)); assertEquals("500", disk["a"])
+    }
 }

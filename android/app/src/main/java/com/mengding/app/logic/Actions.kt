@@ -66,6 +66,9 @@ object Actions {
     private fun count(st: ConfigState, f: (com.mengding.app.data.Daily) -> com.mengding.app.data.Daily) =
         Economy.freshDaily(st).let { it.copy(daily = f(it.daily)) }
 
+    /** 首页场景里的宠物跟着做一下（2D 场景没有这些，不演） */
+    private fun cheer(kind: String, goal: Boolean = false) = com.mengding.app.unity.UnityHost.cheer(kind, goal)
+
     /** 打卡、领萌点、完成任务：叮一声，首页宠物项圈的铃铛闪一下 */
     private fun ding(ctx: Context) = com.mengding.app.pet.Ding.ring(ctx)
 
@@ -138,6 +141,7 @@ object Actions {
         PetFx.say(praise)
         com.mengding.app.pet.PetService.instance?.speak(praise, sound = false)
         after(ctx)
+        cheer("done")
         return tr("{0} 完成", r.name) + if (gained > 0) tr("，萌点 +{0}", gained) else ""
     }
 
@@ -193,6 +197,7 @@ object Actions {
         ding(ctx)
         val total = todayWater()
         val goal = Store.cfg.settings.waterGoalMl
+        cheer("drink", goal = before < goal && total >= goal)
         return buildString {
             append(tr("记下了：喝了 {0}ml{1}，今天共 {2}ml", ml, if (what.isEmpty()) "" else " $what", total))
             if (total >= goal) append(tr("，已达标")) else append(tr("，还差 {0}ml", goal - total))
@@ -220,6 +225,7 @@ object Actions {
         dropSnooze(Reminders.Kind.MEAL) { it == label }
         after(ctx)
         ding(ctx)
+        cheer("eat")
         return tr("{0} 记下了", tr(label)) + if (gained > 0) tr("，萌点 +{0}", gained) else ""
     }
 
@@ -268,6 +274,7 @@ object Actions {
         dropSnooze(Reminders.Kind.SLEEP_PRE, Reminders.Kind.SLEEP)
         after(ctx)
         ding(ctx)
+        cheer("sleep", goal = onTime)
         return (if (onTime) tr("按时睡觉，真棒！宠物今晚体力恢复翻倍") else tr("晚安，记下了")) +
             if (gained > 0) tr("。萌点 +{0}", gained) else ""
     }

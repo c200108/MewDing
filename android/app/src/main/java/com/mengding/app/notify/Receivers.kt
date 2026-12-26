@@ -14,8 +14,10 @@ import com.mengding.app.pet.PetService
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (!com.mengding.app.logic.Consent.allowsBackground(ctx)) return
+        if (intent.action == FocusTimer.END) { FocusTimer.resume(ctx); return }
         Reminders.fire(ctx)
         com.mengding.app.widget.Refresh.all(ctx)   // 「下次提醒」小组件换成下一条
+        com.mengding.app.data.Store.flush()
     }
 }
 
@@ -25,6 +27,8 @@ class BootReceiver : BroadcastReceiver() {
         // 没同意协议（全新安装后还没打开过、不同意后撤回）：开机、升级都不自启
         if (!com.mengding.app.logic.Consent.allowsBackground(ctx)) return
         Reminders.reschedule(ctx)
+        FocusTimer.resume(ctx)
+        com.mengding.app.data.Store.flush()
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             PetService.sync(ctx)
         }
@@ -68,6 +72,7 @@ class ActionReceiver : BroadcastReceiver() {
             else -> null
         }
         Notifier.cancel(ctx, id)
+        com.mengding.app.data.Store.flush()   // 广播处理完进程可能马上被收走，也要等写完才知道存没存上
         val shown = if (msg != null && com.mengding.app.data.Store.saveFailed.value) com.mengding.app.ui.SAVE_FAILED else msg
         shown?.let { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
     }

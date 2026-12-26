@@ -60,7 +60,8 @@ fun UpdateCard() {
                 Text(tr("在线更新"), fontSize = 15.sp, color = P.ink)
                 Text(tr("当前 {0}", BuildConfig.VERSION_NAME), fontSize = 12.sp, color = P.sub)
             }
-            when (st) {
+            if (!com.mengding.app.logic.Genuine.official(ctx)) Text(tr("不是官方安装包，已停用"), fontSize = 13.sp, color = P.danger)
+            else when (st) {
                 is State.Checking -> Text(tr("检查中…"), fontSize = 13.sp, color = P.sub)
                 is State.Downloading, is State.Installing -> {}
                 else -> MdButton({ Updater.check() }, Modifier.height(36.dp), role = MdRole.PRIMARY,

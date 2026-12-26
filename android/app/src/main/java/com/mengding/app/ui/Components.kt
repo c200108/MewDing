@@ -2,6 +2,8 @@ package com.mengding.app.ui
 
 import com.mengding.app.logic.tr
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import android.widget.Toast
@@ -218,7 +220,8 @@ fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick
 @Composable
 fun ToggleRow(title: String, desc: String? = null, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled) { onChange(!checked) }.padding(vertical = 10.dp),
+        // 整行就是一个开关：读屏连标题带说明一起念，并说出现在是开是关；里面那个小开关不再单独念一遍
+        Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -226,7 +229,7 @@ fun ToggleRow(title: String, desc: String? = null, checked: Boolean, enabled: Bo
             desc?.let { Text(it, fontSize = 12.sp, color = P.sub) }
         }
         Spacer(Modifier.width(12.dp))
-        MdSwitch(checked, onChange, enabled)
+        Box(Modifier.clearAndSetSemantics {}) { MdSwitch(checked, onChange, enabled) }
     }
 }
 
@@ -272,15 +275,16 @@ fun TimeRow(title: String, value: String, onChange: (String) -> Unit) {
 fun StepperRow(title: String, value: Int, step: Int, min: Int, max: Int, unit: String, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), fontSize = 15.sp, color = P.ink)
-        RoundIcon(Ic.Minus) { onChange((value - step).coerceAtLeast(min)) }
+        RoundIcon(Ic.Minus, desc = tr("{0}减少", title)) { onChange((value - step).coerceAtLeast(min)) }
         Text("$value$unit", Modifier.width(86.dp), fontSize = 15.sp, color = P.mintDeep,
             fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        RoundIcon(Ic.Plus) { onChange((value + step).coerceAtMost(max)) }
+        RoundIcon(Ic.Plus, desc = tr("{0}增加", title)) { onChange((value + step).coerceAtMost(max)) }
     }
 }
 
+/** desc：给读屏软件念的，说清楚点了会怎样 */
 @Composable
-fun RoundIcon(icon: ImageVector, size: Dp = 32.dp, onClick: () -> Unit) {
+fun RoundIcon(icon: ImageVector, size: Dp = 32.dp, desc: String? = null, onClick: () -> Unit) {
     val k = Md.kind
     val shape = when (k) { MdKind.PIXEL -> androidx.compose.foundation.shape.CutCornerShape(3.dp); MdKind.COMIC -> WobbleShape(size * 0.3f, .9.dp); else -> RoundedCornerShape(size / 2) }
     val dark = isSystemInDarkTheme()
@@ -297,7 +301,7 @@ fun RoundIcon(icon: ImageVector, size: Dp = 32.dp, onClick: () -> Unit) {
             .mdPressRipple(press, shape)
             .mdClick(press, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { MdIcon(icon, null, Modifier.size(size * 0.55f), if (k == MdKind.PIXEL) MdWoodDark else if (k == MdKind.COMIC) MdInk else if (k == MdKind.LINE) penInk() else P.mintDeep) }
+    ) { MdIcon(icon, desc, Modifier.size(size * 0.55f), if (k == MdKind.PIXEL) MdWoodDark else if (k == MdKind.COMIC) MdInk else if (k == MdKind.LINE) penInk() else P.mintDeep) }
 }
 
 @Composable
@@ -308,11 +312,13 @@ fun toaster(): (String) -> Unit {
     return { MdToasts.show(it) }
 }
 
-val SAVE_FAILED = tr("手机存储满了，刚才的记录还没存上")
+val SAVE_FAILED = tr("手机存储满了，刚才的记录还没存上。请清出空间，再回到萌叮")
 
 /** 喝水、吃饭、睡觉打卡后的提示，带「撤销」；没存进手机就照实说 */
 fun toastRecord(msg: String) {
     val undo = com.mengding.app.logic.Actions.takeUndo()
+    // 已经知道存不进去时，等这次的结果出来再说；平时不等，存失败了由 AppRoot 把这条提示换掉
+    if (com.mengding.app.data.Store.saveFailed.value) com.mengding.app.data.Store.flush()
     MdToasts.showUndo(if (undo != null && com.mengding.app.data.Store.saveFailed.value) SAVE_FAILED else msg, undo)
 }
 

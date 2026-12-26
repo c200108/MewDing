@@ -21,6 +21,8 @@ import com.unity3d.player.UnityPlayer
 import com.unity3d.player.UnityPlayerForActivityOrService
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onSubscription
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -133,7 +135,7 @@ object UnityHost {
     fun travelGo() = send(op("travel_go"))
 
     /** 把 Unity 现在的画面原样拍下来，换场景时定在屏幕上；拍不到返回 null */
-    suspend fun freeze(): android.graphics.Bitmap? = kotlinx.coroutines.withTimeoutOrNull(200) {
+    suspend fun freeze(waitMs: Long = 200): android.graphics.Bitmap? = kotlinx.coroutines.withTimeoutOrNull(waitMs) {
         kotlinx.coroutines.suspendCancellableCoroutine { k ->
             fun done(b: android.graphics.Bitmap?) { if (k.isActive) k.resumeWith(Result.success(b)) }
             val sv = player?.frameLayout?.let(::surface)
@@ -147,6 +149,15 @@ object UnityHost {
             }.onFailure { done(null) }
         }
     }
+
+    /** 拍照：先让镜头推到宠物跟前，停稳了再拍，拍完放开。镜头没回话也照拍 */
+    suspend fun photo(): android.graphics.Bitmap? = try {
+        kotlinx.coroutines.withTimeoutOrNull(1800) {
+            events.onSubscription { send(op("photo").put("text", "on")) }.first { it.optString("evt") == "photo_ready" }
+        }
+        kotlinx.coroutines.delay(60)       // 等最后一帧送到屏幕上
+        freeze(1500)
+    } finally { send(op("photo").put("text", "off")) }
 
     /** Unity 的画面在容器里第几层不一定，往里找 */
     private fun surface(v: android.view.View): android.view.SurfaceView? = when (v) {
@@ -332,6 +343,23 @@ object UnityHost {
         com.mengding.app.ui.BubbleSkins.unityPayload(ctx, key)?.let { send(it); sentSkin = key }
     }
 
+    /** 图鉴：今天这个场景里还没捡的几处。water = 只放在水边（钓鱼） */
+    fun finds(scene: String, seed: Int, left: List<Int>, water: Boolean) =
+        send(op("finds").put("source", scene).put("delta", seed).put("text", left.joinToString(",")).put("pixel", water))
+
+    private var cheeredAt = 0L
+
+    /**
+     * 你打卡时宠物学着做一下：drink 喝一口、eat 吃一口、sleep 打个哈欠、done 开心一下；goal = 达标，撒彩纸。
+     * 只在你正看着首页场景时演：从小组件、通知打卡的不补演；1 秒内连点只演一次。只是动作，不改宠物的数值。
+     */
+    fun cheer(kind: String, goal: Boolean = false) = main.post {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (!ready || !running || trip != null || (now - cheeredAt < 1000 && !goal)) return@post
+        cheeredAt = now
+        send(op("cheer").put("text", kind).put("delta", if (goal) 1 else 0))
+    }
+
     fun coins(delta: Int, id: String) { if (delta > 0) send(op("coins").put("id", id).put("delta", delta)) }
 
     /** 展开全场景：「更多 ›」、「宠物部屋」、卧室房门都走这里 */
@@ -360,6 +388,8 @@ object UnityHost {
         // 4.0.24 小地图缩略图（几十 KB 的 base64）：不写日志、不往外发
         if (evt.optString("evt") == "minimap") { onMiniMap(evt); Log.d(TAG, "← minimap ${evt.optString("scene")} ${evt.optInt("w")}x${evt.optInt("h")}"); return@post }
         Log.d(TAG, "← $raw")
+        // 场景里写死的中文台词在这里换成当前语言（词条由 UnityLinesTest 看着）
+        if (evt.optString("evt") == "say") evt.put("text", com.mengding.app.logic.tr(evt.optString("text")))
         when (evt.optString("evt")) {
             "say" -> if (evt.optString("source") == "res") resSay = evt.optString("text") to System.currentTimeMillis()
             "ready" -> {
@@ -401,5 +431,7 @@ object UnityHost {
 object UnityBridge {
     @JvmStatic fun isEmbedded(): Boolean = true
     @JvmStatic fun sceneStyle(): String = UnityHost.launchStyle
+    /** 立体场景资源包的目录，没装是 null */
+    @JvmStatic fun scenePackDir(): String? = com.mengding.app.logic.ScenePack.dir
     @JvmStatic fun onUnityMessage(json: String) { UnityHost.onMessage(json) }
 }

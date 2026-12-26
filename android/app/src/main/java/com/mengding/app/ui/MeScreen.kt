@@ -4,6 +4,8 @@ import com.mengding.app.logic.tr
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -85,8 +87,6 @@ fun MeScreen() {
         }
         SectionTitle(tr("设置"))
         MCard(padding = 12.dp) {
-            NavRow(Ic.Speech, "语言 / Language", languageName(com.mengding.app.AppLang.setting(LocalContext.current))) { Nav.go("lang") }
-            Divider()
             NavRow(Ic.Bell, tr("提醒设置"), if (cfg.profile.gender == Gender.FEMALE) tr("喝水、吃饭、睡觉、经期、勿扰时段、提示音")
                 else tr("喝水、吃饭、睡觉、勿扰时段、提示音")) { Nav.go("reminders") }
             Divider()
@@ -94,7 +94,7 @@ fun MeScreen() {
             Divider()
             NavRow(Ic.Speech, tr("宠物说话与叫声"), tr("气泡里的话、多久说一次、点宠物时叫一声")) { Nav.go("speech") }
             Divider()
-            NavRow(Ic.Paint, tr("界面主题"), tr("当前：{0}", Themes.of(cfg.settings.uiTheme).name)) { Nav.go("theme") }
+            NavRow(Ic.Paint, tr("界面主题"), tr("当前：{0}", Themes.of(cfg.settings.uiTheme).name) + " · 语言 / Language") { Nav.go("theme") }
             NavRow(Ic.TextFmt, tr("显示字体"), tr("当前：{0} · 字号{1}", AppFonts.of(cfg.settings.fontKey).name, FontSizes.nameOf(cfg.settings.fontScale))) { Nav.go("font") }
             Divider()
             NavRow(Ic.Image, tr("换桌面图标"), tr("默认白猫，或 {0} 种像素宠物", IconSwitcher.options.size - 1)) { Nav.go("icon") }
@@ -112,6 +112,8 @@ fun MeScreen() {
         SectionTitle(tr("安全"))
         MCard(padding = 12.dp) {
             NavRow(Ic.Lock, tr("隐私与数据"), tr("隐私锁、通知伪装、备份")) { Nav.go("privacy") }
+            Divider()
+            NavRow(Ic.Heart, tr("健康数据共享"), if (cfg.settings.healthData) tr("已打开，只读睡眠和步数") else tr("可选：从系统读取睡眠和步数")) { Nav.go("healthdata") }
             Divider()
             NavRow(Ic.Shield, tr("权限与提醒保障"), tr("提醒不准时、宠物消失看这里")) { Nav.go("perms") }
             Divider()
@@ -338,6 +340,16 @@ fun PetDisplayPage() {
     }
 }
 
+/** 桌面上真正的默认图标：背景、小猫两层叠起来，只露出中间 72/108（各家桌面的遮罩都在这个范围上下） */
+@Composable
+private fun LauncherIconPreview(size: androidx.compose.ui.unit.Dp) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(16.dp))) {
+        listOf(R.mipmap.ic_launcher_background, R.mipmap.ic_launcher_foreground).forEach {
+            Image(painterResource(it), null, Modifier.fillMaxSize().graphicsLayer(scaleX = 1.5f, scaleY = 1.5f))
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun IconPage() {
@@ -357,7 +369,7 @@ fun IconPage() {
                         .clickable { IconSwitcher.apply(ctx, key); toast(tr("已换成「{0}」", label)) }.padding(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (key == "default") Image(painterResource(R.drawable.logo_cat), null, Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)))
+                    if (key == "default") LauncherIconPreview(64.dp)
                     else Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
                         PetSprite(key, "idle", 64.dp)
                     }
@@ -602,7 +614,20 @@ fun PermissionsPage() {
         Text(tr("提醒不准时、宠物突然消失，大多是被手机省电功能关掉了。把下面的都打开就好。"), fontSize = 13.sp, color = P.sub)
         Gap()
         PermissionList(includeOptional = true)
-
+        val ctx = LocalContext.current
+        var seen by remember { mutableStateOf(0) }
+        androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { seen++; onPauseOrDispose {} }
+        val others = remember(seen) { com.mengding.app.logic.A11yWatch.others(ctx) }
+        if (others.isNotEmpty()) {
+            Gap(14.dp)
+            MCard {
+                Text(tr("有程序开着无障碍"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
+                Text(others.joinToString("、"), Modifier.padding(vertical = 4.dp), fontSize = 14.sp, color = P.ink)
+                Text(tr("它能看到屏幕上的字，也能替你点。不认识，或者是别人让你开的，就去关掉。萌叮自己不需要无障碍。"), fontSize = 13.sp, color = P.sub)
+                Gap(8.dp)
+                GhostButton(tr("去看看")) { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
+            }
+        }
     }
 }
 
@@ -630,8 +655,8 @@ fun AboutPage() {
             Gap(8.dp)
             Text(tr("经期预测仅供参考，不构成医疗建议。"), fontSize = 13.sp, color = P.sub)
         }
-        // 卡片之间留够空：奶油风有柔和投影、漫画 / 像素风有硬投影，挨着放会叠在一起
         Gap(14.dp)
+        // 卡片之间留够空：奶油风有柔和投影、漫画 / 像素风有硬投影，挨着放会叠在一起
         UpdateCard()
         if (com.mengding.app.BuildConfig.DEV_TOOLS && com.mengding.app.unity.DevScene.unlocked) { Gap(14.dp); DevSceneCard() }
         Gap(14.dp)
@@ -639,7 +664,7 @@ fun AboutPage() {
             NavRow(Ic.Note, tr("用户服务协议"), tr("使用规则、账号与注销、原创素材版权")) { Nav.go("terms") }
             NavRow(Ic.Lock, tr("隐私政策"), tr("收集哪些信息、权限用途、第三方服务清单")) { Nav.go("policy") }
             NavRow(Ic.Shield, tr("开源许可"), tr("用到的开源项目和素材")) { Nav.go("licenses") }
-            NavRow(Ic.Speech, tr("联系作者"), tr("问题反馈、合作、素材使用许可")) { Nav.go("contact") }
+            NavRow(Ic.Speech, tr("联系作者"), tr("问题反馈、崩溃记录、合作、素材使用许可")) { Nav.go("contact") }
         }
         Spacer(Modifier.height(1.dp))
     }
@@ -784,17 +809,22 @@ fun ThemePage() {
     val toast = toaster()
     val cfg by Store.config.collectAsState()
     PageScaffold(tr("界面主题")) {
+        SectionTitle("语言 / Language")
+        LanguageCard()
         SectionTitle(tr("首页动态背景"))
+        val pack by com.mengding.app.logic.ScenePack.state.collectAsState()
+        val can3d = com.mengding.app.unity.UnityHost.supported
+        val on3d = can3d && cfg.settings.home3d && pack == com.mengding.app.logic.ScenePack.State.Ready
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val on3d = com.mengding.app.unity.UnityHost.supported && cfg.settings.home3d
-            if (com.mengding.app.unity.UnityHost.supported) Pill(tr("特殊场景"), on3d) { setS { it.copy(home3d = true) } }
+            if (can3d) Pill(tr("立体场景"), on3d) { if (pack == com.mengding.app.logic.ScenePack.State.Ready) setS { it.copy(home3d = true) } else ScenePackPanel.open = true }
             (listOf("auto" to tr("自动")) + Scenes.ALL.toList()).forEach { (k, label) ->
                 Pill(label, !on3d && cfg.settings.homeScene == k) { setS { it.copy(homeScene = k, home3d = false) } }
             }
         }
-        // 「特殊场景」只有 HD-2D 一种风格，不再出风格选择；选了特殊场景才出「开启遥控杆」
-        if (com.mengding.app.unity.UnityHost.supported && cfg.settings.home3d) {
+        if (can3d) ScenePackRow()
+        // 立体场景只有 HD-2D 一种风格，不出风格选择；用着立体场景才出「开启遥控杆」
+        if (on3d) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(tr("开启遥控杆"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
@@ -810,7 +840,14 @@ fun ThemePage() {
                 MdSwitch(cfg.settings.minimap, onChange = { on -> setS { it.copy(minimap = on) }; toast(if (on) tr("小地图已开启，在场景左上角") else tr("小地图已关闭")) })
             }
         }
-        StylePicker(cfg.settings.uiStyle)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("节日装扮"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
+                Text(tr("春节、中秋、生日这些日子，首页画框换上节日装饰"), fontSize = 12.sp, color = P.sub)
+            }
+            MdSwitch(cfg.settings.festive, onChange = { on -> setS { it.copy(festive = on) } })
+        }
+        StylePicker()
         SectionTitle(tr("界面主题"))
         Themes.all.forEach { t ->
             val sel = cfg.settings.uiTheme == t.key
@@ -862,7 +899,7 @@ fun MealTimesEditor() {
                 Box(Modifier.weight(1f)) {
                     TimeRow(tr(m.label), m.time) { t -> setMeals { l -> l.toMutableList().also { it[i] = m.copy(time = t) } } }
                 }
-                RoundIcon(Ic.Edit, 30.dp) { renaming = i }
+                RoundIcon(Ic.Edit, 30.dp, tr("改名字")) { renaming = i }
             }
             if (i < meals.lastIndex) Divider()
         }
@@ -898,72 +935,3 @@ fun MealTimesEditor() {
     }
 }
 
-/** 界面风格：弹窗、提示、按钮、开关、输入框、日期时间选择的 4 套画风，每套画一个小弹窗当预览，点「试一下」弹出真的 */
-@Composable
-private fun StylePicker(current: String) {
-    val toast = toaster()
-    var demo by remember { mutableStateOf<String?>(null) }
-    SectionTitle(tr("界面风格"))
-    MdStyles.all.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            row.forEach { st ->
-                val sel = st.key == current
-                androidx.compose.runtime.CompositionLocalProvider(LocalMdStyle provides st) {
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
-                            .border(if (sel) 2.dp else 1.dp, if (sel) P.mint else P.line, RoundedCornerShape(18.dp))
-                            .background(P.cream).clickable { setS { it.copy(uiStyle = st.key) }; toast(tr("已换成「{0}」", st.name)) }
-                            .padding(12.dp),
-                    ) {
-                        // 迷你弹窗
-                        Column(Modifier.fillMaxWidth().padding(end = 5.dp, bottom = 5.dp).mdPanel(strong = true).padding(10.dp)) {
-                            Text(tr("领取奖励？"), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = P.ink)
-                            Gap(6.dp)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                MdSwitch(true, {})
-                                Spacer(Modifier.weight(1f))
-                                MdButton({ demo = st.key }, Modifier.height(30.dp), role = MdRole.SOLID,
-                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
-                                    Text(tr("试一下"), fontSize = 12.sp)
-                                }
-                            }
-                        }
-                        Gap(8.dp)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(st.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = P.ink)
-                            if (sel) { Spacer(Modifier.width(6.dp)); Text(tr("使用中"), fontSize = 11.sp, color = P.mintDeep) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    demo?.let { key ->
-        androidx.compose.runtime.CompositionLocalProvider(LocalMdStyle provides MdStyles.of(key)) {
-            var on by remember { mutableStateOf(true) }
-            var name by remember { mutableStateOf("") }
-            var pickDate by remember { mutableStateOf(false) }
-            MdDialog(
-                onDismissRequest = { demo = null },
-                title = { Text(tr("领取奖励？")) },
-                text = {
-                    Column {
-                        Text(tr("今天的喝水任务完成啦，可以领 20 萌点。"))
-                        Gap(10.dp)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tr("同时提醒明天"), Modifier.weight(1f)); MdSwitch(on, { on = it })
-                        }
-                        Gap(8.dp)
-                        OutlinedTextField(name, { name = it.take(12) }, Modifier.fillMaxWidth(), label = { Text(tr("给奖励起个名字")) },
-                            placeholder = { Text(tr("比如：小鱼干")) }, singleLine = true)
-                        Gap(8.dp)
-                        TextButton({ pickDate = true }) { Text(tr("看看日期选择")) }
-                    }
-                },
-                confirmButton = { TextButton({ demo = null; MdToasts.show(tr("领取成功，萌点 +20")) }) { Text(tr("领取")) } },
-                dismissButton = { TextButton({ demo = null }) { Text(tr("取消")) } },
-            )
-            if (pickDate) DateDialog({ pickDate = false }) { pickDate = false; MdToasts.show(tr("选了 {0}", it)) }
-        }
-    }
-}

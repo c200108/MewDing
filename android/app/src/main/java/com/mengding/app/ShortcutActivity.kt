@@ -28,6 +28,7 @@ class ShortcutActivity : Activity() {
             "com.mengding.app.SC_NEXT" -> Reminders.nextTime()?.let { tr("下一次提醒在 {0}", Time.hm(it)) } ?: tr("接下来没有提醒")
             else -> null
         }
+        com.mengding.app.data.Store.flush()
         msg?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
         finish()
     }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -108,11 +109,11 @@ import java.time.YearMonth
 
 /**
  * 萌叮自绘控件（替换安卓 / Material 原生的弹窗、提示、按钮、开关、输入框、日期时间选择）。
- * 4 套画风，「我的 → 界面主题 → 界面风格」切换，设置字段 settings.uiStyle：
+ * 4 套画风，「我的 → 界面主题 → 界面风格」切换，设置字段 settings.uiStyle，要用萌点买（清新线条免费，logic/StyleShop.kt）：
  *   奶油气泡 cream：白奶油面，下沿一层饼干色厚边，按钮像带高光的软糖，弹窗下面带两颗小气泡尾巴
  *   漫画贴纸 comic：手画感的粗墨线、实心硬投影、角上有网点，标题像斜贴的黄色贴纸，右上角爆炸星
- *   清新线条 line：大留白、暖灰细线，按钮的色块和线框错开一点（像套色没对准），弹窗顶上探出一对线条猫耳朵
- *   像素游戏 pixel（新装默认）：RPG 对话框，包角木框 + 羊皮纸底（深色模式是夜蓝底），硬投影、▶ 光标；木框和像素图标在 PixelArt.kt
+ *   清新线条 line（默认）：大留白、暖灰细线，按钮的色块和线框错开一点（像套色没对准），弹窗顶上探出一对线条猫耳朵
+ *   像素游戏 pixel：RPG 对话框，包角木框 + 羊皮纸底（深色模式是夜蓝底），硬投影、▶ 光标；木框和像素图标在 PixelArt.kt
  * 面板、按钮、开关这些要随内容伸缩的部件用代码画（照 美术/UI重构/<风格>/X_图1~4 素材表取色和造型，任意尺寸都清晰）；
  * 前三种风格的图标在 StyleArt.kt，底板、相框、底栏在 StyleParts.kt；素材表里裁出来的插画（空状态小猫、提示条宠物头像）放在 res/drawable-nodpi/md_<风格>_*.webp，见 MdArt。
  * 同包里的 AlertDialog / TextButton / OutlinedTextField 同名函数让旧代码去掉 material3 的 import 就自动换成这套。
@@ -268,7 +269,8 @@ fun MdButton(
     val print = k == MdKind.LINE && (role == MdRole.SOLID || role == MdRole.PRIMARY)   // 色块和线框错开，按下去对齐
     val candyLip = creamTone(bg).lip.let { if (role == MdRole.SOLID) lerp(bg, Color.Black, if (enabled) .2f else .1f) else if (role == MdRole.PRIMARY) lerp(bg, p.mint, if (dark) .3f else .42f) else if (dark) lerp(bg, Color.Black, .3f) else Color(0xFFE6D0B2) }
     val penLine = penInk()
-    Row(
+    // 能不能点一变就整个重建：下面的修饰链会多一层少一层，接着用旧的话底板会漏画
+    androidx.compose.runtime.key(enabled) { Row(
         modifier
             // 按下缩小、松开回弹（所有风格）；漫画 / 像素再往右下压一下，像按进去
             .mdPressScale(press)
@@ -302,7 +304,7 @@ fun MdButton(
             LocalContentColor provides fg,
             LocalTextStyle provides LocalTextStyle.current.copy(color = Color.Unspecified, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
         ) { content() }
-    }
+    } }
 }
 
 /** 悬浮按钮：奶油是带光泽的圆、漫画是粗描边加硬投影、线条是描边圆加猫耳、像素是切角金币块 */
@@ -391,6 +393,7 @@ fun MdDialog(
     val p = P
     val maxH = LocalConfiguration.current.screenHeightDp.dp * 0.82f
     Dialog(onDismissRequest, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = dismissOnOutside, decorFitsSystemWindows = false)) {
+        if (LocalSensitive.current) GuardWindow()
         // 背后压暗（线条风浅一点）
         val view = androidx.compose.ui.platform.LocalView.current
         androidx.compose.runtime.SideEffect {
@@ -742,7 +745,7 @@ fun MdSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = t
                 MdKind.PIXEL -> Modifier.border(2.dp, WoodDark, shape)
                 else -> Modifier
             })
-            .clickable(enabled = enabled, role = Role.Switch) { onChange(!checked) },
+            .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
     ) {
         Box(
             Modifier.offset(x = x, y = pad).size(thumb)

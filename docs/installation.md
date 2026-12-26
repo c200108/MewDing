@@ -4,7 +4,7 @@
 
 - Android 10 或更高版本
 - 64 位 ARM 处理器（arm64-v8a），近几年的手机基本都是
-- 安装包约 61 MB，安装时请预留 300 MB 以上空间
+- 安装包约 42 MB，立体场景另外下载，约 21 MB，安装时请预留 300 MB 以上空间
 
 模拟器和 x86 平板不在支持范围内。
 
@@ -31,18 +31,18 @@ GitHub 连不上时，应用会改从 CDN 和公共加速镜像获取更新。�
 
 ```powershell
 # Windows
-Get-FileHash .\MewDing-1.1.1.apk -Algorithm SHA256
+Get-FileHash .\MewDing-1.3.0.apk -Algorithm SHA256
 ```
 
 ```bash
 # macOS 用 shasum -a 256，Linux 用 sha256sum
-sha256sum MewDing-1.1.1.apk
+sha256sum MewDing-1.3.0.apk
 ```
 
 **核对签名证书**：需要 Android SDK 的 `apksigner`。
 
 ```bash
-apksigner verify --print-certs MewDing-1.1.1.apk
+apksigner verify --print-certs MewDing-1.3.0.apk
 ```
 
 证书的 SHA-256 应为 `1ab8c1775ccc0bf3cfb683b8a22382bdc260a48e9cb452f2a2c28c21516ea57f`。

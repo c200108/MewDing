@@ -24,7 +24,7 @@ class DrinkTile : TileService() {
     override fun onClick() {
         // 还没同意协议、没走完引导：不记数据，打开 App
         if (!Consent.allowsBackground(this) || !Store.cfg.profile.onboarded) { openApp(); return }
-        val msg = Actions.drink(this).let { if (Store.saveFailed.value) com.mengding.app.ui.SAVE_FAILED else it }
+        val msg = Actions.drink(this).also { Store.flush() }.let { if (Store.saveFailed.value) com.mengding.app.ui.SAVE_FAILED else it }
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         refresh()
     }

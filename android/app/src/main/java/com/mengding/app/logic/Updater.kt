@@ -69,7 +69,7 @@ object Updater {
 
     private fun dir(ctx: Context) = File(ctx.cacheDir, "update").also { it.mkdirs() }
 
-    private fun open(url: String, range: Long = 0): HttpURLConnection {
+    internal fun open(url: String, range: Long = 0): HttpURLConnection {
         // 自己处理跳转：GitHub 附件会 302 到另一个域名，自动跳转时 Range 头不一定带过去
         var u = url
         repeat(6) {

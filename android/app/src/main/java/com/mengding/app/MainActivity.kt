@@ -48,17 +48,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(i: Intent?) {
+        if (i?.action == "android.intent.action.VIEW_PERMISSION_USAGE") { Nav.stack.clear(); Nav.go("policy"); return }
         i?.getStringExtra("tab")?.let {
             Nav.stack.clear()
-            if (it in setOf("notes", "games", "room")) { Nav.tab = "home"; Nav.go(it) } else Nav.tab = it
+            if (it in setOf("notes", "games", "room", "focus", "soothe")) { Nav.tab = "home"; Nav.go(it) } else Nav.tab = it
         }
+        i?.getStringExtra("shop")?.let { Nav.shopCategory = it }
         i?.getStringExtra("note")?.let { if (Store.notesNow.notes.any { n -> n.id == it }) Nav.stack.add("note:$it") }
     }
 
     override fun onResume() {
         super.onResume()
         // 存储满时没存上的记录：清出空间回来就补存
-        Store.retrySave()
+        if (Store.saveFailed.value) Store.retrySave()
         if (com.mengding.app.logic.Consent.allowsBackground(this)) Store.update { PetSim.simulate(it, Time.now()) }
         // 打开 App 时，之前"收起"的悬浮宠物恢复显示
         if (FloatingPet.hiddenByUser) { FloatingPet.hiddenByUser = false; PetService.instance?.applySettings() }
@@ -76,6 +78,12 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         pausedAt = Time.now()
         UnityHost.onActivityPause()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Store.flush()   // 退到后台，进程随时可能被系统收走：没写完的先写完
+        if (Store.saveFailed.value) Store.retrySave()   // 之前没存上的，走之前再试一次
     }
 
     // 首页 3D 小屋需要知道窗口焦点、屏幕配置和内存紧张

@@ -176,9 +176,9 @@ internal fun Modifier.offPrint(shape: Shape, tint: Color, ink: Color, d: Dp = 2.
 /** 相框里面那圈的圆角 */
 internal fun stageInnerRadius(k: MdKind): Dp = when (k) { MdKind.COMIC -> 8.dp; MdKind.LINE -> 3.dp; else -> 18.dp }
 
-/** 相框外圈（画在场景下面），线条风的胶带画在场景上面 */
+/** 相框外圈（画在场景下面），线条风的胶带画在场景上面；节日装饰挂在同样的角上，那天就不贴胶带 */
 @Composable
-internal fun Modifier.stageFrame(): Modifier {
+internal fun Modifier.stageFrame(tape: Boolean = true): Modifier {
     val dark = isSystemInDarkTheme()
     return when (Md.kind) {
         MdKind.COMIC -> {
@@ -187,7 +187,7 @@ internal fun Modifier.stageFrame(): Modifier {
         }
         MdKind.LINE -> {
             val ink = penInk(); val tint = penTint(a = .5f); val shape = RoundedCornerShape(6.dp)
-            this.drawWithContent { drawContent(); washiTape(tint, Color.White) }.clip(shape).background(if (dark) P.card else Color.White).border(1.1.dp, ink.copy(alpha = .75f), shape)
+            this.drawWithContent { drawContent(); if (tape) washiTape(tint, Color.White) }.clip(shape).background(if (dark) P.card else Color.White).border(1.1.dp, ink.copy(alpha = .75f), shape)
         }
         else -> this.drawWithCache {
             // 花边饼干：一圈小圆弧，下沿颜色深一点，每个圆弧里扎一个小孔

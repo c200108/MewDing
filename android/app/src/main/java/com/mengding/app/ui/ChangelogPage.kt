@@ -45,6 +45,9 @@ fun ChangelogPage() {
     }
 }
 
+/** 换了版本但没有说明可弹（test1 升 test2、这一版没写日志）：直接记下新版本号，风格、立体场景的弹窗都等它 */
+internal fun nothingToShow(log: List<Changelog.Entry>, now: String, seen: String) = seen != now && Changelog.toShow(log, now, seen, true) == null
+
 /** 更新后第一次打开，弹一次这一版更新了什么 */
 @Composable
 fun WhatsNewDialog() {
@@ -59,7 +62,9 @@ fun WhatsNewDialog() {
     if (!onboarded || cfg.seenVersion == now) return
     // 数据恢复的提示、徽章动画先放完
     if (damage != null || BadgeFx.queue.isNotEmpty()) return
-    val e = remember(cfg.seenVersion) { Changelog.toShow(Changelog.load(ctx), now, cfg.seenVersion, true) } ?: return
+    val log = remember { Changelog.load(ctx) }
+    if (nothingToShow(log, now, cfg.seenVersion)) { LaunchedEffect(now) { seen() }; return }
+    val e = Changelog.toShow(log, now, cfg.seenVersion, true) ?: return
     MdDialog(
         onDismissRequest = { seen() },
         title = { Text(tr("{0} 更新内容", e.version)) },

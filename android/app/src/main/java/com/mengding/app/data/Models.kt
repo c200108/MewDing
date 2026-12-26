@@ -83,8 +83,8 @@ data class Settings(
     val phrases: List<String> = DEFAULT_PHRASES,
     /** 界面主题，见 ui/Themes.kt */
     val uiTheme: String = "classic",
-    /** 弹窗、提示、按钮、开关等控件的画风：cream 奶油气泡 / comic 漫画贴纸 / line 清新线条 / pixel 像素游戏（ui/Md.kt）。5.0.2 起新装默认像素，老用户存着自己选的，不受影响 */
-    val uiStyle: String = "pixel",
+    /** 弹窗、提示、按钮、开关等控件的画风：cream 奶油气泡 / comic 漫画贴纸 / line 清新线条 / pixel 像素游戏（ui/Md.kt）。存的一定是买过的（logic/StyleShop.kt），正在试用的看 ui/StyleTrial */
+    val uiStyle: String = "line",
     /** 饭点时桌面宠物冒气泡提醒（点气泡就记这一餐） */
     val mealBubble: Boolean = true,
     /** 桌面宠物怎么跑：off 不跑；cross 横穿屏幕；edges 绕屏幕四条边跑 */
@@ -111,8 +111,10 @@ data class Settings(
     val localWeather: Boolean = false,
     /** 首页动态背景（2D）：auto = 按时间 / 天气 / 节日自动换，否则固定某个场景（ui/LiveScene.kt 的 Scenes.ALL） */
     val homeScene: String = "auto",
-    /** 首页用 3D 小屋（Unity）；关掉或手机不支持时用上面的 2D 场景。新字段，老用户升级后也默认打开 */
+    /** 首页用 3D 小屋（Unity）；关掉或手机不支持时用上面的 2D 场景。老存档没有这个字段的当作打开（以前默认就是开的）；1.2.0 起新装的默认关，见 Store.fresh */
     val home3d: Boolean = true,
+    /** 立体场景资源包问到第几版了（ScenePackInfo.VERSION）：每一版只在首页问一次要不要下载 */
+    val sceneAsked: Int = 0,
     /** 特殊场景（Unity 首页）的风格：只剩 hd2d（4.0.13 删了 voxel 微体素，老设置读入时由 Store.migrateConfig 换成 hd2d） */
     val sceneStyle: String = "hd2d",
     /** 特殊场景里显示 360° 遥控杆，拖动控制带出门的宠物行走（我的 → 界面主题 → 首页动态背景 → 特殊场景下的开关；默认关） */
@@ -123,6 +125,10 @@ data class Settings(
     val bubbleStyle: String = "cream",
     /** 已经看过的新手轻提示（按页面记：home / notes / shop / games / room / floating） */
     val tipsSeen: List<String> = emptyList(),
+    /** 读取系统「健康数据共享」里的睡眠和步数（默认关，logic/HealthData.kt） */
+    val healthData: Boolean = false,
+    /** 节日里首页画框换装饰、宠物说一句祝福、送限定服装 */
+    val festive: Boolean = true,
     /** 自启动、后台锁定没有接口能查，只能用户去系统页设好后自己打勾 */
     val autostartChecked: Boolean = false,
 )
@@ -188,6 +194,8 @@ data class Daily(
     val notes: Int = 0,
     val feeds: Int = 0,
     val customs: Int = 0,
+    /** 今天完整陪完几次专注（前 4 次有萌点，logic/Focus.kt） */
+    val focusDone: Int = 0,
 )
 
 @Serializable
@@ -236,6 +244,18 @@ data class PetMemory(
     val title: String = "", val worn: List<String> = emptyList(),
 )
 
+/** 一次专注：从 startAt 到 endAt，共 minutes 分钟 */
+@Serializable
+data class FocusRun(val startAt: Long, val endAt: Long, val minutes: Int)
+
+/** 图鉴：found 每样捡到过几个；taken 今天捡过哪几处（场景:第几处）；pts 今天从图鉴得了多少萌点 */
+@Serializable
+data class DexState(val found: Map<String, Int> = emptyMap(), val day: String = "", val taken: List<String> = emptyList(), val pts: Int = 0)
+
+/** 用萌点买的界面风格（清新线条免费，不用记）。trials：trialDay 那天每种试用了几次；notice：要不要弹一次「搬进商店了」 */
+@Serializable
+data class StyleOwn(val owned: List<String> = emptyList(), val trialDay: String = "", val trials: Map<String, Int> = emptyMap(), val notice: Boolean = false)
+
 @Serializable
 data class ConfigState(
     val profile: Profile = Profile(),
@@ -257,8 +277,16 @@ data class ConfigState(
     val backupAskAt: Long = 0,
     /** 回忆相册 */
     val album: List<PetMemory> = emptyList(),
+    /** 图鉴小玩法（logic/Dex.kt） */
+    val dex: DexState = DexState(),
+    /** 正在进行的专注；null = 没在专注 */
+    val focus: FocusRun? = null,
     /** 看过（或装的时候就是）哪一版的更新日志；和现在的版本不同就弹一次「更新了什么」 */
     val seenVersion: String = "",
+    /** 界面风格买了哪些；null = 1.2.0 之前的存档，读入时由 StyleShop.migrate 补上 */
+    val styleShop: StyleOwn? = null,
+    /** 宠物哪一天说过节日祝福（一天只说一次） */
+    val festiveSaid: String = "",
 )
 
 // ---------------- 个人敏感数据 ----------------
@@ -291,6 +319,10 @@ data class CarePerson(
     val length: Int = 5,
 )
 
+/** 一天一条心情。mood 是 logic/Moods.kt 里的代号，不是分数 */
+@Serializable
+data class MoodLog(val day: String, val mood: String, val text: String = "", val t: Long = 0)
+
 @Serializable
 data class PrivateState(
     val water: List<WaterLog> = emptyList(),
@@ -303,6 +335,8 @@ data class PrivateState(
     /** 自定义提醒（吃药、久坐、护眼、护肤……）和它们的完成 / 跳过记录 */
     val customs: List<CustomReminder> = emptyList(),
     val customLog: List<CustomLog> = emptyList(),
+    /** 每日心情 */
+    val moods: List<MoodLog> = emptyList(),
 )
 
 /**
@@ -374,7 +408,7 @@ enum class Repeat(val label: String) {
 }
 
 @Serializable
-enum class RemindMode(val label: String) { BUBBLE(tr("仅弹气泡")), BUBBLE_SOUND(tr("气泡 + 叫声 + 震动")) }
+enum class RemindMode(val label: String) { BUBBLE(tr("仅弹气泡")), BUBBLE_SOUND(tr("气泡 + 铃声 + 震动")) }
 
 @Serializable
 data class NoteReminder(

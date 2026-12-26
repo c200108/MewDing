@@ -174,6 +174,10 @@ object Ic {
         moveTo(19f, 15.5f); curveTo(19f, 17f, 17.9f, 18f, 16.5f, 18f); curveTo(15.1f, 18f, 14f, 17f, 14f, 15.5f)
         curveTo(14f, 14f, 15.1f, 13f, 16.5f, 13f); curveTo(17.9f, 13f, 19f, 14f, 19f, 15.5f)
     }
+    val Camera = icon("camera") {
+        moveTo(3.5f, 8f); lineTo(8f, 8f); lineTo(9.5f, 5.5f); lineTo(14.5f, 5.5f); lineTo(16f, 8f); lineTo(20.5f, 8f); lineTo(20.5f, 19f); lineTo(3.5f, 19f); close()
+        moveTo(15.5f, 13.2f); curveTo(15.5f, 17.8f, 8.5f, 17.8f, 8.5f, 13.2f); curveTo(8.5f, 8.7f, 15.5f, 8.7f, 15.5f, 13.2f)
+    }
     val Image = icon("image") {
         moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(4f, 19f); close()
         moveTo(4f, 16f); lineTo(9f, 11f); lineTo(13f, 15f); lineTo(15.5f, 12.5f); lineTo(20f, 17f)

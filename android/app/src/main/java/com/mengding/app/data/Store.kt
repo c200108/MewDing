@@ -15,12 +15,15 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** 本地存储。所有读写都在主进程里，文件很小，直接同步写。 */
+/** 本地存储。改动先进内存，界面马上看到；写文件交给后台线程（[BackgroundSaver]），要确保写完时调 [flush]。 */
 object Store {
+    /** 新装的空存档：带上 styleShop，和老存档区分开；首页先用像素场景，立体场景要另外下载 */
+    fun fresh() = ConfigState(styleShop = StyleOwn(), settings = Settings(home3d = false))
+
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private lateinit var dir: File
-    private val _config = MutableStateFlow(ConfigState())
+    private val _config = MutableStateFlow(fresh())
     private val _private = MutableStateFlow(PrivateState())
     private val _notes = MutableStateFlow(NotesState())
     val notes: StateFlow<NotesState> = _notes
@@ -102,22 +105,24 @@ object Store {
         write("private.bin")
     }
 
-    /** 老版本设置升级：4.0.13 删了首页「微体素」风格，存的是 voxel（或别的旧值）的一律换成 HD-2D */
-    fun migrateConfig(c: ConfigState): ConfigState =
-        if (c.settings.sceneStyle == "hd2d") c else c.copy(settings = c.settings.copy(sceneStyle = "hd2d"))
+    /** 老版本设置升级：4.0.13 删了首页「微体素」风格，存的是 voxel（或别的旧值）的一律换成 HD-2D；1.2.0 界面风格改成用萌点买 */
+    fun migrateConfig(c: ConfigState): ConfigState = com.mengding.app.logic.StyleShop.migrate(
+        if (c.settings.sceneStyle == "hd2d") c else c.copy(settings = c.settings.copy(sceneStyle = "hd2d")))
 
     /** 注销账号：内存里的数据全部换回默认值（文件由 AccountEraser 删） */
     @Synchronized
     fun resetMemory() {
-        _config.value = ConfigState()
+        _config.value = fresh()
         _private.value = PrivateState()
         _notes.value = NotesState()
         _damage.value = null
-        queue.clear()
-        _saveFailed.value = false
+        saver.clear()
     }
 
-    private val queue = SaveQueue({ name, bytes -> SafeFile(dir, name).write(bytes) }, ::encode)
+    private val saver = BackgroundSaver(
+        SaveQueue({ name, bytes -> SafeFile(dir, name).write(bytes) }, ::encode),
+        java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "store") },
+    ) { failed -> _saveFailed.value = failed }
 
     private fun encode(name: String): ByteArray = when (name) {
         "config.json" -> json.encodeToString(ConfigState.serializer(), cfg).toByteArray()
@@ -125,18 +130,13 @@ object Store {
         else -> Crypto.encrypt(json.encodeToString(NotesState.serializer(), notesNow).toByteArray())
     }
 
-    private fun write(name: String) {
-        queue.write(name, encode(name))
-        _saveFailed.value = queue.failed
-    }
+    private fun write(name: String) = saver.mark(name)
+
+    /** 等改动都写进手机再返回（退到后台、通知和小组件打卡、闪退时）。一般几十毫秒，平时点按钮不要调 */
+    fun flush() = saver.flush()
 
     /** 把没存上的再存一次（回到 App、点首页提示时）；返回现在是不是都存上了 */
-    @Synchronized
-    fun retrySave(): Boolean {
-        if (queue.failed) queue.retry()
-        _saveFailed.value = queue.failed
-        return !queue.failed
-    }
+    fun retrySave(): Boolean = saver.retry()
 }
 
 /** 用安卓系统密钥库里的 AES 密钥加密，密钥拿不出手机。 */

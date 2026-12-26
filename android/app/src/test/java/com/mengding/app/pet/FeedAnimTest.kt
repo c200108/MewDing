@@ -36,7 +36,7 @@ class FeedAnimTest {
         val hold = meta.substringAfter("\"hold\"").substringBefore("\"paws_rows\"")
         pets.forEach { p ->
             assertTrue("$p 没有捧食物锚点", hold.contains("\"$p\""))
-            assertTrue("$p 没有爪子层", File(assets, "pets/paws/$p.png").exists())
+            assertTrue("$p 没有爪子层", File(assets, "pets/paws/$p.webp").exists())
         }
         assertTrue(meta.contains("\"paws_rows\"") && meta.substringAfter("\"paws_rows\"").substringBefore("]").let { "\"eat\"" in it && "\"drink\"" in it })
     }

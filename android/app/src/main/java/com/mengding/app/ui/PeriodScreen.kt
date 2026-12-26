@@ -94,10 +94,10 @@ private fun MyPeriod(showOvulation: Boolean) {
     Gap()
     MCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(Ic.Back) { month = month.minusMonths(1) }
+            RoundIcon(Ic.Back, desc = tr("上个月")) { month = month.minusMonths(1) }
             Text(tr("{0} 年 {1} 月", month.year, month.monthValue), Modifier.weight(1f), fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold, color = P.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            RoundIcon(Ic.Next) { month = month.plusMonths(1) }
+            RoundIcon(Ic.Next, desc = tr("下个月")) { month = month.plusMonths(1) }
         }
         Gap(10.dp)
         Row(Modifier.fillMaxWidth()) {

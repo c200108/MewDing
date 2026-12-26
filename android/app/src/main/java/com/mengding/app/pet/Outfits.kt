@@ -10,12 +10,14 @@ import org.json.JSONArray
 /**
  * 宠物服装（换装商店 / 衣柜）。
  *   assets/outfits/<key>_icon.png        32×32 像素商店图标（最早 10 件：美术/商店服装/make_pixel.py；5.1.0 的 30 件：美术/商店新品/outfit_icons.py）
- *   assets/pets/wear/<宠物>__<key>.png   穿在这只宠物身上的"差异层"精灵图（美术/像素宠物/outfit_draw.py、美术/商店新品/outfit_new.py）
+ *   assets/pets/wear/<宠物>__<key>.webp  穿在这只宠物身上的"差异层"精灵图（美术/像素宠物/outfit_draw.py、美术/商店新品/outfit_new.py）
  * 穿戴不是贴图：差异层是按宠物身形真正画上去的结果（帽子压住头顶、耳朵钻出来、披风在背后被身体挡住……），
  * 叠在宠物精灵图上面就是穿好的样子。每个分类同一时间只能穿一件，多件按 LAYER_ORDER 叠。
  */
 object Outfits {
-    data class Item(val key: String, val name: String, val price: Int, val category: String)
+    data class Item(val key: String, val name: String, val price: Int, val category: String,
+        /** 节日限定：logic/Festive.kt 的代号，只在那几天免费送，商店里不卖 */
+        val festival: String? = null)
 
     /** 分类，也是叠放顺序：后面的盖住前面的（帽子最上面） */
     val CATEGORIES = listOf("背饰", "衣服", "颈饰", "眼镜", "发饰", "帽子")
@@ -29,7 +31,7 @@ object Outfits {
             val arr = JSONArray(ctx.assets.open("outfits/outfits.json").bufferedReader().readText())
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
-                items += Item(o.getString("key"), tr(o.getString("name")), o.getInt("price"), o.optString("category", "帽子"))
+                items += Item(o.getString("key"), tr(o.getString("name")), o.getInt("price"), o.optString("category", "帽子"), o.optString("festival").ifEmpty { null })
             }
         }
         return items

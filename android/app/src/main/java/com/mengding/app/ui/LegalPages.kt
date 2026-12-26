@@ -201,18 +201,18 @@ private fun TermsSection(title: String, lines: List<String>) {
 
 /** 闪退记录：先看内容，再由用户自己选发给谁 */
 @Composable
-private fun CrashLogCard() {
+fun CrashLogCard() {
     val ctx = LocalContext.current
     var report by remember { mutableStateOf<String?>(null) }
     MCard(padding = 12.dp) {
-        NavRow(Ic.Shield, tr("导出闪退记录"), tr("闪退时的代码位置只存在这台手机上，不会自动发送")) {
+        NavRow(Ic.Shield, tr("崩溃记录"), tr("查看、导出或清空。只存在这台手机上，不会自动发送")) {
             report = com.mengding.app.logic.CrashLog.report(ctx) ?: run { MdToasts.show(tr("没有闪退记录，真好")); null }
         }
     }
     report?.let { text ->
         AlertDialog(
             onDismissRequest = { report = null },
-            title = { Text(tr("闪退记录")) },
+            title = { Text(tr("崩溃记录")) },
             text = {
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                     Text(tr("里面有手机型号、系统版本、闪退时间和代码位置，没有你的记录和便签。"), fontSize = 13.sp, color = P.sub)
@@ -228,7 +228,10 @@ private fun CrashLogCard() {
                     report = null
                 }) { Text(tr("选择发给谁")) }
             },
-            dismissButton = { TextButton({ report = null }) { Text(tr("取消")) } },
+            dismissButton = {
+                TextButton({ com.mengding.app.logic.CrashLog.clear(ctx); report = null; MdToasts.show(tr("已经清空")) }) { Text(tr("清空")) }
+                TextButton({ report = null }) { Text(tr("取消")) }
+            },
         )
     }
 }

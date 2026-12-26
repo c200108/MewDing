@@ -48,7 +48,7 @@ import com.mengding.app.logic.Period
 /** 简单的页面导航：底部 5 个标签 + 一个子页面栈 */
 object Nav {
     var tab by mutableStateOf("home")
-    /** 商店标签页当前分类：food / drink / outfit / game（首页快捷按钮会改它） */
+    /** 商店标签页当前分类：food / drink / outfit / game / style（首页快捷按钮会改它） */
     var shopCategory by mutableStateOf("food")
     val stack = mutableStateListOf<String>()
     fun go(page: String) { stack.add(page) }
@@ -72,16 +72,21 @@ fun AppRoot(act: MainActivity) {
             // 合规：首次启动 / 协议更新先弹协议，同意之前什么都不做
             needConsent -> if (!splash) ConsentGate(act)
             !cfg.profile.onboarded -> Onboarding()
-            cfg.settings.privacyLock && !act.unlocked -> LockScreen { act.authenticate() }
+            cfg.settings.privacyLock && !act.unlocked -> Sensitive { LockScreen { act.authenticate() } }
             else -> Main()
         }
         // 解锁徽章的大徽章动画盖在最上面（启动页放完之后）
         if (!splash && !needConsent && cfg.profile.onboarded) { CoachLayer(); BadgeUnlockLayer() }
+        if (!splash) NotOfficialDialog()
         if (!splash && !needConsent) DamageDialog()
-        if (!splash && !needConsent && (!cfg.settings.privacyLock || act.unlocked)) WhatsNewDialog()
+        if (!splash && !needConsent && (!cfg.settings.privacyLock || act.unlocked)) { WhatsNewDialog(); StyleNoticeDialog(); ScenePackDialog() }
         val saveFailed by Store.saveFailed.collectAsState()
-        // 打卡的提示自己会说明（toastRecord），不盖掉它
-        LaunchedEffect(saveFailed) { if (saveFailed && MdToasts.current.value?.top != true) MdToasts.show(SAVE_FAILED) }
+        // 保存在后台做，结果晚一点才到：打卡提示还挂着就换成实话，「撤销」照样能点
+        LaunchedEffect(saveFailed) {
+            if (!saveFailed) return@LaunchedEffect
+            val m = MdToasts.current.value
+            if (m?.top == true && m.action != null) MdToasts.current.value = m.copy(text = SAVE_FAILED) else MdToasts.show(SAVE_FAILED)
+        }
         MdToastHost()
         if (splash) SplashScreen { splashDone = true; splash = false }
     }
@@ -137,11 +142,11 @@ private fun Main() {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val page = Nav.stack.lastOrNull()
-            if (page != null) SubPage(page)
+            if (page != null) { if (sensitivePage(page)) Sensitive { SubPage(page) } else SubPage(page) }
             else when (Nav.tab) {
                 "home" -> HomeScreen()
                 "room" -> RoomScreen()
-                "period" -> PeriodScreen()
+                "period" -> Sensitive { PeriodScreen() }
                 "notes" -> NotesScreen()
                 "games" -> GamesScreen()
                 "shop" -> ShopScreen()
@@ -156,6 +161,9 @@ private fun Main() {
         }
     }
 }
+
+/** 里面有健康记录、密码或者删了找不回来的操作（见 Guard.kt） */
+private fun sensitivePage(page: String) = page in setOf("privacy", "erase", "care", "records", "report", "stats", "profile", "mood", "healthdata")
 
 /** 子页面统一的标题栏 + 可滚动内容 */
 @Composable
@@ -201,7 +209,6 @@ private fun SubPage(page: String) {
         page == "contact" -> ContactPage()
         page == "adopt" -> AdoptPage()
         page == "font" -> FontPage()
-        page == "lang" -> LanguagePage()
         page == "room" -> RoomScreen()
         page == "notes" -> NotesScreen()
         page == "games" -> GamesScreen()
@@ -214,6 +221,11 @@ private fun SubPage(page: String) {
         page == "game_link" -> LinkGamePage()
         page == "speech" -> SpeechPage()
         page == "health" -> HealthPage()
+        page == "mood" -> MoodPage()
+        page == "dex" -> DexPage()
+        page == "healthdata" -> HealthDataPage()
+        page == "focus" -> FocusPage()
+        page == "soothe" -> SoothePage()
         page == "customs" -> CustomRemindersPage()
         page.startsWith("customlog:") -> CustomHistoryPage(page.removePrefix("customlog:"))
         page.startsWith("album:") -> AlbumPage(page.removePrefix("album:"))

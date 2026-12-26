@@ -117,7 +117,7 @@ Five colour themes, four interface styles, dark mode, and 11 optional fonts.
 </p>
 
 - **Requirements**: Android 10 or later on a 64-bit ARM device
-- **Download size**: About 72 MB
+- **Download size**: About 42 MB, plus about 21 MB for the optional 3D scenes
 - **Where to get it**: Only from [Releases](https://github.com/c200108/MewDing/releases) in this repository. MewDing is not on any app store yet
 
 1. Download `MewDing-<version>.apk` from [Releases](https://github.com/c200108/MewDing/releases/latest).

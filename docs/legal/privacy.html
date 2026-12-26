@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<!-- 协议版本 4（与 App 内 Consent.CURRENT_VERSION 对应）。修改本政策时：改更新日期 + 版本号 +1，老用户会再次看到同意弹窗。
+<!-- 协议版本 5（与 App 内 Consent.CURRENT_VERSION 对应）。修改本政策时：改更新日期 + 版本号 +1，老用户会再次看到同意弹窗。
      以后每次接入新的第三方服务或 SDK，都要补进第十三节。 -->
 <title>萌叮隐私政策</title>
 <style>
@@ -36,7 +36,7 @@ strong{font-weight:700}
 <body>
 <main>
 <h1>萌叮隐私政策</h1>
-<p class="date">发布日期：2026 年 11 月 7 日<br>更新日期：2026 年 12 月 24 日<br>生效日期：2026 年 11 月 8 日</p>
+<p class="date">发布日期：2026 年 11 月 7 日<br>更新日期：2026 年 12 月 25 日<br>生效日期：2026 年 12 月 25 日</p>
 
 <div class="box">
 <p><strong>适用范围：</strong>本政策适用于「萌叮」Android 应用（包名 com.mengding.app，以下简称「萌叮」或「本应用」）。</p>
@@ -68,6 +68,8 @@ strong{font-weight:700}
 <ol>
 <li><strong>个人资料：</strong>昵称、性别、生日、体重、起床和睡觉时间、三餐时间。用于称呼你、决定是否显示经期功能、计算每日喝水目标、安排提醒时间。</li>
 <li><strong>健康记录：</strong>喝水、吃饭、睡觉记录；<strong>经期日期（属于敏感个人信息，只有你主动标记才会产生）</strong>。用于统计、提醒和经期预测。经期预测仅供参考，不构成医疗建议。</li>
+<li><strong>每日心情：</strong>你选的表情和写的一句话。只用来给你自己看心情日历，不打分、不分析。</li>
+<li><strong>系统「健康数据共享」（Health Connect，默认关闭）：</strong>只有你打开开关并在系统弹窗里授权后，萌叮才读取最近 8 天的睡眠起止时间和当天步数，<strong>只读不写</strong>。睡眠由你逐条确认后才存成记录；步数只用来当场显示，不保存。</li>
 <li><strong>便签内容：</strong>文字、图片、录音、视频。用于便签显示和便签提醒。图片和视频通过系统「照片选择器」由你逐个挑选，<strong>萌叮不需要、也不申请存储或相册权限</strong>，看不到相册里的其他内容。</li>
 <li><strong>提醒与宠物数据：</strong>自定义提醒（吃药、久坐等）及完成记录、「关心 TA」里你填写的称呼和提醒时间、宠物、萌点、成就、小游戏成绩、各项设置。用于软件基本功能。</li>
 </ol>
@@ -80,14 +82,16 @@ strong{font-weight:700}
 <li><strong>精确闹钟（SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM）：</strong>让提醒在你设定的时间准时响起。安装即有；Android 12～13 上可在系统设置中关闭，关闭后提醒可能延迟。</li>
 <li><strong>悬浮窗 / 显示在其他应用上层（SYSTEM_ALERT_WINDOW）：</strong>桌面悬浮宠物。只在你打开「桌面悬浮宠物」时引导你去系统设置开启。</li>
 <li><strong>身体活动识别（ACTIVITY_RECOGNITION）：</strong>「陪我走路」通过手机计步传感器统计步数，只计数，不记录位置和轨迹。打开该功能时申请。</li>
+<li><strong>读取睡眠、步数（health.READ_SLEEP / health.READ_STEPS）：</strong>「健康数据共享」。只在 Android 14 及以上、你打开该功能时申请，可随时在系统设置里撤回。</li>
 <li><strong>大致位置（ACCESS_COARSE_LOCATION）：</strong>仅用于「本地天气」。坐标只保留两位小数（约 1 公里精度），发送给 Open-Meteo 天气服务查询天气，<strong>萌叮不保存坐标</strong>。不申请精确位置，也不在后台获取位置。打开「本地天气」时申请。</li>
 <li><strong>麦克风（RECORD_AUDIO）：</strong>便签录音。第一次在便签里录音时申请，录音只保存在本机。</li>
 <li><strong>安装未知应用（REQUEST_INSTALL_PACKAGES）：</strong>在「关于萌叮 → 检查更新」下载新版后发起安装，系统还会再让你确认一次。只在你点「下载并更新」时引导开启。</li>
+<li><strong>前台服务 · 媒体播放（FOREGROUND_SERVICE_MEDIA_PLAYBACK）：</strong>「睡前陪伴」锁屏后接着放环境声，到时间或你点停止就结束。声音由手机现场算出来，不录音、不联网。</li>
 <li><strong>前台服务（FOREGROUND_SERVICE / FOREGROUND_SERVICE_SPECIAL_USE）：</strong>让通知栏宠物、桌面悬浮宠物、计步在后台持续运行。只在你打开这些开关后运行，全部关闭即停止。</li>
 <li><strong>开机自启（RECEIVE_BOOT_COMPLETED）：</strong>手机重启、萌叮升级、修改时间或时区后，重新排好提醒并恢复你打开的常驻宠物，避免漏提醒。<strong>萌叮不会被其他应用关联启动，也不会关联启动其他应用。</strong>在你同意本政策之前不会自启。</li>
 <li><strong>忽略电池优化（REQUEST_IGNORE_BATTERY_OPTIMIZATIONS）：</strong>防止系统省电把提醒和常驻宠物杀掉。在「权限与提醒保障」页由你选择是否开启。</li>
 <li><strong>生物识别（USE_BIOMETRIC）：</strong>「隐私锁」解锁。验证由手机系统完成，萌叮拿不到你的指纹、面容或密码。</li>
-<li><strong>网络（INTERNET）、网络状态（ACCESS_NETWORK_STATE）：</strong>仅用于本地天气、检查和下载更新、下载显示字体，均由你主动触发。萌叮的基本功能完全离线可用。</li>
+<li><strong>网络（INTERNET）、网络状态（ACCESS_NETWORK_STATE）：</strong>仅用于本地天气、检查和下载更新、下载显示字体、下载立体场景资源，均由你主动触发（网络状态用来在没连 Wi-Fi 时先提醒你）。萌叮的基本功能完全离线可用。</li>
 <li><strong>振动（VIBRATE）、唤醒锁（WAKE_LOCK）：</strong>提醒时振动，锁屏时也能按时提醒。安装即有，不涉及个人信息。</li>
 </ol>
 
@@ -103,14 +107,14 @@ strong{font-weight:700}
 <li><strong>存储期限：</strong>直到你自己删除、注销账号或卸载萌叮为止。注销账号或卸载后，本机数据会被全部删除，无法恢复。</li>
 <li><strong>便签回收站：</strong>删除的便签（含图片、录音、视频）在本机回收站保留 30 天后彻底删除，你也可以随时手动彻底删除。</li>
 <li><strong>防丢副本：</strong>为防止数据文件损坏，萌叮在本机私有目录另留上一次保存的一份副本；读不出来的坏文件也先留在本机（最多 4 份）。它们都不会上传，注销账号或卸载时一起删除。</li>
-<li><strong>闪退记录：</strong>萌叮闪退时，会把闪退时间、代码位置写在本机，只留最近 5 份，<strong>不会自动发送给任何人</strong>。只有你在「联系作者」里主动导出时，才会连同手机型号、系统版本、App 版本生成一段文字，由你看过后自己选择发给谁。</li>
+<li><strong>闪退记录：</strong>萌叮闪退时，会把闪退时间、代码位置写在本机，只留最近 10 份，<strong>不会自动发送给任何人</strong>。只有你在「关于萌叮」或「联系作者」里主动导出时，才会连同手机型号、系统版本、App 版本生成一段文字，由你看过后自己选择发给谁。</li>
 <li>「导出备份」生成的备份文件由你自己保存到你选择的位置，用你设置的密码加密，我们无法获取。</li>
 <li>如以后上线「云同步」，会在开启前单独列明上传哪些内容并征得你的同意，并相应更新本政策。</li>
 </ol>
 
 <h2 id="s4">四、我们如何共享、转让、公开披露你的个人信息</h2>
 <ol>
-<li><strong>共享：</strong>我们不会与任何公司、组织或个人共享你的个人信息。唯一的对外联网请求见第十三节所列的第三方服务（天气、更新、字体下载），这些请求只发送完成该功能必需的内容，不包含你的记录。</li>
+<li><strong>共享：</strong>我们不会与任何公司、组织或个人共享你的个人信息。唯一的对外联网请求见第十三节所列的第三方服务（天气、更新、字体和立体场景资源下载），这些请求只发送完成该功能必需的内容，不包含你的记录。</li>
 <li><strong>转让：</strong>我们不会转让你的个人信息。</li>
 <li><strong>公开披露：</strong>我们不会公开披露你的个人信息。</li>
 <li>你主动使用「分享便签」「导出备份」时，文件由你选择发送对象，接收方如何处理由你和接收方决定。分享时生成的网页、压缩包、压缩后的视频只临时放在萌叮自己的缓存目录里，下次分享或一小时后打开萌叮时自动删除；选「压缩视频」时，转码完全在你的手机上完成，视频不会上传到任何服务器。</li>
@@ -155,7 +159,8 @@ strong{font-weight:700}
 
 <h2 id="s11">十一、历史版本</h2>
 <ul>
-<li>第 4 版：2026 年 11 月 8 日更新并生效（当前版本）：分享便签时可选「压缩视频」，新增本机视频转码组件 AndroidX Media3 Transformer（只在手机上处理，不联网）；说明分享生成的临时文件会自动清理。2026 年 12 月 24 日补充便签回收站、防丢副本和本机闪退记录的说明，没有新增上传的信息或第三方服务。</li>
+<li>第 5 版：2026 年 12 月 25 日更新并生效（当前版本）：新增每日心情（只存本机）；新增可选的「健康数据共享」，经你授权后只读睡眠和步数；新增「睡前陪伴」用到的前台播放权限；本机闪退记录改为最多留 10 份。没有新增上传的信息或第三方服务。2026 年 12 月 26 日补充：首页立体场景的资源改为你点了才从 GitHub 单独下载，或从手机里选文件装入（只读你选的那一个文件）；仍使用第 7、9 项已列明的服务。</li>
+<li>第 4 版：2026 年 11 月 8 日更新并生效：分享便签时可选「压缩视频」，新增本机视频转码组件 AndroidX Media3 Transformer（只在手机上处理，不联网）；说明分享生成的临时文件会自动清理。2026 年 12 月 24 日补充便签回收站、防丢副本和本机闪退记录的说明，没有新增上传的信息或第三方服务。</li>
 <li>第 3 版：2026 年 11 月 8 日：新增 7 款可选下载的显示字体及其下载来源。</li>
 <li>第 2 版：2026 年 11 月 7 日：补充开发主体与联系邮箱。</li>
 <li>第 1 版：2026 年 11 月 7 日发布。</li>
@@ -246,9 +251,9 @@ strong{font-weight:700}
 <div class="sdk">
 <h3>7. GitHub（Releases / API / raw）</h3>
 <p><span class="k">接口地址：</span>api.github.com、github.com、raw.githubusercontent.com 及其文件下载域名</p>
-<p><span class="k">使用目的：</span>检查新版本、下载新版安装包；下载你选择的显示字体</p>
+<p><span class="k">使用目的：</span>检查新版本、下载新版安装包；下载你选择的显示字体；下载首页立体场景资源</p>
 <p><span class="k">涉及个人信息：</span>网络请求必带的 IP 地址、User-Agent（App 版本号，或系统默认的系统版本与设备型号）；不发送你的任何记录</p>
-<p><span class="k">使用场景：</span>仅在你点「检查更新」「下载并更新」，或在「显示字体」页点下载时</p>
+<p><span class="k">使用场景：</span>仅在你点「检查更新」「下载并更新」，在「显示字体」页点下载，或在立体场景的弹窗里点「现在下载」时</p>
 <p><span class="k">合作方主体：</span>GitHub, Inc.</p>
 <p><span class="k">收集方式：</span>HTTPS 请求时由对方服务器记录</p>
 <p><span class="k">官网：</span><a href="https://github.com/">https://github.com/</a></p>
@@ -270,11 +275,11 @@ strong{font-weight:700}
 <div class="sdk">
 <h3>9. GitHub 下载加速镜像（ghfast.top、gh-proxy.com、ghproxy.net）</h3>
 <p><span class="k">接口地址：</span>ghfast.top、gh-proxy.com、ghproxy.net</p>
-<p><span class="k">使用目的：</span>GitHub、jsDelivr 都连不上时，备用获取更新说明、下载更新安装包和显示字体</p>
+<p><span class="k">使用目的：</span>GitHub、jsDelivr 都连不上时，备用获取更新说明、下载更新安装包、显示字体和立体场景资源</p>
 <p><span class="k">涉及个人信息：</span>网络请求必带的 IP 地址、User-Agent</p>
-<p><span class="k">使用场景：</span>仅在你主动检查或下载更新、下载显示字体，且前两种方式都失败时</p>
+<p><span class="k">使用场景：</span>仅在你主动检查或下载更新、下载显示字体、下载立体场景资源，且前面的方式都失败时</p>
 <p><span class="k">合作方主体：</span>第三方个人运营的公益镜像</p>
-<p><span class="k">收集方式：</span>HTTPS 请求时由对方服务器记录；下载的安装包会校验文件完整性</p>
+<p><span class="k">收集方式：</span>HTTPS 请求时由对方服务器记录；下载的安装包和立体场景资源会校验文件完整性</p>
 <p><span class="k">官网：</span><a href="https://ghfast.top/">https://ghfast.top/</a>、<a href="https://gh-proxy.com/">https://gh-proxy.com/</a>、<a href="https://ghproxy.net/">https://ghproxy.net/</a></p>
 <p><span class="k">隐私政策：</span>无公开隐私政策</p>
 </div>

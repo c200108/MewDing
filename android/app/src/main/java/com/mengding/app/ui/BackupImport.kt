@@ -63,7 +63,8 @@ fun rememberBackupImport(warn: String, onPicked: (Backup.Payload) -> Unit): () -
             payload = null; onPicked(p)
         }
     }
-    return { launcher.launch(arrayOf("*/*")) }
+    // 不是官方签名的包：不让它读到备份里的健康记录
+    return { if (com.mengding.app.logic.Genuine.official(ctx)) launcher.launch(arrayOf("*/*")) else toast(tr("这不是官方安装包，导入备份已经停用")) }
 }
 
 /** 输入框下面的出错说明。弹窗里别用轻提示：它在页面底部，会被键盘挡住 */

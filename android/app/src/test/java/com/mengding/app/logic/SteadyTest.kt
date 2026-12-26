@@ -238,7 +238,7 @@ class SteadyTest {
     @Test fun crashLogKeepsPlacesNotWords() {
         val dir = Files.createTempDirectory("md_crash").toFile()
         val e = IllegalStateException("便签里的私事", RuntimeException("另一句私事"))
-        repeat(8) { CrashLog.save(dir, 1000L + it, "main", e) }
+        repeat(CrashLog.KEEP + 3) { CrashLog.save(dir, 1000L + it, "main", e) }
         assertEquals(CrashLog.KEEP, CrashLog.files(dir).size)
         val t = CrashLog.files(dir).last().readText()
         assertTrue("IllegalStateException" in t && "RuntimeException" in t && "SteadyTest" in t)

@@ -4,27 +4,17 @@ import com.mengding.app.logic.tr
 
 import android.content.Context
 import android.graphics.Typeface
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -33,7 +23,6 @@ import androidx.compose.ui.unit.sp
 import com.mengding.app.data.Store
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
@@ -262,16 +251,10 @@ object FontSizes {
     fun nameOf(v: Float): String = levels.minByOrNull { kotlin.math.abs(it.scale - clamp(v)) }!!.name
 }
 
-/** 我的 → 显示字体：先选字号，再选一种字体（没下载的点一下联网下载） */
+/** 我的 → 显示字体：先选字号，再从一叠字卡里抽一张（FontDeck.kt） */
 @Composable
 fun FontPage() {
-    val ctx = LocalContext.current
-    val toast = toaster()
     val cfg by Store.config.collectAsState()
-    val scope = rememberCoroutineScope()
-    val progress = remember { mutableStateMapOf<String, Float>() }
-    // 删除字体后让列表刷新
-    var ver by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     PageScaffold(tr("显示字体")) {
         Text(tr("字号"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
         Gap(6.dp)
@@ -295,61 +278,10 @@ fun FontPage() {
         Gap(6.dp)
         Text(tr("当前「{0}」：全 App 的文字按这个大小显示（在手机系统字号的基础上再调）。", FontSizes.nameOf(cur)), fontSize = 13.sp, color = P.sub)
         Gap()
-        Text(tr("字体"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
-        Gap(6.dp)
         Text(tr("全 App 的文字都会换成选中的字体。字体不在安装包里：选了哪个才联网下载，存在萌叮自己的目录里，卸载萌叮会一起删掉。"),
             fontSize = 13.sp, color = P.sub)
         Gap()
-        AppFonts.all.forEach { o ->
-            @Suppress("UNUSED_EXPRESSION") ver
-            val has = AppFonts.has(ctx, o.key)
-            val using = cfg.settings.fontKey == o.key || (o.key == "system" && !AppFonts.has(ctx, cfg.settings.fontKey))
-            val prev = remember(o.key, has) {
-                if (o.key == "system" || !has) null else runCatching { FontFamily(Font(AppFonts.file(ctx, o.key))) }.getOrNull()
-            }
-            Column(
-                Modifier.fillMaxWidth().padding(bottom = 10.dp, end = 3.dp).mdTile(using, radius = 20.dp).padding(14.dp),
-            ) {
-                HRow {
-                    Column(Modifier.weight(1f)) {
-                        Text(o.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
-                        Text(o.desc + if (o.sizeMb > 0) " · ${o.sizeMb}MB" else "", fontSize = 12.sp, color = P.sub)
-                    }
-                    val p = progress[o.key]
-                    when {
-                        p != null -> Text(tr("下载中 {0}%", (p * 100).toInt()), fontSize = 13.sp, color = P.mintDeep)
-                        using -> Text(tr("正在使用"), fontSize = 13.sp, color = tagInk(), fontWeight = FontWeight.SemiBold)
-                        has -> PrimaryButton(tr("使用")) { AppFonts.use(ctx, o.key); toast(tr("已换成「{0}」", o.name)) }
-                        else -> GhostButton(tr("下载")) {
-                            progress[o.key] = 0f
-                            scope.launch {
-                                val err = AppFonts.download(ctx, o) { v -> progress[o.key] = v }
-                                progress.remove(o.key)
-                                if (err == null) { AppFonts.use(ctx, o.key); toast(tr("「{0}」下载好了，已经换上", o.name)) }
-                                else toast(err + tr("，可以换个网络再试"))
-                            }
-                        }
-                    }
-                }
-                progress[o.key]?.let { v ->
-                    Gap(6.dp)
-                    MdProgressBar(v)
-                }
-                Gap(8.dp)
-                Text(tr("萌叮 · 今天也要好好喝水呀 123"), fontSize = 18.sp, color = if (has) P.ink else P.sub,
-                    fontFamily = prev ?: FontFamily.Default)
-                if (!has && o.key != "system") Text(tr("（下载后显示这款字体的样子）"), fontSize = 11.sp, color = P.sub)
-                if (has && o.key != "system") {
-                    Gap(4.dp)
-                    HRow {
-                        Text(o.author, Modifier.weight(1f), fontSize = 11.sp, color = P.sub)
-                        Text(tr("删除"), Modifier.clip(RoundedCornerShape(8.dp))
-                            .clickable { AppFonts.delete(ctx, o.key); ver++; toast(tr("已删除「{0}」", o.name)) }
-                            .padding(horizontal = 8.dp, vertical = 4.dp), fontSize = 12.sp, color = P.danger)
-                    }
-                }
-            }
-        }
+        FontCards()
         Spacer(Modifier.height(4.dp))
         Text(tr("以上字体都是开源字体（SIL Open Font License 1.1），可以免费使用；从作者的 GitHub、jsDelivr 或下载加速镜像下载，下完会校验文件。"),
             fontSize = 11.sp, color = P.sub)

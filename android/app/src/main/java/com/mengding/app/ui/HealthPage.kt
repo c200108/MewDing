@@ -104,6 +104,10 @@ fun HealthPage() {
                 }
             }
             Divider()
+            // 便签的「叮叮叮」走自己的渠道；手机静音、通知音量为 0 时系统只震不响，这里说清楚
+            val ringBad = Notifier.ringProblem(ctx)
+            Check(tr("便签铃声"), ringBad ?: tr("正常，到点叮叮叮响"), ringBad == null) { Notifier.fixRing(ctx) }
+            Divider()
             val exact = Perms.exactAlarm(ctx)
             Check(tr("精确闹钟"), if (exact) tr("已允许，提醒准点响") else tr("没开的话可能晚几分钟到十几分钟"), exact) {
                 runCatching { ctx.startActivity(Perms.exactAlarmIntent(ctx)) }

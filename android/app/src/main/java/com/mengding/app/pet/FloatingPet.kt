@@ -37,7 +37,7 @@ import kotlin.math.sin
  * 桌面悬浮宠物（需求 D3/D7）：浮在最上层，能拖动，松手后贴到屏幕边上。
  * 只有两种情况会跑动：① 开了「陪我走路」、你正在走路或跑步（计步传感器）：横穿屏幕（来回 / 向左 / 向右）或绕屏幕四条边跑，
  * 你停下来它也停下；② 开了「随机动一动」：每隔用户选的分钟数跑一趟 / 蹦一蹦 / 打滚转圈。其余时候待在原地，不乱跑。
- * 轻点 = 摸摸它；长按 = 弹出一圈菜单 [哄睡][躲起来][等级动作][收起]（按钮始终排在屏幕里面）；拖动时是"被拎起来"的动作。
+ * 轻点 = 摸摸它；长按 = 打开转盘（PetWheel.kt：喂食、饮水、动作、哄睡、躲起来、收起）；拖动时是"被拎起来"的动作。
  * 躲起来：侧身贴在屏幕边上，只露出耳朵，点一下就探出来。
  * 按下时叫一声；会在旁边冒文字气泡说话（鼓励的话、便签提醒、饭点提醒）。
  */
@@ -84,11 +84,22 @@ class FloatingPet(private val ctx: Context) {
     private val bubble = Bubble(ctx)
 
     /** 屏幕大小（含状态栏、导航栏，悬浮窗可以盖到那里） */
-    private fun screenSize(): Pair<Int, Int> {
+    private fun fullSize(): Pair<Int, Int> {
         if (android.os.Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds.let { return it.width() to it.height() }
-        val dm = ctx.resources.displayMetrics
+        val dm = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(dm)
         return dm.widthPixels to dm.heightPixels
     }
+
+    /** 悬浮窗坐标的 (0,0) 在屏幕上的哪里：竖屏一般在状态栏下面，横屏可能要让开挖孔 */
+    private var originX = 0
+    private var originY = 0
+
+    /** 底下的导航条 / 手势条有多高：它盖在悬浮窗上面，宠物待在那里就点不到了 */
+    private var navBar = 0
+
+    /** 悬浮窗坐标里能用的宽高（右边到屏幕边，下边到导航条上沿） */
+    private fun screenSize(): Pair<Int, Int> = fullSize().let { (w, h) -> w - originX to h - originY - navBar }
 
     /** 开了「陪我走路」并且用户正在走路 / 跑步（6 秒内连着走够 4 步，最近 4 秒还在走）：只有这时桌宠才跑 */
     private fun walking() = Store.cfg.settings.stepWalk && PetFx.walkingUntil > System.currentTimeMillis()
@@ -218,20 +229,12 @@ class FloatingPet(private val ctx: Context) {
         }
     }
 
-    private data class Item(val label: String, val run: () -> Unit)
     private class Pt(val x: Float, val y: Float, val jump: Boolean = false)
 
     @SuppressLint("ViewConstructor")
     private inner class PetView(c: Context) : View(c) {
         private val h = Handler(Looper.getMainLooper())
         private val paint = Paint().apply { isFilterBitmap = false }
-        private val btnPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F2FFFFFF") }
-        private val btnStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 2 * density; color = Color.parseColor("#2FB38C")
-        }
-        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#3A2C36"); textSize = 12 * density; textAlign = Paint.Align.CENTER
-        }
         private var frame = 0
         private var running = false
         private var localAction: String? = null
@@ -258,25 +261,36 @@ class FloatingPet(private val ctx: Context) {
         private var moveTask: Runnable? = null
         private var mode = Store.cfg.settings.petRunMode
 
-        private fun menuItems(): List<Item> {
-            val pet = PetSim.outing(Store.cfg)
-            val base = mutableListOf(
-            if (pet?.sleeping == true) Item(tr("叫醒")) { toast(Actions.wakePet(ctx, pet.id)) } else Item(tr("哄睡")) { toast(Actions.lullInScene(ctx)) },
-            Item(tr("躲起来")) { hideAtEdge() },
-            Item(tr("收起")) { hiddenByUser = true; PetService.instance?.applySettings() ?: hide(); toast(tr("收起来了，下次打开萌叮时再出来")) },
-            )
-            if (pet != null) {
-                val unlocked = Catalog.unlocks.filter { Catalog.level(pet.exp) >= it.first }
-                // 每个已解锁动作单独显示，避免把五级的“转圈”隐藏在“等级动作”随机项里。
-                unlocked.asReversed().forEach { (_, label) ->
-                    base.add(2, Item(label) {
-                        act(visualUnlockAction(label), 4000)
-                        toast(tr("{0} 做了{1}", pet.name, label))
-                    })
-                }
-                if (canCombo(pet)) base.add(2, Item(tr("连招")) { combo(pet); toast(tr("{0} 给你表演一套连招", pet.name)) })
+        /** 点了转盘上的一格。转盘里有什么、什么顺序，在 [WheelMenu] 里改 */
+        private fun choose(key: String) {
+            val pet = PetSim.outing(Store.cfg) ?: return
+            fun move(label: String) { act(visualUnlockAction(label), 4000); toast(tr("{0} 做了{1}", pet.name, label)) }
+            when (key) {
+                "feed" -> serve(false)
+                "drink" -> serve(true)
+                "roll" -> move(Catalog.unlocks[0].second)
+                "spin" -> move(Catalog.unlocks[1].second)
+                "bow" -> move(Catalog.unlocks[2].second)
+                "easter" -> move(Catalog.unlocks[3].second)
+                "combo" -> { combo(pet); toast(tr("{0} 给你表演一套连招", pet.name)) }
+                "sleep" -> toast(if (pet.sleeping) Actions.wakePet(ctx, pet.id) else Actions.lullInScene(ctx))
+                "hide" -> hideAtEdge()
+                "away" -> { hiddenByUser = true; PetService.instance?.applySettings() ?: hide(); toast(tr("收起来了，下次打开萌叮时再出来")) }
             }
-            return base
+        }
+
+        /** 喂一份库存里的（最爱的优先），不花萌点；饱了不喂，没库存就冒气泡，点气泡去商店 */
+        private fun serve(water: Boolean) {
+            val pet = PetSim.outing(Store.cfg) ?: return
+            // 上一口还没吃完
+            if (PetFx.transient.value?.let { it.foodKey != null && it.until > com.mengding.app.logic.Time.now() } == true) return
+            val r = com.mengding.app.logic.CareActions.pick(ctx, pet, water)
+            when {
+                r.full -> speak(if (water) tr("喝饱啦") else tr("吃饱啦"), 3000)
+                r.food == null -> speak(if (water) tr("没有喝的啦，点我去商店") else tr("没有吃的啦，点我去商店"), 6000,
+                    onTap = { runCatching { Notifier.openShop(ctx, if (water) "drink" else "food").send() } })
+                else -> speak(Actions.feedItem(ctx, pet.id, r.food.key, inventoryOnly = true), 3500)
+            }
         }
 
         private val anim = object : Runnable {
@@ -323,6 +337,8 @@ class FloatingPet(private val ctx: Context) {
             h.removeCallbacksAndMessages(null)
             moveTask = null
             if (localAction == "walk") localAction = null
+            // 转盘开着时被收起、关屏：直接收好，下次不会卡着一个铺满屏幕的窗口
+            if (menu) { wheelAnim?.cancel(); menu = false; menuGesture = false; wheel = null; art.recycle(); lp.width = petPx; lp.height = petPx; lp.x = petX; lp.y = petY; offX = 0; offY = 0; update() }
         }
 
         /** 设置里换了跑步方式：停下当前的跑动，按新方式重新贴边 */
@@ -581,19 +597,78 @@ class FloatingPet(private val ctx: Context) {
             }
         }
 
-        /** 每个菜单按钮的圆心（菜单窗口坐标）；打开菜单时按屏幕大小和按钮个数排一次 */
-        private var menuPos: List<Pair<Float, Float>> = emptyList()
-        private val btnR get() = 26 * density
+        private var wheel: WheelLayout.Wheel? = null
+        private var wheelItems: List<WheelMenu.Item> = emptyList()
+        /** 手指按着的那一格；-1 没有 */
+        private var wheelSel = -1
+        private var slid = false
+        /** 打开的动画进度：宠物滑到转盘中间、转盘放大淡入 */
+        private var wheelT = 0f
+        private var wheelAnim: android.animation.ValueAnimator? = null
+        /** 转盘窗口比平时的坐标原点往左上挪了多少 */
+        private var shiftX = 0
+        private var shiftY = 0
+
+        /** 宠物停着时量一次：实际位置减去窗口参数就是原点 */
+        private fun learnOrigin() {
+            if (menu || !isAttachedToWindow || width != petPx) return
+            val at = IntArray(2); getLocationOnScreen(at)
+            val x = at[0] - lp.x; val y = at[1] - lp.y
+            // 正在动的时候量出来会偏，只信状态栏、挖孔大小以内的数
+            if (x in 0..(96 * density).toInt()) originX = x
+            if (y in 0..(96 * density).toInt()) originY = y
+            navBar = (insets().bottom * density).toInt()
+        }
+
+        override fun onAttachedToWindow() { super.onAttachedToWindow(); postDelayed({ learnOrigin(); if (!menu && lp.y > screen().second - petPx) snapToEdge() }, 300) }
+        private val art = WheelArt(ctx, density)
+        private val talk = WheelTalk(this, { wheel?.takeIf { menu && wheelT >= 1f } }, { wheelItems }, density) { tapSector(it) }
+        init { accessibilityDelegate = talk; contentDescription = tr("桌面宠物，长按打开转盘") }
+
+        /** 状态栏、挖孔、手势条占了多少（dp） */
+        private fun insets(): WheelLayout.Insets {
+            if (Build.VERSION.SDK_INT < 30) {
+                fun bar(n: String) = ctx.resources.run { getIdentifier(n, "dimen", "android").let { if (it > 0) getDimension(it) / density else 24f } }
+                return WheelLayout.Insets(top = bar("status_bar_height"), bottom = bar("navigation_bar_height"))
+            }
+            val i = wm.currentWindowMetrics.windowInsets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+            return WheelLayout.Insets(i.left / density, i.top / density, i.right / density, i.bottom / density)
+        }
+
+        private fun animateWheel(to: Float, end: () -> Unit) {
+            wheelAnim?.cancel()
+            var stopped = false
+            wheelAnim = android.animation.ValueAnimator.ofFloat(wheelT, to).apply {
+                duration = if (to > 0) 200 else 130
+                interpolator = if (to > 0) android.view.animation.OvershootInterpolator(1.1f) else android.view.animation.AccelerateInterpolator()
+                addUpdateListener { wheelT = it.animatedValue as Float; movePet(); invalidate() }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationCancel(a: android.animation.Animator) { stopped = true }
+                    override fun onAnimationEnd(a: android.animation.Animator) { if (!stopped) { wheelT = to; movePet(); invalidate(); end() } }
+                })
+                start()
+            }
+        }
+
+        /** 转盘开着时宠物在原来的位置和圆心之间滑 */
+        private fun movePet() {
+            val w = wheel ?: return
+            val t = wheelT.coerceIn(0f, 1f)
+            val x0 = petX + shiftX; val y0 = petY + shiftY
+            offX = (x0 + (w.cx * density - petPx / 2f - x0) * t).toInt()
+            offY = (y0 + (w.cy * density - petPx / 2f - 2 * density - y0) * t).toInt()
+        }
 
         /**
-         * 菜单窗口铺满整个屏幕（点按钮以外的地方就收起），宠物画在它原来的位置；
-         * 按钮由 [RingMenuLayout] 排成围着宠物的圆弧：只用整颗按钮都在屏幕里的角度，从朝屏幕中间的方向往两边排，
-         * 一圈排不下就排到外面一圈 —— 动作再多、宠物贴在哪条边上，按钮都不会跑出屏幕。
+         * 菜单窗口铺满整个屏幕（点转盘以外的地方就收起）。转盘朝屏幕里开半个，在屏幕中间是一整圈（[WheelLayout]），
+         * 宠物滑到圆心，收起时再滑回原处。长按后不松手可以直接滑到一格上选。
          */
         private fun openMenu() {
+            if (menu || PetSim.outing(Store.cfg) == null) { menuGesture = false; return }
             bubble.dismiss()
             stopMove()
-            val (sw, sh) = screen()
+            learnOrigin()
+            val (sw, sh) = screen(); val (fw, fh) = fullSize()
             if (peek != 0) {
                 lp.x = if (peek > 0) sw - petPx else 0
                 peek = 0
@@ -603,44 +678,43 @@ class FloatingPet(private val ctx: Context) {
             menu = true
             petX = lp.x.coerceIn(0, (sw - petPx).coerceAtLeast(0)); petY = lp.y.coerceIn(0, (sh - petPx).coerceAtLeast(0))
             offX = petX; offY = petY
-            menuPos = RingMenuLayout.place(menuItems().size, petX + petPx / 2f, petY + petPx / 2f, sw.toFloat(), sh.toFloat(),
-                btnR, 6 * density, floatArrayOf(petPx * .5f + btnR + 10 * density, petPx * .5f + btnR * 3 + 18 * density,
-                    petPx * .5f + btnR * 5 + 26 * density), 8 * density)
-            lp.width = sw; lp.height = sh
-            lp.x = 0; lp.y = 0
-            update(); invalidate()
+            shiftX = originX; shiftY = originY
+            val st = Store.cfg
+            val outer = WheelMenu.items(st, WheelMenu.OUTER); val inner = WheelMenu.items(st, WheelMenu.INNER)
+            wheelItems = outer + inner
+            wheel = WheelLayout.place((petX + shiftX + petPx / 2f) / density, (petY + shiftY + petPx / 2f) / density, fw / density, fh / density, outer.size, inner.size, insets())
+            wheelSel = -1; wheelT = 0f; slid = false
+            performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            // 窗口从屏幕最上角铺起，状态栏后面也盖住，转盘不会被切掉一条
+            lp.width = fw; lp.height = fh
+            lp.x = -shiftX; lp.y = -shiftY
+            movePet()
+            update()
+            animateWheel(1f) { talk.refresh() }
         }
 
-        private fun closeMenu() {
-            menu = false
-            lp.width = petPx; lp.height = petPx
-            lp.x = petX; lp.y = petY
-            offX = 0; offY = 0
-            update(); snapToEdge(); invalidate()
-        }
-
-        private fun itemCenter(i: Int): Pair<Float, Float> = menuPos.getOrElse(i) { -9999f to -9999f }
-
-        /** 按钮文字：一行放得下就一行；放不下拆成两行；还放不下就缩小字号（最小 9sp），保证整段字都在圆圈里 */
-        private fun drawLabel(canvas: Canvas, label: String, bx: Float, by: Float) {
-            val maxW = btnR * 2 - 10 * density
-            var size = 12.5f * density
-            var lines = listOf(label)
-            while (true) {
-                textPaint.textSize = size
-                lines = if (textPaint.measureText(label) <= maxW || label.length < 3) listOf(label)
-                    else ((label.length + 1) / 2).let { listOf(label.take(it), label.drop(it)) }
-                val lh = textPaint.fontSpacing * 1.1f
-                if ((lines.all { textPaint.measureText(it) <= maxW } && lh * lines.size <= btnR * 2 - 12 * density) || size <= 9 * density) break
-                size -= .5f * density
+        private fun closeMenu(then: () -> Unit = {}) {
+            if (!menu) return
+            wheelSel = -1
+            animateWheel(0f) {
+                menu = false; menuGesture = false; wheel = null
+                art.recycle()
+                lp.width = petPx; lp.height = petPx
+                lp.x = petX; lp.y = petY
+                offX = 0; offY = 0
+                update(); snapToEdge(); invalidate(); talk.refresh()
+                then()
             }
-            val fm = textPaint.fontMetrics
-            val lh = textPaint.fontSpacing * 1.1f
-            val top = by - lh * lines.size / 2f
-            lines.forEachIndexed { k, t ->
-                // 每行在自己的行高里竖直居中
-                val base = top + lh * k + lh / 2f - (fm.ascent + fm.descent) / 2f
-                canvas.drawText(t, bx, base, textPaint)
+        }
+
+        /** 选了第 i 格（-1 = 点在转盘外面，收起）。还没学会的说一声要什么条件，转盘不收 */
+        private fun tapSector(i: Int) {
+            val it = wheelItems.getOrNull(i)
+            when {
+                it == null -> closeMenu()
+                it.lock == null -> closeMenu { choose(it.key) }
+                it.key == "combo" -> toast(tr("亲密度到「形影不离」就会了"))
+                else -> toast(tr("养到 {0} 就学会了", it.lock))
             }
         }
 
@@ -650,6 +724,13 @@ class FloatingPet(private val ctx: Context) {
             val sheet = Sprites.sheet(ctx, pet.species)
             val s = Sprites.size
             val src = Rect((frame % Sprites.frames) * s, a.row * s, (frame % Sprites.frames + 1) * s, (a.row + 1) * s)
+            wheel?.let { w ->
+                val t = wheelT.coerceIn(0f, 1.2f); val px = w.cx * density; val py = w.cy * density
+                val layer = if (t < 1f) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), (t * 255).toInt()) else canvas.save()
+                canvas.scale(.8f + .2f * t, .8f + .2f * t, px, py)
+                art.draw(canvas, w, wheelItems, com.mengding.app.ui.StyleTrial.effective(Store.cfg), wheelSel, com.mengding.app.ui.AppFonts.typeface)
+                canvas.restoreToCount(layer)
+            }
             val ox = offX.toFloat(); val oy = offY.toFloat()
             val cx = ox + petPx / 2f; val cy = oy + petPx / 2f
             canvas.save()
@@ -667,34 +748,27 @@ class FloatingPet(private val ctx: Context) {
                     feed?.biteStage(now) ?: Sprites.loopStage(frame), dst)
             }
             canvas.restore()
-            if (menu) {
-                val items = menuItems()
-                textPaint.typeface = com.mengding.app.ui.AppFonts.typeface ?: android.graphics.Typeface.DEFAULT
-                val br = btnR
-                items.forEachIndexed { i, it ->
-                    val (bx, by) = itemCenter(i)
-                    canvas.drawCircle(bx, by, br, btnPaint)
-                    canvas.drawCircle(bx, by, br, btnStroke)
-                    drawLabel(canvas, it.label, bx, by)
-                }
-            }
         }
+
+        override fun dispatchHoverEvent(e: MotionEvent): Boolean = talk.hover(e) || super.dispatchHoverEvent(e)
+
+        override fun performLongClick(): Boolean { if (!menu) openMenu(); return true }
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
             if (menu) {
-                if (menuGesture) {
-                    if (e.action == MotionEvent.ACTION_UP || e.action == MotionEvent.ACTION_CANCEL) menuGesture = false
-                    return true
-                }
-                if (e.action == MotionEvent.ACTION_UP) {
-                    val items = menuItems()
-                    val hit = items.indices.firstOrNull { i ->
-                        val (bx, by) = itemCenter(i)
-                        hypot(e.x - bx, e.y - by) < btnR + 4 * density
+                val w = wheel ?: return true
+                // 长按打开的那根手指还没滑动时不算选：角落里转盘会挪开，手指底下可能正好是一格
+                if (menuGesture && !slid) slid = hypot(e.rawX - downX, e.rawY - downY) > slop * 2
+                val i = if (menuGesture && !slid) -1 else w.hit(e.x / density, e.y / density)
+                when (e.actionMasked) {
+                    // 长按打开的那根手指：滑到哪格哪格亮，松手就选；没滑开就等下一次点
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> if (i != wheelSel) { wheelSel = i; invalidate() }
+                    MotionEvent.ACTION_UP -> {
+                        val first = menuGesture; menuGesture = false; wheelSel = -1; invalidate()
+                        if (!first || i >= 0) tapSector(i)
                     }
-                    closeMenu()
-                    hit?.let { items[it].run() }
+                    MotionEvent.ACTION_CANCEL -> { menuGesture = false; wheelSel = -1; invalidate() }
                 }
                 return true
             }
@@ -733,35 +807,3 @@ class FloatingPet(private val ctx: Context) {
     }
 }
 
-/**
- * 长按菜单的按钮怎么排（纯计算，单元测试直接测）：围着宠物中心 (cx, cy) 排成圆弧，只用「整颗按钮（半径 br）
- * 加 margin 都在屏幕 sw×sh 里」的角度；从朝屏幕中间的方向开始，左右交替往外找，相邻按钮圆心至少隔 2·br + gap；
- * 第一圈（rings[0]）排不下的放到下一圈。返回每个按钮的圆心（和 n 一样多；实在放不下的按钮叠在最后一圈的空位上）。
- */
-object RingMenuLayout {
-    fun place(n: Int, cx: Float, cy: Float, sw: Float, sh: Float, br: Float, gap: Float, rings: FloatArray, margin: Float): List<Pair<Float, Float>> {
-        if (n <= 0) return emptyList()
-        val face = kotlin.math.atan2((sh / 2 - cy).toDouble(), (sw / 2 - cx).toDouble())
-        fun inside(x: Double, y: Double) = x >= br + margin && x <= sw - br - margin && y >= br + margin && y <= sh - br - margin
-        val out = ArrayList<Pair<Float, Float>>()
-        val placed = ArrayList<Pair<Double, Double>>()
-        for (r in rings) {
-            if (out.size >= n) break
-            // 离朝向近的角度先试：0, +3°, -3°, +6°, -6° …
-            val tries = (0..60).flatMap { if (it == 0) listOf(0.0) else listOf(it * 3.0, -it * 3.0) }
-            val ring = ArrayList<Pair<Double, Pair<Double, Double>>>()
-            for (d in tries) {
-                if (out.size + ring.size >= n) break
-                val a = face + Math.toRadians(d)
-                val x = cx + r * kotlin.math.cos(a); val y = cy + r * kotlin.math.sin(a)
-                if (!inside(x, y)) continue
-                val ok = (placed + ring.map { it.second }).all { (px, py) -> kotlin.math.hypot(px - x, py - y) >= 2 * br + gap }
-                if (ok) ring += d to (x to y)
-            }
-            // 同一圈里按角度从一头排到另一头，读起来顺
-            ring.sortedBy { it.first }.forEach { (_, p) -> placed += p; out += p.first.toFloat() to p.second.toFloat() }
-        }
-        while (out.size < n) out += (out.lastOrNull() ?: (cx to cy))
-        return out
-    }
-}

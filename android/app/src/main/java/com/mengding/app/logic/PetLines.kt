@@ -15,6 +15,7 @@ object PetLines {
         val day = now.toLocalDate()
         val special = ArrayList<String>()
         pet?.let { PetGrowth.anniversary(it, day) }?.let { special += listOf(tr("今天是我们在一起 {0} 的日子！", it), tr("{0} 啦，谢谢你一直陪着我", it)) }
+        if (Festive.birthday(st.profile.birthday, day)) special += listOf(tr("生日快乐！今天你最大"), tr("祝你生日快乐，要开开心心的"))
         festival(day)?.let { special += it }
 
         val did = ArrayList<String>()

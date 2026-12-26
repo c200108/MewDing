@@ -702,7 +702,7 @@ private fun AudioBlock(b: Block, onDelete: () -> Unit) {
         Modifier.fillMaxWidth().padding(vertical = 6.dp).padding(end = 2.dp, bottom = 2.dp).mdBlock(P.pink).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundIcon(if (mine && st.playing) Ic.Pause else Ic.Play, 40.dp) { b.file?.let { NotePlayer.toggle(it) } }
+        RoundIcon(if (mine && st.playing) Ic.Pause else Ic.Play, 40.dp, if (mine && st.playing) tr("暂停") else tr("播放")) { b.file?.let { NotePlayer.toggle(it) } }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(if (b.recorded) tr("录音") else b.text.ifBlank { tr("音频") }, fontSize = 14.sp, color = P.ink, fontWeight = FontWeight.Medium)
@@ -829,6 +829,8 @@ private fun ReminderDialog(old: NoteReminder?, title: String, onDismiss: () -> U
     }
     var r by remember { mutableStateOf(old ?: NoteReminder(date = tomorrowOrToday.toString())) }
     var pickDate by remember { mutableStateOf<String?>(null) }   // "once" / "add"
+    var ringBad by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
     val floatingOn = Store.cfg.settings.floatingPet && PetService.instance != null
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -860,10 +862,19 @@ private fun ReminderDialog(old: NoteReminder?, title: String, onDismiss: () -> U
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RemindMode.entries.forEach { m -> Pill(m.label, r.mode == m) { r = r.copy(mode = m) } }
                 }
+                // 试听：和到点时走同一条路，这里响得了，到点就响得了
+                if (r.mode == RemindMode.BUBBLE_SOUND) Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(ringBad?.let { tr("现在响不了：{0}", it) } ?: tr("铃声是「叮叮叮」"), Modifier.weight(1f), fontSize = 12.sp, color = if (ringBad != null) P.danger else P.sub)
+                    if (ringBad != null) TextButton({ com.mengding.app.notify.Notifier.fixRing(ctx) }) { Text(tr("去打开")) }
+                    TextButton({
+                        ringBad = com.mengding.app.notify.Notifier.ringProblem(ctx)
+                        com.mengding.app.notify.Notifier.showNote(ctx, "", r.text.ifBlank { title }.ifBlank { tr("便签提醒") }, true)
+                    }) { Text(tr("试听")) }
+                }
                 Gap(12.dp)
                 OutlinedTextField(r.text, { r = r.copy(text = it.take(40)) }, Modifier.fillMaxWidth(),
                     label = { Text(tr("宠物要说的话")) }, placeholder = { Text(title.ifBlank { tr("便签标题") }) }, singleLine = true)
-                if (!floatingOn) Text(tr("桌面悬浮宠物没开，到时会改用通知提醒（「叫声」模式用宠物叫声 + 震动）。"),
+                if (!floatingOn) Text(tr("桌面悬浮宠物没开，到时会改用通知提醒（「铃声」模式叮叮叮响 + 震动）。"),
                     Modifier.padding(top = 8.dp), fontSize = 12.sp, color = P.sub)
             }
         },

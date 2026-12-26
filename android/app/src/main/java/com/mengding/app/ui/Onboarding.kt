@@ -144,10 +144,10 @@ fun Onboarding() {
                         Text(tr("体重"), Modifier.weight(1f), fontSize = 15.sp, color = P.ink)
                         if (weight == null) GhostButton(tr("填写")) { weight = 55 }
                         else {
-                            RoundIcon(Ic.Minus) { weight = (weight!! - 1).coerceAtLeast(30) }
+                            RoundIcon(Ic.Minus, desc = tr("{0}减少", tr("体重"))) { weight = (weight!! - 1).coerceAtLeast(30) }
                             Text("${weight}kg", Modifier.width(70.dp), color = P.mintDeep, fontWeight = FontWeight.SemiBold,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                            RoundIcon(Ic.Plus) { weight = (weight!! + 1).coerceAtMost(150) }
+                            RoundIcon(Ic.Plus, desc = tr("{0}增加", tr("体重"))) { weight = (weight!! + 1).coerceAtMost(150) }
                         }
                     }
                     weight?.let {

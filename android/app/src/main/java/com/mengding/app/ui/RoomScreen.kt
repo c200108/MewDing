@@ -351,7 +351,7 @@ fun OutfitShopContent() {
             cats.forEach { c -> Pill(if (c == tr("全部")) c else tr(c), cat == c) { cat = c } }
         }
         Gap()
-        val shown = com.mengding.app.pet.Outfits.all(ctx).filter { cat == tr("全部") || it.category == cat }
+        val shown = com.mengding.app.pet.Outfits.all(ctx).filter { (cat == tr("全部") || it.category == cat) && (it.festival == null || it.key in cfg.economy.ownedOutfits) }
         shown.chunked(2).forEach { pair -> Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             pair.forEach { o ->
                 val owned = o.key in cfg.economy.ownedOutfits

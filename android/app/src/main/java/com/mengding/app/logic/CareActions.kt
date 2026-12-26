@@ -13,6 +13,8 @@ object CareActions {
 
     fun feedPlan(ctx: Context): Feeding.Plan = Feeding.plan(Store.cfg, foods(ctx))
 
+    fun pick(ctx: Context, pet: com.mengding.app.data.Pet, water: Boolean): Feeding.Pick = Feeding.pick(pet, water, foods(ctx), Store.cfg.economy.pantry)
+
     fun feedAll(ctx: Context, plan: Feeding.Plan): String {
         var n = 0
         Store.update { st -> Feeding.apply(st, plan).also { n = it.second }.first }

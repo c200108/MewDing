@@ -171,11 +171,11 @@ object Backup {
 
     /** 备份里有什么，确认导入时给用户看 */
     fun summary(p: Payload): String =
-        tr("{0} 只宠物、{1} 萌点、{2} 条健康记录、{3} 条便签", p.config.pets.size, p.config.economy.points, p.private.water.size + p.private.meals.size + p.private.sleeps.size, p.notes.notes.size)
+        tr("{0} 只宠物、{1} 萌点、{2} 条健康记录、{3} 条便签", p.config.pets.size, p.config.economy.points, p.private.water.size + p.private.meals.size + p.private.sleeps.size + p.private.moods.size, p.notes.notes.size)
 
     /** 换成备份里的数据。宠物、萌点、设置、健康记录整个换掉；便签只补上手机里没有的 */
     fun apply(p: Payload) {
-        Store.replaceAll(p.config.copy(lastAlarmCheck = 0, snoozes = emptyList(), lastBackupAt = Time.now(), seenVersion = Store.cfg.seenVersion), p.private)
+        Store.replaceAll(p.config.copy(focus = null, lastAlarmCheck = 0, snoozes = emptyList(), lastBackupAt = Time.now(), seenVersion = Store.cfg.seenVersion), p.private)
         if (p.notes.notes.isNotEmpty()) Store.updateNotes { merge(it, p.notes.notes) }
     }
 

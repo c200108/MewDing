@@ -39,6 +39,14 @@ object Feeding {
             .minWithOrNull(compareBy({ if (p.species in it.favorite) 0 else 1 }, { kotlin.math.abs(gain(it, water) - gap) }, { it.price }, { it.key }))
     }
 
+    /** 到这个数算饱了，再喂就是白费 */
+    const val STUFFED = 95f
+    data class Pick(val full: Boolean, val food: Food?)
+
+    /** 桌面宠物转盘的喂食、饮水：只用库存，最爱的优先；饱了不喂 */
+    fun pick(p: Pet, water: Boolean, foods: List<Food>, pantry: Map<String, Int>): Pick =
+        if ((if (water) p.hydration else p.satiety) >= STUFFED) Pick(true, null) else Pick(false, fromPantry(p, water, foods, pantry))
+
     /** 花萌点时挑最划算的（每点补得最多的） */
     private fun cheapest(water: Boolean, foods: List<Food>, points: Int): Food? =
         foods.filter { it.drink == water && gain(it, water) > 0 && it.price in 1..points }

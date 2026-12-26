@@ -19,7 +19,7 @@ class SceneStyleMigrationTest {
     }
 
     @Test fun hd2dUntouched() {
-        val c = ConfigState()
+        val c = Store.fresh()
         assertEquals("hd2d", c.settings.sceneStyle)
         assertSame(c, Store.migrateConfig(c))
     }

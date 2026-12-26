@@ -7,6 +7,7 @@ import com.mengding.app.logic.Period
 import com.mengding.app.logic.Time
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 
 /** 设备和临时状态：电量、充电、走路、刚刚被摸/喝水的短动画 */
 object PetFx {
@@ -24,10 +25,24 @@ object PetFx {
 
     /** 主人在 3D 小屋里把它叫醒（摸它、点地面）：这段时间里就算体力低也算醒着，到点了还累再睡 */
     @Volatile var wokenUntil = 0L
+        set(v) { if (field != v) { field = v; bump() } }
 
     @Volatile var charging = false
+        set(v) { if (field != v) { field = v; bump() } }
     @Volatile var batteryLow = false
+        set(v) { if (field != v) { field = v; bump() } }
+    /** 走路时每一步都会往后延，只有「从没在走变成在走」才算变化 */
     @Volatile var walkingUntil = 0L
+        set(v) { val started = field <= Time.now(); field = v; if (started) bump() }
+
+    /** 上面几样变了就加一：首页靠它知道该重算动作，不用一直问 */
+    private val _signal = MutableStateFlow(0)
+    val signal: StateFlow<Int> = _signal
+    private fun bump() { _signal.update { it + 1 } }
+
+    /** 从 now 起，最晚多少毫秒后要再看一次：下一个整分钟，或者哪个临时状态先到点 */
+    fun nextLook(now: Long): Long =
+        listOf((now / 60_000 + 1) * 60_000, _transient.value?.until ?: 0L, wokenUntil, walkingUntil).filter { it > now }.min() - now
 
     fun play(action: String, ms: Long, foodKey: String? = null) {
         val now = Time.now()

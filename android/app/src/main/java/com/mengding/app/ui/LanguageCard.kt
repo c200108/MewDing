@@ -1,5 +1,8 @@
 package com.mengding.app.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,25 +14,25 @@ import com.mengding.app.AppLang
 import com.mengding.app.logic.tr
 
 /** 语言名用各自的语言写，看不懂当前界面的人也找得到 */
-fun languageName(setting: String): String = when (setting) {
+private fun languageName(setting: String): String = when (setting) {
     AppLang.ZH -> "简体中文"
     AppLang.EN -> "English"
     else -> tr("跟随系统")
 }
 
+/** 「界面主题」页最上面选语言 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LanguagePage() {
+fun LanguageCard() {
     val ctx = LocalContext.current
     val now = AppLang.setting(ctx)
-    PageScaffold("语言 / Language") {
-        MCard(padding = 12.dp) {
-            listOf(AppLang.SYSTEM, AppLang.ZH, AppLang.EN).forEach { k ->
-                Pill(languageName(k), now == k) { if (now != k) switchLanguage(ctx, k) }
-            }
-            Text(tr("切换后萌叮会重新打开一次。跟随系统时，中文手机显示中文，其他显示英文。"),
-                Modifier.padding(top = 8.dp), fontSize = 12.sp, color = P.sub)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(AppLang.SYSTEM, AppLang.ZH, AppLang.EN).forEach { k ->
+            Pill(languageName(k), now == k) { if (now != k) switchLanguage(ctx, k) }
         }
     }
+    Text(tr("切换后萌叮会重新打开一次。跟随系统时，中文手机显示中文，其他显示英文。"),
+        Modifier.padding(top = 8.dp), fontSize = 12.sp, color = P.sub)
 }
 
 private fun switchLanguage(ctx: android.content.Context, lang: String) {

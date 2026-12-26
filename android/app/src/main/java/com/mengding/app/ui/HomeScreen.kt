@@ -79,9 +79,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 
 @Composable
@@ -92,12 +95,16 @@ fun HomeScreen() {
     val priv by Store.private.collectAsState()
     val fx by PetFx.transient.collectAsState()
     var now by remember { mutableLongStateOf(Time.now()) }
-    LaunchedEffect(fx) {
-        // 临时动作结束后刷新一下
-        while (true) { delay(1000); now = Time.now() }
+    val signal by PetFx.signal.collectAsState()
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(fx, signal, owner) {
+        // 平时整分钟才走一次；临时动作、叫醒、走路到点时提前看一眼。锁屏再回来马上对一次表
+        owner.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) { now = Time.now(); delay(PetFx.nextLook(now) + 20) }
+        }
     }
     val pet = PetSim.outing(cfg)
-    val action = remember(cfg, priv, fx, now / 2000) { PetFx.actionFor(pet, cfg) }
+    val action = remember(cfg, priv, fx, signal, now) { PetFx.actionFor(pet, cfg) }
     var menu by remember { mutableStateOf(false) }
     var bubble by remember { mutableStateOf<String?>(null) }
     var mealTalk by remember { mutableStateOf<Pair<String, String>?>(null) }   // 吃完那句话 to 食物，气泡里带上它的图
@@ -129,6 +136,15 @@ fun HomeScreen() {
     }
     // 完成自定义提醒等：宠物冒一句夸奖
     val said by PetFx.said.collectAsState()
+    // 节日当天第一次打开首页：宠物说一句祝福。睡着时不说，等它醒了再说
+    val fest = festiveToday(cfg, Time.dateOf(now))
+    LaunchedEffect(fest?.key, pet?.id, pet?.sleeping) {
+        if (fest == null || pet == null || pet.sleeping || Store.cfg.festiveSaid == Time.todayStr()) return@LaunchedEffect
+        if (UnityHost.supported && com.mengding.app.logic.ScenePack.on(cfg) && !UnityHost.sceneBroken) snapshotFlow { UnityHost.ready }.first { it }
+        delay(2500)
+        bubble = fest.title
+        Store.update { it.copy(festiveSaid = Time.todayStr()) }
+    }
     LaunchedEffect(said) { said?.let { (text, at) -> if (Time.now() - at < 5000) bubble = text } }
     // 记录、萌点、宠物、衣服变了就看看有没有新徽章（停一下再结算，连点时不重复弹）
     val notesNow by Store.notes.collectAsState()
@@ -139,7 +155,9 @@ fun HomeScreen() {
     }
     val missed by Reminders.missedNotice.collectAsState()
     // 新手轻提示：3D / HD-2D 首页多两条（缩放拖动、展开横屏）
-    val use3dTips = UnityHost.supported && cfg.settings.home3d
+    val packState by com.mengding.app.logic.ScenePack.state.collectAsState()   // 资源包装好 / 删掉时首页跟着换
+    val on3d = UnityHost.supported && cfg.settings.home3d && packState == com.mengding.app.logic.ScenePack.State.Ready
+    val use3dTips = on3d
     CoachFor("home", buildList {
         add(Coach.Tip("home_stage", tr("点一下宠物摸摸它；按住不放会弹出更多玩法")))
         if (use3dTips) {
@@ -152,7 +170,7 @@ fun HomeScreen() {
     // 首页 3D 小屋：Kotlin 管数据，Unity 管场景（JSON 协议见 unity/UnityHost.kt）。
     // 首页 UI ↔ 房间家具：体力 ↔ 床，喂食 / 饮水 / 喝水打卡 ↔ 食盆水碗，换装 ↔ 衣柜，时间天气 ↔ 窗外和院子的天空，便签 / 解压游戏 ↔ 书桌电脑。
     // 场景数据都在 Unity 自己的资源里；万一读不出来（Unity 报 scene_failed），退回 2D 动态场景
-    val use3d = UnityHost.supported && cfg.settings.home3d && !UnityHost.sceneBroken
+    val use3d = on3d && !UnityHost.sceneBroken
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { com.mengding.app.unity.DioramaPack.cleanOld(ctx.applicationContext) } }
     var deskChooser by remember { mutableStateOf(false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -179,7 +197,9 @@ fun HomeScreen() {
     }
     // HD-2D 小镇的背景音乐（小喇叭开关在相框左下角）
     val hd2dHome = use3d   // 特殊场景只剩 HD-2D 小镇
-    if (hd2dHome) HomeMusic(cfg.settings.homeMusic)
+    // 正在放睡前声音时，首页音乐先让开
+    val soothing by com.mengding.app.pet.SootheService.playing.collectAsState()
+    if (hd2dHome) HomeMusic(cfg.settings.homeMusic && soothing == null)
     if (use3d) {
         val ctxB = androidx.compose.ui.platform.LocalContext.current
         LaunchedEffect(cfg.settings.bubbleStyle, UnityHost.ready) { UnityHost.bubbleSkin(ctxB, cfg.settings.bubbleStyle) }
@@ -191,7 +211,7 @@ fun HomeScreen() {
         LaunchedEffect(homePet.species, homePet.worn, owned, UnityHost.ready) { UnityHost.setPet(homePet.species, "idle", homePet.worn, owned, outing = false) }
     }
     if (use3d && pet != null) {
-        val mood = remember(cfg, priv, now / 2000) { PetFx.actionFor(pet, cfg, isOuting = false) }
+        val mood = remember(cfg, priv, signal, now) { PetFx.actionFor(pet, cfg, isOuting = false) }
         // 一并告诉小镇：已拥有哪些宠物、各自穿着什么、这只是不是带出门的（只有带出门的能在场景里操作，其余已拥有的在宠物部屋里待着）
         val owned = remember(cfg.pets) { cfg.pets.associate { it.species to it.worn } }
         val outing = cfg.outingId == pet.id
@@ -301,7 +321,7 @@ fun HomeScreen() {
                 .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.Box, null, Modifier.size(18.dp), tint = P.pink)
                 Spacer(Modifier.width(8.dp))
-                Text(tr("手机存储满了，最近的记录还没存上。清出空间后点这里再存一次"), Modifier.weight(1f), fontSize = 14.sp, color = P.ink)
+                Text(tr("手机存储满了，最近的记录还没存上。请清出空间再回到萌叮，会自动补存；关掉萌叮就补不回来了"), Modifier.weight(1f), fontSize = 14.sp, color = P.ink)
             }
         }
         // 顶部：有提醒该响没响（手机把闹钟清了）→ 提示去体检；打开 App 时已经顺手重排了
@@ -367,11 +387,12 @@ fun HomeScreen() {
         if (pet != null) PetStage(pet.name, pet.species, action, PetSim.describe(pet, now < PetFx.wokenUntil, dozing = action == "sleep"), bubble, pet.worn, Outfits.cuteness(ctx, pet.worn),
             onPress = { PetVoice.play(ctx, pet.species) },
             onTap = { Actions.petPet(ctx); bubble = Speech.bubble(pet, com.mengding.app.pet.Emotes.has(ctx, pet.species)) }, onLong = { menu = true }, stageHeight = frameHeight, use3d = use3d,
-            expanded = expanded, onInventory = openPanel, bubbleFood = mealTalk?.takeIf { it.first == bubble }?.second)
+            expanded = expanded, onInventory = openPanel, bubbleFood = mealTalk?.takeIf { it.first == bubble }?.second, fest = fest?.art)
         // 宠物都召回了：相框和场景照样在，只能看不能操作；提示去宠物部屋带一只出门
         else if (homePet != null) PetStage(tr("没有宠物出门"), homePet.species, "sleep", tr("都在宠物部屋，去部屋带一只出门吧"), null, emptyList(), 0,
             onPress = {}, onTap = { toast(tr("现在没有宠物出门，去宠物部屋选一只带出门才能互动")) }, onLong = {}, stageHeight = frameHeight, use3d = use3d,
-            expanded = expanded, onInventory = {}, showPet = false)
+            expanded = expanded, onInventory = {}, showPet = false, fest = fest?.art)
+        FestiveGift(cfg, fest)
         // 体力 / 饱食 / 水分 和 食物 / 饮料 / 服装 快捷按钮包在同一个框里
         Gap(10.dp)
         MCard(padding = 14.dp) {
@@ -387,6 +408,8 @@ fun HomeScreen() {
         }
         Gap(8.dp)
         ModuleRow()
+        Gap(8.dp)
+        CompanyCard(priv, cfg)
 
         SectionTitle(tr("今天"))
         WaterCard(ctx)
@@ -505,11 +528,13 @@ fun PetStage(
     onInventory: (String) -> Unit = {},
     showPet: Boolean = true,
     bubbleFood: String? = null,
+    /** 今天画框挂什么节日装饰（assets/fest），平时是 null */
+    fest: String? = null,
 ) {
     val cfg by Store.config.collectAsState()
     // 场景每分钟看一次该不该换（按时间 / 下雨下雪 / 12 月）
     var minute by remember { mutableStateOf(java.time.LocalDateTime.now()) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); minute = java.time.LocalDateTime.now() } }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000 - System.currentTimeMillis() % 60_000 + 20); minute = java.time.LocalDateTime.now() } }
     val code = if (cfg.settings.localWeather) Weather.code else null
     val key = cfg.settings.homeScene.takeIf { it in Scenes.ALL } ?: Scenes.auto(minute, Weather.snowy(code))
     val ctx = LocalContext.current
@@ -521,11 +546,13 @@ fun PetStage(
     val pixel = Md.kind == MdKind.PIXEL
     // 相框式场景：外层负责稳定比例、边缘和阴影，内层才接收场景触摸。
     // 这样滚动首页时不会把边框误判成宠物操作区域。
+    // 三层叠着：画框和场景 → 节日装饰 → 名字牌、按钮和气泡。装饰会探出画框，不能放在会裁切的画框里面
+    Box(Modifier.fillMaxWidth().height(stageHeight).coachTarget("home_stage")) {
     Box(
-        Modifier.fillMaxWidth().height(stageHeight).coachTarget("home_stage")
+        Modifier.fillMaxSize()
             // 像素风：铆钉包角的方木框，画在场景上面、压住场景边缘一点点；其他风格见 stageFrame（饼干框 / 漫画格 / 胶带贴的照片）
             .then(if (pixel) Modifier.clip(PxNotch).background(FrameWood).drawWithContent { drawContent(); drawPxFrame(PxFrames.scene, Color.Transparent) }
-            else Modifier.stageFrame())
+            else Modifier.stageFrame(tape = fest == null || expanded))
             .padding(7.dp),
     ) {
         Box(
@@ -544,13 +571,18 @@ fun PetStage(
         // 3D 小屋自己处理点击（摸宠物、点地板走过去）；2D 场景还是原来的点按 / 长按
         // 场景直接铺满相框内区，不再垫深色底和内边距（0.3.11 那圈深色就是"黑条"）；展开全屋时相框原地铺满首页
         if (use3d) UnityStage(Modifier.fillMaxSize())
-        // HD-2D 小镇：气泡用和 2D 场景同一套画法画在 Unity 画面上面，跟着 Unity 报上来的头顶位置走
-        // 换场景时画面是定住的，气泡先藏起来（不能摘掉，不然回来会把居民最后一句再说一遍）
-        if (use3d) Hd2dBubbles(bubble, species, cfg.settings.bubbleStyle, bubbleFood, Modifier.matchParentSize().graphicsLayer { alpha = if (UnityHost.trip == null) 1f else 0f })
         // 2D 场景没有宠物出门时，画家里那只在睡觉（只展示）
         else LiveScene(key, species, action, outfits, rain = Weather.rainy(code), modifier = Modifier.fillMaxSize(), bubble = bubble,
             bubbleStyle = cfg.settings.bubbleStyle, tap = sceneTap)
         if (!pixel) StageMask(Modifier.matchParentSize())
+        }
+    }
+    if (fest != null && !expanded) FestiveFrame(fest, Modifier.matchParentSize())
+    Box(Modifier.fillMaxSize().padding(7.dp)) {
+        Box(Modifier.fillMaxSize().clip(if (pixel) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(stageInnerRadius(Md.kind)))) {
+        // HD-2D 小镇：气泡用和 2D 场景同一套画法画在 Unity 画面上面，跟着 Unity 报上来的头顶位置走
+        // 换场景时画面是定住的，气泡先藏起来（不能摘掉，不然回来会把居民最后一句再说一遍）
+        if (use3d) Hd2dBubbles(bubble, species, cfg.settings.bubbleStyle, bubbleFood, Modifier.matchParentSize().graphicsLayer { alpha = if (UnityHost.trip == null) 1f else 0f })
         // HD-2D 小镇：小喇叭，开关首页背景音乐（4.0.24 从左下角挪到右上角：收起时在「萌度」下面，展开时在右上角原来「互动」的位置）
         // 4.0.27：收起时再往下挪一点，不压住「萌度」
         if (use3d) {
@@ -563,6 +595,17 @@ fun PetStage(
                 if (pixel) PxIcon(if (musicOn) PxArts.Sound else PxArts.Mute, say, line = if (musicOn) LocalUiTheme.current.primaryDeep else PxInkSoft)
                 else StyleIconView(if (musicOn) StyleIcons.Sound else StyleIcons.Mute, say, 20.dp, sticker = false, dark = false)
             }
+            // 拍照：小喇叭下面。只拍场景，按钮、气泡和数值都不会进照片
+            var shot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            var shooting by remember { mutableStateOf(false) }
+            val failed = tr("没拍到，等画面出来再试一次")
+            Box(Modifier.align(Alignment.TopEnd).padding(top = if (expanded) 54.dp else 100.dp, end = if (expanded) 12.dp else 10.dp).size(34.dp)
+                .stagePlate(17.dp)
+                .clickable { if (shot == null && !shooting && UnityHost.trip == null) scope.launch { shooting = true; try { shot = UnityHost.photo() } finally { shooting = false }; if (shot == null) MdToasts.show(failed) } },
+                contentAlignment = Alignment.Center) { MdIcon(Ic.Camera, tr("拍照"), Modifier.size(20.dp), LocalUiTheme.current.primaryDeep) }
+            shot?.let { b -> PhotoDialog(b, remember(b) { java.time.LocalDate.now().let { "${it.year}.${it.monthValue}.${it.dayOfMonth}" } + " · " + UnityHost.sceneTitle() }) { shot = null } }
+            if (showPet) DexFinds(minute.toLocalDate())
             // 4.0.22：左下角的「地图」按钮去掉，改成点场景名（收起时底部铭牌、展开时顶上「某某的家」）打开世界地图，见下面 SceneName
             // 宠物走进小镇边上的光圈（去其他大场景的入口）：也打开世界地图，其他地方在地图上是「敬请期待」
             val mapReq = UnityHost.worldMapRequests
@@ -594,7 +637,9 @@ fun PetStage(
             onInventory = onInventory, onMap = if (use3d) ({ showMap = true }) else null)
         else {
         // 名字和状态放在半透明小底上，什么背景都看得清
+        // 场景画面读屏念不出来：名字牌念出名字和状态，双击等于摸摸它
         Column(Modifier.align(Alignment.TopStart).padding(10.dp).stagePlate(14.dp, night = light)
+            .semantics(mergeDescendants = true) { if (showPet) onClick(tr("摸摸它")) { onTap(); true } }
             .padding(horizontal = 10.dp, vertical = 5.dp)) {
             Text(name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (light) Color.White else plateInk())
             Text(desc, fontSize = 12.sp, color = if (light) Color(0xFFDDE2F6) else plateSoft())
@@ -625,6 +670,7 @@ fun PetStage(
                 fontSize = if (use3d) 11.sp else 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF704636))
             if (use3d) Text(" ›", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF704636))
         }
+    }
     }
 }
 
@@ -731,6 +777,32 @@ private fun SleepCard(ctx: android.content.Context) {
             Gap(10.dp)
             GhostButton(tr("我去睡了"), icon = Ic.Moon) { toastRecord(Actions.goSleep(ctx)) }
         }
+        HealthSleepHint()
+    }
+}
+
+/** 陪伴：今日心情、陪你专注、睡前陪伴。正在进行的那一项用亮色字写出来 */
+@Composable
+private fun CompanyCard(priv: com.mengding.app.data.PrivateState, cfg: com.mengding.app.data.ConfigState) {
+    val soothing by com.mengding.app.pet.SootheService.playing.collectAsState()
+    val mood = com.mengding.app.logic.Moods.of(priv.moods.lastOrNull { it.day == Time.todayStr() }?.mood)
+    MCard(padding = 8.dp) {
+        Row(Modifier.fillMaxWidth()) {
+            CompanyItem(Ic.Heart, tr("今日心情"), mood?.let { it.emoji + it.name }, Modifier.weight(1f)) { Nav.go("mood") }
+            CompanyItem(Ic.Star, tr("陪你专注"), if (cfg.focus != null) tr("进行中") else null, Modifier.weight(1f)) { Nav.go("focus") }
+            CompanyItem(Ic.Search, tr("图鉴"), null, Modifier.weight(1f)) { Nav.go("dex") }
+            CompanyItem(Ic.Moon, tr("睡前陪伴"), if (soothing != null) tr("播放中") else null, Modifier.weight(1f)) { Nav.go("soothe") }
+        }
+    }
+}
+
+@Composable
+private fun CompanyItem(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, now: String?, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        MdRowIcon(icon, size = 32.dp)
+        Spacer(Modifier.height(4.dp))
+        Text(title, fontSize = 13.sp, color = P.ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        if (now != null) Text(now, fontSize = 11.sp, color = P.mintDeep, maxLines = 1)
     }
 }
 

@@ -25,7 +25,8 @@ class ShopCatalogTest {
     fun counts() {
         assertEquals(29, foods.count { it["kind"] == "food" })
         assertEquals(17, foods.count { it["kind"] == "drink" })
-        assertEquals(40, outfits.size)
+        assertEquals(42, outfits.size)
+        assertEquals("节日限定", mapOf("tiger_hat" to "spring", "party_hat" to "birthday"), outfits.filter { "festival" in it }.associate { it["key"] to it["festival"] })
         assertEquals("key 不能重复", foods.size, foods.map { it["key"] }.toSet().size)
         assertEquals("key 不能重复", outfits.size, outfits.map { it["key"] }.toSet().size)
     }
@@ -69,7 +70,7 @@ class ShopCatalogTest {
         foods.forEach { assertTrue("缺 ${it["key"]} 图标", File(assets, "foods/${it["key"]}_icon.png").exists()) }
         outfits.forEach { o ->
             assertTrue("缺 ${o["key"]} 图标", File(assets, "outfits/${o["key"]}_icon.png").exists())
-            pets.forEach { p -> assertTrue("$p 没有 ${o["key"]} 的穿戴图", File(assets, "pets/wear/${p}__${o["key"]}.png").exists()) }
+            pets.forEach { p -> assertTrue("$p 没有 ${o["key"]} 的穿戴图", File(assets, "pets/wear/${p}__${o["key"]}.webp").exists()) }
         }
     }
 
