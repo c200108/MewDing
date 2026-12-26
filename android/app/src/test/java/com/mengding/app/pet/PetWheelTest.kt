@@ -16,8 +16,8 @@ class PetWheelTest {
     private val screens = listOf(411f to 891f, 360f to 640f, 320f to 568f, 891f to 411f, 640f to 360f)
     private val ins = WheelLayout.Insets(top = 40f, bottom = 24f)
 
-    private fun check(w: Float, h: Float, x: Float, y: Float, o: Int, n: Int): WheelLayout.Wheel {
-        val q = WheelLayout.place(x, y, w, h, o, n, ins)
+    private fun check(w: Float, h: Float, x: Float, y: Float, o: Int, n: Int, sub: Boolean = false): WheelLayout.Wheel {
+        val q = WheelLayout.place(x, y, w, h, o, n, ins, sub)
         assertEquals(o + n, q.sectors.size)
         val at = "屏幕 $w×$h 宠物 ($x,$y) $o+$n"
         for ((i, s) in q.sectors.withIndex()) {
@@ -36,8 +36,38 @@ class PetWheelTest {
     }
 
     @Test fun everyEdgeCornerAndMiddle() {
-        for ((w, h) in screens) for (x in listOf(36f, w / 4, w / 2, w - 36)) for (y in listOf(36f, h / 3, h / 2, h - 36)) for ((o, n) in listOf(7 to 3, 5 to 3, 4 to 2, 3 to 0, 1 to 3))
+        for ((w, h) in screens) for (x in listOf(36f, w / 4, w / 2, w - 36)) for (y in listOf(36f, h / 3, h / 2, h - 36)) for ((o, n) in listOf(7 to 3, 5 to 3, 4 to 2, 3 to 0, 1 to 3)) {
             check(w, h, x, y, o, n)
+        }
+    }
+
+    /** 每一层都放得下，圆心和大小与第一层一样；里圈只有「返回」；每层都能回到第一层 */
+    @Test fun everyPageFitsAndGoesBack() {
+        val root = WheelMenu.PAGES.getValue(WheelMenu.ROOT)
+        for ((key, p) in WheelMenu.PAGES) {
+            if (key == WheelMenu.ROOT) continue
+            assertEquals(listOf(WheelMenu.BACK), p.inner)
+            assertTrue(p.parent in WheelMenu.PAGES); assertTrue("$key 从上一层点得到", key in WheelMenu.PAGES.getValue(p.parent!!).run { outer + inner })
+            for ((w, h) in screens) for (x in listOf(36f, w / 2, w - 36)) for (y in listOf(36f, h / 2, h - 36)) for (n in listOf(1, 2, p.outer.size, 7)) {
+                val a = check(w, h, x, y, root.outer.size, root.inner.size); val b = check(w, h, x, y, n, 1, sub = true)
+                assertEquals(listOf(a.cx, a.cy, a.scale, a.base), listOf(b.cx, b.cy, b.scale, b.base))
+            }
+        }
+        val all = WheelMenu.PAGES.values.flatMap { it.outer + it.inner }
+        assertEquals("同一格不重复出现", all.size, all.toSet().size)
+        assertEquals(setOf("act"), WheelMenu.items(ConfigState(), all).filter { it.more }.map { it.key }.toSet())
+    }
+
+    /** 锁格子的提示：任何位置都整块在屏幕里，也不和转盘叠着 */
+    @Test fun tipNeverUnderTheWheel() {
+        for ((w, h) in screens) for (x in listOf(36f, w / 2, w - 36)) for (y in listOf(36f, h / 2, h - 36)) for ((bw, bh) in listOf(if (w > h) 146f to 50f else 210f to 50f, 130f to 34f)) {
+            val q = WheelLayout.place(x, y, w, h, 5, 1, ins, sub = true)
+            val (l, t) = WheelLayout.tip(q, bw, bh, w, h, ins)
+            val at = "屏幕 $w×$h 宠物 ($x,$y) 提示 $bw×$bh 在 ($l,$t)"
+            assertTrue(at, l >= 0 && t >= ins.top && l + bw <= w && t + bh <= h - ins.bottom)
+            val dx = (q.cx - q.cx.coerceIn(l, l + bw)); val dy = (q.cy - q.cy.coerceIn(t, t + bh))
+            assertTrue("$at 压住转盘", kotlin.math.hypot(dx, dy) >= q.base * q.scale)
+        }
     }
 
     @Test fun opensInward() {
@@ -65,14 +95,13 @@ class PetWheelTest {
     }
 
     @Test fun locksFollowLevelAndBond() {
-        fun lock(exp: Int) = WheelMenu.items(ConfigState(pets = listOf(Pet("a", "cat", "团团", exp = exp)), outingId = "a"), WheelMenu.OUTER, java.time.LocalDate.of(2026, 12, 26)).associate { it.key to it.lock }
+        fun lock(exp: Int) = WheelMenu.items(ConfigState(pets = listOf(Pet("a", "cat", "团团", exp = exp)), outingId = "a"), WheelMenu.PAGES.values.flatMap { it.outer + it.inner }, java.time.LocalDate.of(2026, 12, 26)).associate { it.key to it.lock }
         val fresh = lock(0)
-        assertNull(fresh["feed"]); assertNull(fresh["drink"])
+        assertNull(fresh["feed"]); assertNull(fresh["drink"]); assertNull(fresh["todo"]); assertNull(fresh["act"])
         assertEquals(listOf("3 级", "5 级", "7 级", "10 级"), listOf("roll", "spin", "bow", "easter").map { fresh[it] })
         assertEquals("形影不离", fresh["combo"])
         val ten = generateSequence(0) { it + 50 }.first { Catalog.level(it) >= 10 }
         assertTrue(listOf("roll", "spin", "bow", "easter").all { lock(ten)[it] == null })
-        assertEquals(10, (WheelMenu.OUTER + WheelMenu.INNER).toSet().size)
     }
 
     private val foods = listOf(

@@ -282,7 +282,7 @@ fun NoteEditorPage(id: String) {
             MdBackButton { Nav.back() }
             Spacer(Modifier.weight(1f))
             Box(Modifier.coachTarget("note_share")) { TopIcon(Ic.Share, P.sub) { showShare = true } }
-            Box(Modifier.coachTarget("note_remind")) { TopIcon(Ic.Bell, if (note.reminder?.enabled == true) P.mint else P.sub) { showReminder = true } }
+            Box(Modifier.coachTarget("note_remind")) { TopIcon(Ic.Bell, if (note.reminder?.enabled == true) P.mint else P.sub, tr("提醒")) { showReminder = true } }
             TopIcon(Ic.Pin, if (note.pinned) P.pink else P.sub) { edit { it.copy(pinned = !it.pinned) } }
             TopIcon(Ic.Trash, P.sub) { confirmDelete = true }
         }
@@ -401,7 +401,6 @@ fun NoteEditorPage(id: String) {
             ToolBtn(Ic.Music, tr("音频")) { pickAudio.launch(arrayOf("audio/*", "application/ogg", "application/octet-stream", "video/webm", "video/mp4")) }
             ToolBtn(Ic.Video, tr("视频")) { pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
             ToolBtn(Ic.Table, tr("表格")) { insert(Block(newId(), BlockType.TABLE, table = List(3) { List(3) { "" } })) }
-            ToolBtn(Ic.Bell, tr("提醒"), note.reminder?.enabled == true) { showReminder = true }
             ToolBtn(Ic.Copy, tr("复制全文")) {
                 clipboard.setText(androidx.compose.ui.text.AnnotatedString(noteText(note).trimEnd()))
                 toast(tr("已复制整条便签的文字"))
@@ -451,8 +450,8 @@ fun NoteEditorPage(id: String) {
 }
 
 @Composable
-private fun TopIcon(icon: ImageVector, tint: Color, onClick: () -> Unit) {
-    MdTopIcon(icon, null, tint, onClick)
+private fun TopIcon(icon: ImageVector, tint: Color, desc: String? = null, onClick: () -> Unit) {
+    MdTopIcon(icon, desc, tint, onClick)
 }
 
 @Composable
@@ -889,10 +888,8 @@ private fun ReminderDialog(old: NoteReminder?, title: String, onDismiss: () -> U
             }) { Text(tr("保存")) }
         },
         dismissButton = {
-            Row {
-                if (old != null) TextButton({ onSave(null) }) { Text(tr("取消提醒"), color = P.danger) }
-                TextButton(onDismiss) { Text(tr("关闭")) }
-            }
+            if (old != null) TextButton({ onSave(null) }) { Text(tr("取消提醒"), color = P.danger) }
+            TextButton(onDismiss) { Text(tr("关闭")) }
         },
     )
     pickDate?.let { mode ->

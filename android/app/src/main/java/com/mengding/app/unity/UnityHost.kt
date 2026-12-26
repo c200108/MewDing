@@ -135,13 +135,19 @@ object UnityHost {
     fun travelGo() = send(op("travel_go"))
 
     /** 把 Unity 现在的画面原样拍下来，换场景时定在屏幕上；拍不到返回 null */
-    suspend fun freeze(waitMs: Long = 200): android.graphics.Bitmap? = kotlinx.coroutines.withTimeoutOrNull(waitMs) {
+    suspend fun freeze(waitMs: Long = 200): android.graphics.Bitmap? = grab(waitMs)
+
+    /** 取一张很小的样（系统会缩好），看画面出来没有；还没有画面时返回 null */
+    suspend fun sample(): IntArray? = grab(500, 24)?.let { b -> IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height); b.recycle() } }
+
+    /** side = 0 按原大小拍 */
+    private suspend fun grab(waitMs: Long, side: Int = 0): android.graphics.Bitmap? = kotlinx.coroutines.withTimeoutOrNull(waitMs) {
         kotlinx.coroutines.suspendCancellableCoroutine { k ->
             fun done(b: android.graphics.Bitmap?) { if (k.isActive) k.resumeWith(Result.success(b)) }
             val sv = player?.frameLayout?.let(::surface)
             if (sv == null || sv.width <= 0 || sv.height <= 0 || !sv.holder.surface.isValid) { done(null); return@suspendCancellableCoroutine }
             runCatching {
-                val bmp = android.graphics.Bitmap.createBitmap(sv.width, sv.height, android.graphics.Bitmap.Config.ARGB_8888)
+                val bmp = android.graphics.Bitmap.createBitmap(if (side > 0) side else sv.width, if (side > 0) side else sv.height, android.graphics.Bitmap.Config.ARGB_8888)
                 android.view.PixelCopy.request(sv, bmp, { r ->
                     bmp.setHasAlpha(false)   // Unity 画面里的透明度没有意义，当成不透明的画
                     done(if (r == android.view.PixelCopy.SUCCESS) bmp else null)
@@ -236,7 +242,8 @@ object UnityHost {
         sync()
     }
 
-    fun onActivityResume() { activityResumed = true; sync() }
+    private var act: java.lang.ref.WeakReference<android.app.Activity>? = null
+    fun onActivityResume(a: android.app.Activity) { act = java.lang.ref.WeakReference(a); activityResumed = true; sync() }
     fun onActivityPause() { activityResumed = false; sync() }
     fun onWindowFocus(focused: Boolean) { player?.windowFocusChanged(focused) }
     fun onConfiguration(cfg: android.content.res.Configuration) { player?.configurationChanged(cfg) }
@@ -252,6 +259,7 @@ object UnityHost {
         val want = visibleCount > 0 && activityResumed
         if (want == running) return
         running = want
+        SceneFps.visible(act?.get(), want)
         if (want) { p.onStart(); p.onResume(); p.windowFocusChanged(true) } else { p.onPause(); p.onStop() }
     }
 
@@ -319,6 +327,16 @@ object UnityHost {
         val s = json.toString()
         if (s == lastEnv) return
         lastEnv = s
+        send(json)
+    }
+
+    private var lastFps: String? = null
+    /** 场景帧率（SceneFps）：用户选的档位、手机发热等级 */
+    fun sceneFps(fps: Int, heat: Int) {
+        val json = op("fps").put("fps", fps).put("heat", heat)
+        val s = json.toString()
+        if (s == lastFps) return
+        lastFps = s
         send(json)
     }
 
@@ -397,7 +415,7 @@ object UnityHost {
                 if (evt.has("prop")) applyScene(evt.optString("prop"))
                 arriveTrip()
                 // Unity 刚起来（或场景重载）：把缓存的常态、数值、天气补发一遍；展开状态也同步过去
-                listOf(lastPet, lastStats, lastEnv).forEach { s -> s?.let { UnityPlayer.UnitySendMessage(BRIDGE, "OnMessage", it) } }
+                listOf(lastPet, lastStats, lastEnv, lastFps).forEach { s -> s?.let { UnityPlayer.UnitySendMessage(BRIDGE, "OnMessage", it) } }
                 if (expanded) send(op("expand").put("source", "resume"))
                 // 小地图：新场景重新拍一张（旧图先清掉）
                 miniMap = null; miniMapState = null

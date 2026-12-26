@@ -106,14 +106,23 @@ fun TodayTasksCard() {
     if (tasks.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     val claimed = cfg.daily.tasksClaimed
+    // 首页开着的时候也数步，桌面宠物没开也能看到进度
+    androidx.compose.runtime.DisposableEffect(cfg.settings.phoneSteps) {
+        val stop = com.mengding.app.logic.PhoneLog.listen(ctx, batch = false)
+        onDispose { stop?.invoke() }
+    }
+    val secret = cfg.daily.mystery
     MCard(padding = 12.dp, modifier = Modifier.clickable { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(tr("今日小任务"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
             Spacer(Modifier.width(8.dp))
-            val ready = tasks.count { it !in claimed && Tasks.done(it, cfg, priv) }
-            Text(if (cfg.daily.tasksBonus) tr("全部完成，明天再来") else if (ready > 0) tr("有 {0} 条可以领啦", ready) else tr("完成 {0}/3，全勤再送 {1}", claimed.size, Tasks.BONUS),
+            val ready = tasks.count { it !in claimed && Tasks.done(it, cfg, priv) } +
+                if (secret.isNotEmpty() && !cfg.daily.mysteryClaimed && Tasks.done(secret, cfg, priv)) 1 else 0
+            Text(if (ready > 0) tr("有 {0} 条可以领啦", ready) else if (cfg.daily.tasksBonus) (if (cfg.daily.mysteryClaimed) tr("全部完成，明天再来") else tr("还有一条神秘任务")) else tr("完成 {0}/3，全勤再送 {1}", claimed.size, Tasks.BONUS),
                 Modifier.weight(1f), fontSize = 12.sp, color = if (ready > 0) P.pink else P.sub)
             tasks.forEach { TaskBell(it in claimed); Spacer(Modifier.width(2.dp)) }
+            if (secret.isEmpty()) SecretMark() else TaskBell(cfg.daily.mysteryClaimed)
+            Spacer(Modifier.width(2.dp))
             Icon(if (open) Ic.Minus else Ic.Next, null, Modifier.size(16.dp), tint = P.sub)
         }
         if (open) tasks.forEach { key ->
@@ -136,7 +145,52 @@ fun TodayTasksCard() {
                 }
             }
         }
+        if (open) SecretRow()
     }
+}
+
+/** 还没揭开的神秘任务：小问号 */
+@Composable
+private fun SecretMark(size: androidx.compose.ui.unit.Dp = 16.dp) = Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+    Text("?", fontSize = (size.value * .9f).sp, lineHeight = size.value.sp, fontWeight = FontWeight.Bold, color = P.pink)
+}
+
+/** 神秘任务：没揭开只有问号；抽到走路又没开计步，按钮是「开启」，不愿意给权限就换一条 */
+@Composable
+private fun SecretRow() {
+    val ctx = LocalContext.current
+    val toast = toaster()
+    val cfg by Store.config.collectAsState()
+    val priv by Store.private.collectAsState()
+    val key = cfg.daily.mystery
+    val d = if (key.isEmpty()) null else Tasks.def(key)
+    val claimed = cfg.daily.mysteryClaimed
+    val needSteps = key == "steps" && !claimed && !(cfg.settings.phoneSteps && com.mengding.app.logic.PhoneLog.canCount(ctx))
+    val ask = stepAsk { ok -> if (!ok) { Actions.revealSecret(ctx, again = true); toast(tr("没关系，换了一条不用走路的")) } }
+    val prog = d?.let { Tasks.progress(key, cfg, priv).coerceAtMost(it.goal) } ?: 0
+    val done = d != null && prog >= d.goal
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (d == null) SecretMark(18.dp) else TaskBell(claimed, 18.dp)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(d?.title ?: tr("神秘任务"), fontSize = 14.sp, color = P.ink)
+            Text(when {
+                d == null -> tr("每天一条，揭开才知道是什么")
+                needSteps -> tr("用手机数步数，要「身体活动」权限；不愿意给会换一条")
+                claimed -> tr("神秘任务") + " · " + tr("已完成")
+                d.goal > 1 -> tr("神秘任务") + " · $prog / ${d.goal}"
+                else -> tr("神秘任务") + " · " + if (done) tr("已完成") else tr("还没完成")
+            }, fontSize = 12.sp, color = P.sub)
+        }
+        if (d != null) Row(verticalAlignment = Alignment.CenterVertically) { PointsIcon(16.dp); Text("+${d.pts}", fontSize = 13.sp, color = P.ink) }
+        Spacer(Modifier.width(8.dp))
+        MdButton({ if (d == null) Actions.revealSecret(ctx) else if (needSteps) ask() else toast(Actions.claimSecret(ctx)) }, Modifier.height(32.dp),
+            enabled = d == null || needSteps || (done && !claimed), role = MdRole.SOLID,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 2.dp)) {
+            Text(if (d == null) tr("揭开") else if (needSteps) tr("开启") else if (claimed) tr("已领") else tr("领取"), fontSize = 13.sp)
+        }
+    }
+    if (key == "night" && !done) HealthSleepHint()
 }
 
 /** 我的 → 成就徽章：铃铛奖章一组（累计签到），收藏徽章一组；没解锁灰色 + 还差多少，下面 1–4 颗星是等级 */

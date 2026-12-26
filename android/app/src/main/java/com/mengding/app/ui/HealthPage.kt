@@ -56,6 +56,7 @@ private fun kindName(k: Kind, extra: String): String = when (k) {
     Kind.PERIOD_SOON, Kind.PERIOD_CARE -> tr("经期")
     Kind.CARE_SOON, Kind.CARE_TIP -> tr("关心 TA")
     Kind.NOTE -> tr("便签")
+    Kind.TODO -> tr("待办")
     Kind.CUSTOM -> Store.priv.customs.firstOrNull { it.id == extra.substringBefore('|') }?.name ?: tr("自定义")
     Kind.TEST -> tr("测试")
 }

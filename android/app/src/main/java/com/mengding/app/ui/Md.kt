@@ -23,6 +23,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -242,7 +243,8 @@ fun MdButton(
     val bgOn = when (role) {
         MdRole.PLAIN -> Color.Transparent
         MdRole.SECONDARY -> when (k) {
-            MdKind.LINE, MdKind.PIXEL -> Color.Transparent
+            MdKind.LINE -> if (dark) p.line else Color(0xFFE9E3DB)
+            MdKind.PIXEL -> lerp(mdSurface(), WoodLight, if (dark) .25f else .16f)
             MdKind.COMIC -> if (dark) p.line else Color.White
             MdKind.CREAM -> if (dark) p.line else Color(0xFFF8EEDF)
         }
@@ -261,14 +263,13 @@ fun MdButton(
         role == MdRole.PLAIN -> 0.dp to Color.Transparent
         k == MdKind.COMIC -> 2.dp to ink
         k == MdKind.PIXEL -> 2.dp to (if (role == MdRole.SECONDARY) WoodLight else WoodDark)
-        k == MdKind.LINE && role == MdRole.SECONDARY -> 1.dp to penInk().copy(alpha = .45f)
         else -> 0.dp to Color.Transparent
     }
-    val hard = role != MdRole.PLAIN && role != MdRole.SECONDARY && (k == MdKind.COMIC || k == MdKind.PIXEL)
+    val hard = role != MdRole.PLAIN && (k == MdKind.COMIC || k == MdKind.PIXEL)
     val candy = k == MdKind.CREAM && role != MdRole.PLAIN          // 软糖：下沿厚边 + 左上高光，按下去厚边变薄
-    val print = k == MdKind.LINE && (role == MdRole.SOLID || role == MdRole.PRIMARY)   // 色块和线框错开，按下去对齐
+    val print = k == MdKind.LINE && role != MdRole.PLAIN   // 色块和线框错开，按下去对齐
     val candyLip = creamTone(bg).lip.let { if (role == MdRole.SOLID) lerp(bg, Color.Black, if (enabled) .2f else .1f) else if (role == MdRole.PRIMARY) lerp(bg, p.mint, if (dark) .3f else .42f) else if (dark) lerp(bg, Color.Black, .3f) else Color(0xFFE6D0B2) }
-    val penLine = penInk()
+    val penLine = if (role == MdRole.SECONDARY) penInk().copy(alpha = .6f) else penInk()
     // 能不能点一变就整个重建：下面的修饰链会多一层少一层，接着用旧的话底板会漏画
     androidx.compose.runtime.key(enabled) { Row(
         modifier
@@ -289,7 +290,7 @@ fun MdButton(
                 .then(if (role == MdRole.SECONDARY) Modifier else Modifier.drawBehind { candyShine(size.height / 2, alpha = if (dark) .4f else if (role == MdRole.PRIMARY) .9f else .6f) })
             else if (print) Modifier.offPrint(shape, bg, penLine, if (pressed) 1.dp else 2.5.dp)
             else Modifier.background(bg)
-                .then(if (hard) Modifier.halftone(if (role == MdRole.PRIMARY) Color(0xFFF5BE3A) else lerp(bg, Color.Black, .16f), 46.dp, 4.4.dp, 1.6.dp) else Modifier)
+                .then(if (hard && role != MdRole.SECONDARY) Modifier.halftone(if (role == MdRole.PRIMARY) Color(0xFFF5BE3A) else lerp(bg, Color.Black, .16f), 46.dp, 4.4.dp, 1.6.dp) else Modifier)
                 .then(if (bw > 0.dp) Modifier.border(bw, bc, shape) else Modifier))
             // 长按：手指处灰色涟漪慢慢扩散
             .mdPressRipple(press, shape, if (k == MdKind.PIXEL) 3f else 0f)
@@ -378,6 +379,7 @@ fun AlertDialog(
     text: (@Composable () -> Unit)? = null,
 ) = MdDialog(onDismissRequest, confirmButton, modifier, dismissButton, icon, title, text)
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun MdDialog(
     onDismissRequest: () -> Unit,
@@ -448,8 +450,9 @@ fun MdDialog(
                     }
                     if (confirmButton != null || dismissButton != null) {
                         Spacer(Modifier.height(18.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                            verticalAlignment = Alignment.CenterVertically) {
+                        // 按钮都直接放在这一排里，间距一样；字太大、英文太长放不下就换行，不会叠在一起
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             dismissButton?.let { CompositionLocalProvider(LocalMdRole provides MdRole.SECONDARY) { it() } }
                             confirmButton?.let { CompositionLocalProvider(LocalMdRole provides MdRole.PRIMARY) { it() } }
                         }
@@ -640,7 +643,31 @@ object MdToasts {
     /** action：右边的小按钮（比如「撤销」），点了执行并把返回的话再弹出来 */
     data class Msg(val id: Long, val text: String, val action: String? = null, val top: Boolean = false, val onAction: () -> String = { "" })
     val current = MutableStateFlow<Msg?>(null)
-    fun show(text: String) { if (text.isNotBlank()) current.value = Msg(System.nanoTime(), text) }
+
+    /**
+     * 能画提示的地方：页面最外层一个，每个弹窗各一个。只有最后打开的（最前面的）那个画，
+     * 不然弹窗后面、弹窗上面会各出现一条一样的。
+     */
+    internal val hosts = androidx.compose.runtime.mutableStateListOf<Any>()
+
+    /** 全 App 同一时间只有一条：新的顶掉旧的；正在显示的就是这一句，不重新弹 */
+    fun show(text: String) {
+        val now = current.value
+        if (text.isBlank() || (now != null && now.text == text && now.action == null)) return
+        current.value = Msg(System.nanoTime(), text)
+    }
+
+    /** 萌叮的页面正在最前面 */
+    @Volatile var front = false
+    private var system: android.widget.Toast? = null
+
+    /** 桌面宠物、通知、快捷方式用：萌叮开着就用页面里的提示，不在前台才用系统的；系统的也只留一条 */
+    fun anywhere(ctx: android.content.Context, text: String, overApp: Boolean = false) {
+        if (text.isBlank()) return
+        if (front && !overApp) { system?.cancel(); show(text); return }
+        system?.cancel()
+        system = android.widget.Toast.makeText(ctx.applicationContext, text, android.widget.Toast.LENGTH_SHORT).also { it.show() }
+    }
     /** 打卡后的提示：有得撤就带「撤销」，多停几秒。放在页面上方，不盖住下面的打卡卡片 */
     fun showUndo(text: String, undo: (() -> String)?) {
         if (text.isNotBlank()) current.value = Msg(System.nanoTime(), text, undo?.let { tr("撤销") }, top = true, onAction = undo ?: { "" })
@@ -649,11 +676,16 @@ object MdToasts {
 
 @Composable
 fun MdToastHost() {
-    val msg by MdToasts.current.collectAsState()
+    val all by MdToasts.current.collectAsState()
+    val me = remember { Any() }
+    androidx.compose.runtime.DisposableEffect(me) { MdToasts.hosts += me; onDispose { MdToasts.hosts -= me } }
+    val mine = MdToasts.hosts.lastOrNull() === me
+    // 不在最前面就当没有提示：弹窗关掉以后，还没到时间的提示接着由后面的页面显示
+    val msg = if (mine) all else null
     var last by remember { mutableStateOf<MdToasts.Msg?>(null) }
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(msg) {
-        val m = msg ?: run { visible = false; return@LaunchedEffect }
+        val m = msg ?: run { visible = false; if (!mine) last = null; return@LaunchedEffect }
         last = m; visible = true
         // 长句子多停一会，读得完
         delay(if (m.action == null) (2300L + (m.text.length - 16).coerceAtLeast(0) * 70L).coerceAtMost(5000L) else 6000L)
@@ -938,10 +970,8 @@ fun DateDialog(
         },
         confirmButton = { TextButton({ onPick(sel.toString()) }) { Text(tr("确定")) } },
         dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                extra?.let { (label, act) -> TextButton(act) { Text(label) } }
-                TextButton(onDismiss) { Text(tr("取消")) }
-            }
+            extra?.let { (label, act) -> TextButton(act) { Text(label) } }
+            TextButton(onDismiss) { Text(tr("取消")) }
         },
     )
 }

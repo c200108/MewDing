@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -464,9 +465,10 @@ fun Modifier.mdTag(accent: Color = P.mint): Modifier {
 fun MdTabs(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     val k = Md.kind
     val p = P
+    val dark = isSystemInDarkTheme()
     Row(
         modifier.fillMaxWidth()
-            .then(if (k == MdKind.CREAM) Modifier.clip(RoundedCornerShape(50)).background(if (isSystemInDarkTheme()) p.line else Color(0xFFF5E8D6)).padding(4.dp) else Modifier)
+            .then(if (k == MdKind.CREAM) Modifier.clip(RoundedCornerShape(50)).background(if (dark) p.line else Color(0xFFF5E8D6)).padding(4.dp) else Modifier)
             .then(if (k == MdKind.LINE) Modifier.drawBehind {
                 drawLine(p.line, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
             } else Modifier),
@@ -501,13 +503,13 @@ fun MdTabs(options: List<Pair<String, String>>, selected: String, modifier: Modi
                         } else Modifier
                         else -> Modifier
                     })
-                    .clickable { onSelect(key) }.padding(vertical = 9.dp),
+                    .selectable(on, role = androidx.compose.ui.semantics.Role.Tab) { onSelect(key) }.padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(name, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, fontSize = 14.sp,
                     color = when {
-                        k == MdKind.CREAM && on -> Color.White
-                        k == MdKind.COMIC -> MdInk
+                        k == MdKind.CREAM && on -> if (dark) MdInk else Color.White
+                        k == MdKind.COMIC -> if (on || !dark) MdInk else p.ink
                         k == MdKind.PIXEL -> MdWoodDark
                         on -> p.mintDeep
                         else -> p.sub

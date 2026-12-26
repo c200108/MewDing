@@ -802,6 +802,24 @@ fun SpeechPage() {
     }
 }
 
+/** 立体场景帧率：只列这块屏幕支持的档位 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SceneFpsRow(want: Int) {
+    val act = LocalContext.current as? android.app.Activity ?: return
+    val steps = remember(act) { com.mengding.app.unity.SceneFps.steps(act) }
+    val on = com.mengding.app.unity.SceneFps.pick(steps, want)
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp)) {
+        Text(tr("场景帧率"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
+        Text(tr("动起来时最高跑到这么多帧，停下来自动降低省电。越高越流畅，也越费电；手机发热或跑不动时会先自动降下来。"), fontSize = 12.sp, color = P.sub)
+        Gap(8.dp)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            steps.forEach { s -> Pill(tr("{0} 帧", s.fps), s == on) { setS { it.copy(sceneFps = s.fps) }; com.mengding.app.unity.SceneFps.apply() } }
+        }
+        if (on.real < on.fps * .97f) Text(tr("这块屏幕没有 {0} 的整数倍刷新率，实际最高 {1} 帧。", on.fps, on.real), Modifier.padding(top = 6.dp), fontSize = 12.sp, color = P.sub)
+    }
+}
+
 /** 界面主题选择：6 套（经典 + 5 套插画主题），点一下立即生效 */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -825,6 +843,7 @@ fun ThemePage() {
         if (can3d) ScenePackRow()
         // 立体场景只有 HD-2D 一种风格，不出风格选择；用着立体场景才出「开启遥控杆」
         if (on3d) {
+            SceneFpsRow(cfg.settings.sceneFps)
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(tr("开启遥控杆"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)

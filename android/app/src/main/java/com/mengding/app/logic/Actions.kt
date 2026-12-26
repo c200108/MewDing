@@ -87,6 +87,23 @@ object Actions {
         return if (all) tr("三条都完成啦！萌点 +{0}，全勤奖 +{1}", gain - Tasks.BONUS, Tasks.BONUS) else tr("领到萌点 +{0}", gain)
     }
 
+    /** 揭开今天的神秘任务；again = 不愿意开计步，换一条，以后也不再抽走路 */
+    fun revealSecret(ctx: Context, again: Boolean = false) = Store.update { st0 ->
+        val st = if (again) st0.copy(settings = st0.settings.copy(mysteryNoSteps = true)) else st0
+        val steps = PhoneLog.hasSteps(ctx) && !st.settings.mysteryNoSteps
+        val night = Tasks.done("night", st, Store.priv) || PhoneLog.lastNight(ctx) != null
+        Tasks.reveal(st, steps, night, again)
+    }
+
+    fun claimSecret(ctx: Context): String {
+        var gain = 0
+        Store.update { st -> Tasks.claimSecret(st, Store.priv).also { gain = it.second }.first }
+        if (gain <= 0) return tr("这条还没完成哦")
+        ding(ctx)
+        Refresh.all(ctx)
+        return tr("领到萌点 +{0}", gain)
+    }
+
     /** 检查徽章有没有新解锁，有就发萌点；返回这次解锁的（界面拿去放大徽章动画） */
     fun settleBadges(ctx: Context): List<Badges.Unlock> {
         var got = emptyList<Badges.Unlock>()

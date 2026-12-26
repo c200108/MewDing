@@ -4,7 +4,6 @@ import com.mengding.app.logic.tr
 
 import android.app.Activity
 import android.os.Bundle
-import android.widget.Toast
 import com.mengding.app.logic.Actions
 import com.mengding.app.logic.Time
 import com.mengding.app.notify.Reminders
@@ -29,7 +28,7 @@ class ShortcutActivity : Activity() {
             else -> null
         }
         com.mengding.app.data.Store.flush()
-        msg?.let { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+        msg?.let { com.mengding.app.ui.MdToasts.anywhere(this, it) }
         finish()
     }
 }

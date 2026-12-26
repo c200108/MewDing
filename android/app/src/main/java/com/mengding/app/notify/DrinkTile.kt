@@ -7,7 +7,6 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import android.widget.Toast
 import com.mengding.app.MainActivity
 import com.mengding.app.data.Store
 import com.mengding.app.logic.Actions
@@ -25,7 +24,7 @@ class DrinkTile : TileService() {
         // 还没同意协议、没走完引导：不记数据，打开 App
         if (!Consent.allowsBackground(this) || !Store.cfg.profile.onboarded) { openApp(); return }
         val msg = Actions.drink(this).also { Store.flush() }.let { if (Store.saveFailed.value) com.mengding.app.ui.SAVE_FAILED else it }
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+        com.mengding.app.ui.MdToasts.anywhere(this, msg)
         refresh()
     }
 

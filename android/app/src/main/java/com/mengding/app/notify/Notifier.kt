@@ -137,6 +137,13 @@ object Notifier {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    /** 打开便签页的「待办」 */
+    fun openTodo(ctx: Context): PendingIntent = PendingIntent.getActivity(
+        ctx, "todo".hashCode(),
+        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("tab", "todo"),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
     fun openNote(ctx: Context, noteId: String): PendingIntent = PendingIntent.getActivity(
         ctx, ("note" + noteId).hashCode(),
         Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -157,11 +164,20 @@ object Notifier {
         showNote(ctx, note.id, text, r.mode == com.mengding.app.data.RemindMode.BUBBLE_SOUND)
     }
 
-    /** 发一条便签提醒。编辑提醒时的「试听」也走这里，和到点时一模一样；试听时 noteId 是空的 */
-    fun showNote(ctx: Context, noteId: String, text: String, sound: Boolean) {
+    private fun todoRemind(ctx: Context, id: String) {
+        val t = Store.notesNow.todos.firstOrNull { it.id == id && it.doneAt == 0L } ?: return
+        showNote(ctx, id, t.text, sound = true, todo = true)
+    }
+
+    fun cancelTodo(ctx: Context, id: String) { runCatching { NotificationManagerCompat.from(ctx).cancel(idFor(Kind.TODO, id)) } }
+
+    /** 发一条便签提醒。编辑提醒时的「试听」也走这里，和到点时一模一样；试听时 noteId 是空的。todo = 这是一条待办，点开去待办清单 */
+    fun showNote(ctx: Context, noteId: String, text: String, sound: Boolean, todo: Boolean = false) {
         // 桌面宠物在的话冒气泡；铃声和震动一律交给系统通知（便签铃声渠道）来放：
         // 以前气泡弹出来就改发静音通知、自己用「媒体音量」放叫声 + 后台震动，结果媒体音量为 0、或系统不让后台 App 震动时（安卓 13 起、小米等更严），到点什么都没有
-        com.mengding.app.pet.PetService.instance?.speak(text, sound = false, noteId = noteId.ifEmpty { null })
+        val bubble = com.mengding.app.pet.PetService.instance
+        if (todo) bubble?.speak(text, sound = false, onTap = { runCatching { openTodo(ctx).send() } }, durationMs = 60_000)
+        else bubble?.speak(text, sound = false, noteId = noteId.ifEmpty { null })
         if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) {
             // 通知被关了：只能自己响一声、震一下（用提醒类声音和震动属性，后台也能出声）
             if (sound) com.mengding.app.pet.PetVoice.noteRing(ctx)
@@ -177,10 +193,10 @@ object Notifier {
             .setContentTitle(tr("叮～{0} 提醒你", pet?.name ?: tr("萌叮")))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(if (noteId.isEmpty()) openApp(ctx) else openNote(ctx, noteId))
+            .setContentIntent(if (todo) openTodo(ctx) else if (noteId.isEmpty()) openApp(ctx) else openNote(ctx, noteId))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
         pet?.let { runCatching { b.setLargeIcon(Sprites.frame(ctx, it.species, "energetic", 0, 2, it.worn)) } }
-        runCatching { NotificationManagerCompat.from(ctx).notify(idFor(Kind.NOTE, noteId), b.build()) }
+        runCatching { NotificationManagerCompat.from(ctx).notify(idFor(if (todo) Kind.TODO else Kind.NOTE, noteId), b.build()) }
     }
 
     /** 便签铃声现在响不响得了：响得了是 null，否则是原因 */
@@ -222,6 +238,7 @@ object Notifier {
 
     fun remind(ctx: Context, due: Reminders.Due) {
         if (due.kind == Kind.NOTE) { noteRemind(ctx, due.extra); return }
+        if (due.kind == Kind.TODO) { todoRemind(ctx, due.extra); return }
         if (due.kind == Kind.MEAL) mealBubble(ctx, due)
         if (due.kind == Kind.CUSTOM || due.kind == Kind.TEST) customBubble(ctx, due)
         if (!NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return
@@ -299,7 +316,7 @@ object Notifier {
                 val tip = Period.tipOfDay(Period.careTips)
                 b.setContentTitle(if (disguise) tr("叮～该照顾自己啦") else tr("叮～经期关怀")).setContentText(tip)
             }
-            Kind.NOTE -> return
+            Kind.NOTE, Kind.TODO -> return
             Kind.CUSTOM -> {
                 petAction = "energetic"
                 val (rid, slot) = due.extra.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
@@ -352,7 +369,7 @@ object Notifier {
         com.mengding.app.pet.PetService.instance?.speak(text, sound = false, durationMs = 10 * 60_000L, action = "eat", onTap = {
             val msg = Actions.eat(ctx, due.extra, fromReminder = true)
             cancel(ctx, idFor(Kind.MEAL, due.extra))
-            android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
+            com.mengding.app.ui.MdToasts.anywhere(ctx, msg)
         })
     }
 
@@ -368,7 +385,7 @@ object Notifier {
         com.mengding.app.pet.PetService.instance?.speak(text, sound = false, durationMs = 10 * 60_000L, onTap = {
             val msg = Actions.customDone(ctx, rid, slot.ifBlank { null }, fromReminder = true)
             cancel(ctx, idFor(Kind.CUSTOM, due.extra))
-            android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
+            com.mengding.app.ui.MdToasts.anywhere(ctx, msg)
         })
     }
 

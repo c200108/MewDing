@@ -46,6 +46,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import kotlinx.coroutines.launch
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
@@ -360,73 +364,44 @@ fun YarnGamePage() {
 // 墨池（大理石纹）
 // =====================================================================
 
-private class InkPool {
-    class Drop(val color: Color, val pts: MutableList<Offset>)
-    val drops = mutableListOf<Drop>()
-
-    /** 滴一滴：新圆周围的颜料被均匀推开（大理石纹的经典公式 p' = c + (p-c)·√(1 + r²/|p-c|²)） */
-    fun drip(c: Offset, r: Float, color: Color) {
-        drops.forEach { d ->
-            for (i in d.pts.indices) {
-                val v = d.pts[i] - c; val l2 = max(v.x * v.x + v.y * v.y, 1e-3f)
-                d.pts[i] = c + v * sqrt(1f + r * r / l2)
-            }
-        }
-        drops += Drop(color, MutableList(96) { k -> val a = k * 2 * PI.toFloat() / 96; c + Offset(cos(a) * r, sin(a) * r) })
-        if (drops.size > 60) drops.removeAt(0)
-    }
-
-    /** 手指划过：沿划动方向拖动颜料，离划线越近拖得越多 */
-    fun comb(a: Offset, b: Offset) {
-        val d = b - a; val len = d.getDistance(); if (len < .5f) return
-        val dir = d / len; val nrm = Offset(-dir.y, dir.x)
-        val lambda = 28f
-        drops.forEach { dr ->
-            for (i in dr.pts.indices) {
-                val p = dr.pts[i]; val dist = abs((p - a).x * nrm.x + (p - a).y * nrm.y)
-                dr.pts[i] = p + dir * (len * lambda / (dist + lambda))
-            }
-        }
-    }
-
-    fun path(d: Drop) = Path().apply { d.pts.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; close() }
-}
-
 @Composable
 fun InkGamePage() {
     val ctx = LocalContext.current
     val toast = toaster()
-    val pool = remember { InkPool() }
-    val palette = listOf(Color(0xFF2E5E8C), Color(0xFFE5606F), Color(0xFFFFC94A), Color(0xFF2FA37E), Color(0xFF9A72D8), Color(0xFFF7F1E8), Color(0xFF3A3247))
+    val palette = listOf(Color(0xFF3A5C86), Color(0xFFE5606F), Color(0xFFF2BD45), Color(0xFF2FA37E), Color(0xFF9A72D8), Color(0xFFF0E4D2), Color(0xFF3A3247))
     var color by remember { mutableIntStateOf(0) }
-    var size by remember { mutableStateOf(Size.Zero) }
     var version by remember { mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val pool = remember { InkPool(density, IntArray(palette.size) { palette[it].toArgb() }, Cream.toArgb()) { version++ } }
+    LaunchedEffect(pool) { pool.run() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var saving by remember { mutableStateOf(false) }
     PageScaffold(tr("墨池"), scroll = false) {
         Text(tr("点一下滴颜料，手指划过水面拉出花纹"), fontSize = 13.sp, color = P.sub)
         Gap(6.dp)
         Canvas(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(24.dp)).border(1.dp, P.line, RoundedCornerShape(24.dp))
+            .onSizeChanged { pool.size(it.width, it.height) }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
-                    var last = down.position; var moved = false
+                    var moved = false; var lost = false; var t = down.uptimeMillis
+                    pool.down(down.position.x, down.position.y, t)
                     while (true) {
-                        val ev = awaitPointerEvent()
-                        val ch = ev.changes.firstOrNull() ?: break
+                        val ch = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                        if (ch == null) { lost = true; break }
+                        t = ch.uptimeMillis
                         if (!ch.pressed) break
-                        if (ch.positionChange().getDistance() > 0f) {
-                            if ((ch.position - down.position).getDistance() > 12f) moved = true
-                            if (moved) { pool.comb(last, ch.position); version++ }
-                            last = ch.position; ch.consume()
-                        }
+                        if (!moved && (ch.position - down.position).getDistance() > 8.dp.toPx()) moved = true
+                        if (moved && ch.positionChange() != Offset.Zero) { pool.drag(ch.position.x, ch.position.y, t); ch.consume() }
                     }
-                    if (!moved) { pool.drip(down.position, 36f + Random.nextFloat() * 30f, palette[color]); version++; GameHaptics.tap(ctx) }
+                    if (moved) pool.up(t)
+                    else if (!lost) { pool.drip(down.position.x, down.position.y, 26f + Random.nextFloat() * 22f, color); GameHaptics.tap(ctx) }
                 }
             }
         ) {
             @Suppress("UNUSED_EXPRESSION") version
-            size = this.size
             drawRect(Cream)
-            pool.drops.forEach { drawPath(pool.path(it), it.color) }
+            drawIntoCanvas { pool.draw(it.nativeCanvas, size.width, size.height) }
         }
         Gap(8.dp)
         HRow(gap = 10.dp) {
@@ -437,32 +412,25 @@ fun InkGamePage() {
         }
         Gap(8.dp)
         HRow {
-            GhostButton(tr("清空")) { pool.drops.clear(); version++ }
+            GhostButton(tr("清空")) { pool.clear() }
             PrimaryButton(tr("存成壁纸")) {
-                val err = saveInk(ctx, pool, size)
-                toast(err ?: tr("已存到相册「萌叮」里，可以设成手机壁纸"))
+                // 画高清图和写相册都放后台，按下去不顿
+                if (!saving) {
+                    saving = true
+                    scope.launch {
+                        val err = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { saveInk(ctx, pool) }
+                        saving = false; toast(err ?: tr("已存到相册「萌叮」里，可以设成手机壁纸"))
+                    }
+                }
             }
         }
     }
 }
 
 /** 按手机屏幕比例重画一张高清图存进相册（Pictures/萌叮） */
-private fun saveInk(ctx: android.content.Context, pool: InkPool, view: Size): String? = runCatching {
-    if (pool.drops.isEmpty()) return tr("先滴几滴颜料吧")
+private suspend fun saveInk(ctx: android.content.Context, pool: InkPool): String? = runCatching {
     val dm = ctx.resources.displayMetrics
-    val W = dm.widthPixels; val H = dm.heightPixels
-    val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
-    val c = android.graphics.Canvas(bmp)
-    c.drawColor(Cream.toArgb())
-    // 画布内容放大铺满屏幕（按短边对齐，居中）
-    val k = max(W / view.width, H / view.height)
-    c.translate((W - view.width * k) / 2f, (H - view.height * k) / 2f); c.scale(k, k)
-    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    pool.drops.forEach { d ->
-        paint.color = d.color.toArgb()
-        val p = android.graphics.Path(); d.pts.forEachIndexed { i, o -> if (i == 0) p.moveTo(o.x, o.y) else p.lineTo(o.x, o.y) }; p.close()
-        c.drawPath(p, paint)
-    }
+    val bmp = pool.picture(dm.widthPixels, dm.heightPixels) ?: return tr("先滴几滴颜料吧")
     val values = ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, tr("萌叮墨池_{0}.png", System.currentTimeMillis()))
         put(MediaStore.Images.Media.MIME_TYPE, "image/png")

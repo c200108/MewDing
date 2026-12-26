@@ -24,20 +24,28 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
 
-/** 桌面宠物长按转盘里有什么。要加减、换顺序、改名字，只改这一处；格子宽窄自动平分 */
+/**
+ * 桌面宠物长按转盘里有什么。要加减、换顺序、改名字，只改这一处；格子宽窄自动平分。
+ * 一格要装更多内容：在 [PAGES] 里加一层，键就是那一格的 key，点它就展开；里圈放一个 [BACK] 用来返回。
+ */
 object WheelMenu {
-    /** lock 不为空 = 还没学会：图标变淡、加小锁，下面写条件 */
-    data class Item(val key: String, val label: String, val lock: String? = null)
+    /** lock 不为空 = 还没学会：图标变淡、加小锁，下面写条件。more = 点了展开下一层 */
+    data class Item(val key: String, val label: String, val lock: String? = null, val more: Boolean = false)
+    /** 一层转盘。outer 从上到下（朝上、朝下开时从左到右） */
+    class Page(val outer: List<String>, val inner: List<String>, val parent: String? = null)
 
-    /** 外圈从上到下（朝上、朝下开时从左到右） */
-    val OUTER = listOf("feed", "drink", "roll", "combo", "spin", "bow", "easter")
-    val INNER = listOf("hide", "sleep", "away")
+    const val ROOT = ""
+    const val BACK = "back"
+    val PAGES = mapOf(
+        ROOT to Page(listOf("feed", "drink", "todo", "act"), listOf("hide", "sleep", "away")),
+        "act" to Page(listOf("roll", "combo", "spin", "bow", "easter"), listOf(BACK), ROOT),
+    )
     /** 要学会才能用的动作，对应 Catalog.unlocks 里的等级 */
     private val LEVEL = mapOf("roll" to 0, "spin" to 1, "bow" to 2, "easter" to 3)
 
     private fun label(key: String, sleeping: Boolean) = when (key) {
         "feed" -> tr("喂食"); "drink" -> tr("饮水"); "roll" -> tr("打滚"); "combo" -> tr("连招"); "spin" -> tr("转圈")
-        "bow" -> tr("作揖"); "easter" -> tr("彩蛋"); "hide" -> tr("躲起来"); "away" -> tr("收起")
+        "bow" -> tr("作揖"); "easter" -> tr("彩蛋"); "todo" -> tr("待办"); "act" -> tr("动作"); BACK -> tr("返回"); "hide" -> tr("躲起来"); "away" -> tr("收起")
         else -> if (sleeping) tr("叫醒") else tr("哄睡")
     }
 
@@ -51,7 +59,7 @@ object WheelMenu {
                 k == "combo" && (pet == null || PetGrowth.stage(PetGrowth.bond(pet, today)) < PetGrowth.COMBO_STAGE) -> tr("形影不离")
                 else -> null
             }
-            Item(k, label(k, pet?.sleeping == true), lock)
+            Item(k, label(k, pet?.sleeping == true), lock, k != ROOT && k in PAGES)
         }
     }
 }
@@ -61,6 +69,8 @@ object WheelMenu {
  * 离角落太近时沿着边挪，窄屏、横屏等比缩小，保证每一格都在屏幕里。
  */
 object WheelLayout {
+    /** 里圈只有「返回」时窄一点，外圈的格子就能宽一点 */
+    const val THIN1 = 85f; const val WIDE0 = 92f
     const val HUB = 42f; const val I0 = 49f; const val I1 = 101f; const val O0 = 108f; const val O1 = 164f; const val BASE = 171f
     /** 底盘外面还有花边和暗边 */
     const val EDGE = 6f
@@ -88,10 +98,10 @@ object WheelLayout {
         }
     }
 
-    /** px、py：宠物中心；w、h：屏幕；ins：状态栏、挖孔、手势条要让开多少。sectors 先外圈后内圈 */
-    fun place(px: Float, py: Float, w: Float, h: Float, outer: Int, inner: Int, ins: Insets = Insets()): Wheel {
-        // 4 个以内只用一圈，放在里面那圈的位置（宽一点）
-        val single = outer + inner <= 4
+    /** px、py：宠物中心；w、h：屏幕；ins：状态栏、挖孔、手势条要让开多少。sectors 先外圈后内圈。sub = 展开的下一层（里圈是「返回」） */
+    fun place(px: Float, py: Float, w: Float, h: Float, outer: Int, inner: Int, ins: Insets = Insets(), sub: Boolean = false): Wheel {
+        // 4 个以内只用一圈，放在里面那圈的位置（宽一点）；下一层和第一层一样大，展开时盘不会忽大忽小
+        val single = !sub && outer + inner <= 4
         val base = if (single) I0 + 72f else BASE
         val need = base + EDGE
         val l = ins.left; val t = ins.top; val r = w - ins.right; val b = h - ins.bottom
@@ -119,8 +129,20 @@ object WheelLayout {
                 out += Sector(isOuter, i, from + j * step, from + (j + 1) * step, r0, r1)
             }
         }
-        if (single) ring(outer + inner, true, I0, I0 + 65, EX_IN) else { ring(outer, true, O0, O1, EX_OUT); ring(inner, false, I0, I1, EX_IN) }
+        if (single) ring(outer + inner, true, I0, I0 + 65, EX_IN) else {
+            ring(outer, true, if (sub) WIDE0 else O0, O1, EX_OUT); ring(inner, false, I0, if (sub) THIN1 else I1, EX_IN)
+        }
         return Wheel(cx, cy, face, full, k, base, out)
+    }
+
+    /** 开着转盘时那句提示（bw × bh）放哪，返回左上角：先放转盘上面，放不下放下面，横屏放旁边，总之不和转盘叠在一起 */
+    fun tip(q: Wheel, bw: Float, bh: Float, w: Float, h: Float, ins: Insets = Insets()): Pair<Float, Float> {
+        val far = (q.base + EDGE) * q.scale + 10
+        val l = ins.left + 8; val t = ins.top + 8; val r = w - ins.right - 8 - bw; val b = h - ins.bottom - 8 - bh
+        fun into(v: Float, lo: Float, hi: Float) = if (hi < lo) lo else v.coerceIn(lo, hi)
+        val x = into(q.cx - bw / 2, l, r); val y = into(q.cy - bh / 2, t, b)
+        val up = q.cy - far - bh; val down = q.cy + far; val left = q.cx - far - bw; val right = q.cx + far
+        return when { up >= t -> x to up; down <= b -> x to down; left >= l -> left to y; right <= r -> right to y; else -> x to t }
     }
 }
 
@@ -163,14 +185,24 @@ class WheelArt(ctx: Context, private val density: Float) {
         w.sectors.forEachIndexed { i, s ->
             val it = items[i]; val on = i == sel && it.lock == null
             val (x, y) = pos(s, on)
-            val label = it.lock ?: it.label
+            val label = it.lock ?: if (it.more) it.label + " ›" else it.label
             text.color = if (on) look.onInk else if (it.lock != null) look.ink and 0xFFFFFF or (0x8C shl 24) else look.ink
             text.textSize = 13f * k
             val max = (if (s.outer && s.r0 > 100) 50f else 58f) * k
             text.measureText(label).let { m -> if (m > max) text.textSize = (13f * max / m).coerceAtLeast(8f) * k }
-            canvas.drawText(label, px + x * k, py + (y + if (on) 20 else 17) * k, text)
+            canvas.drawText(label, px + x * k, py + (y + fit(s, w).down + if (on) 2 else 0) * k, text)
         }
     }
+
+    /** 图标多大、往上让多少、字往下放多少：格子宽就大一点 */
+    private class Fit(val size: Float, val up: Float, val down: Float)
+    private val fits = listOf(Fit(27f, 8f, 17f), Fit(29f, 10f, 19f), Fit(32f, 9.5f, 21f), Fit(24f, 8f, 17f), Fit(16f, 6.5f, 14f))
+    private fun fit(s: WheelLayout.Sector, w: WheelLayout.Wheel) = fits[when {
+        s.outer && s.r0 == WheelLayout.WIDE0 -> 2
+        s.outer -> if (w.sectors.count { it.outer } <= 4 && s.r0 > 100) 1 else 0
+        s.r1 == WheelLayout.THIN1 -> 4
+        else -> 3
+    }]
 
     private fun pos(s: WheelLayout.Sector, on: Boolean): Pair<Float, Float> {
         val a = Math.toRadians(s.mid.toDouble()); val r = s.r + if (on) 2f else 0f
@@ -225,12 +257,12 @@ class WheelArt(ctx: Context, private val density: Float) {
                 }
             }
             c.restore()
-            val (x, y) = pos(s, on); val size = if (s.outer) 27f else 24f
-            if (on) c.disc(size / 2 + 1.5f, 0xFFFFF8EA.toInt(), x, y - 9)
+            val (x, y) = pos(s, on); val t0 = fit(s, w); val size = t0.size; val up = t0.up
+            if (on) c.disc(size / 2 + 1.5f, 0xFFFFF8EA.toInt(), x, y - up - 1)
             val locked = items[i].lock != null
-            if (locked) c.saveLayerAlpha(x - 24, y - 32, x + 24, y + 16, 0x66)
-            icon(c, items[i].key, x, y - if (on) 9 else 8, size - if (on) 5 else 0, style)
-            if (locked) { c.restore(); lock(c, x + size * .42f, y - 8 + size * .3f, t) }
+            if (locked) c.saveLayerAlpha(x - 26, y - 36, x + 26, y + 16, 0x66)
+            icon(c, items[i].key, x, y - up - if (on) 1 else 0, size - if (on) 5 else 0, style)
+            if (locked) { c.restore(); lock(c, x + size * .42f, y - up + size * .3f, t) }
         }
         when (style) {
             "cream" -> { c.disc(WheelLayout.HUB, 0xFFD9A970.toInt(), 0f, 3f); c.disc(WheelLayout.HUB, t.hub) }
@@ -271,7 +303,8 @@ class WheelArt(ctx: Context, private val density: Float) {
                 c.restore()
                 if (ow > 0) stroke(q.path, ink, ow)
             } else {
-                if (ow > 0 && style != "line") stroke(q.path, ink, q.width + ow * 1.6f)
+                // 清单上的细线在像素风里描了边会糊成一团
+                if (ow > 0 && style != "line" && !(style == "pixel" && name == "todo")) stroke(q.path, ink, q.width + ow * 1.6f)
                 stroke(q.path, q.color, q.width)
             }
         }
@@ -337,6 +370,13 @@ class WheelArt(ctx: Context, private val density: Float) {
         "easter" to listOf(F("M16 3c6 0 10 9 10 15a10 10.500 0 0 1-20 0C6 12 10 3 16 3Z", 0xFFFFF6E6.toInt()),
             F("M6.3 15.500l3.900 3 3.900-3.500 3.900 3.500 3.900-3.500 3.800 3c.4 1.600.4 3.200 0 5H6.300c-.5-2.500-.4-5 0-7.500Z", 0xFFF3A6B8.toInt()),
             F("M12 8.500a1.700 1.700 0 1 0 .01 0ZM19.500 9.500a1.700 1.700 0 1 0 .01 0Z", 0xFFF7C548.toInt())),
+        "todo" to listOf(F("M6 5h20a2 2 0 0 1 2 2v20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z", 0xFF8DB7E6.toInt()),
+            F("M7.5 8.5h17v17.5h-17Z", 0xFFFFF6E6.toInt()), F("M11 2.5h10v5H11Z", 0xFFF0955A.toInt()),
+            F("M9.5 13.5l1.6 1.6 2.8-3.2M9.5 20.5l1.6 1.6 2.8-3.2", 0xFF6CC3A0.toInt(), 2.2f),
+            F("M17.5 14H22M17.5 21H22", 0xFFF0955A.toInt(), 2.2f)),
+        "act" to listOf(F("M16 15c5 0 9 5 9 9 0 3-2.5 4.5-5 4-2-.4-3-.6-4-.6s-2 .2-4 .6c-2.5.5-5-1-5-4 0-4 4-9 9-9Z", 0xFFF3A6B8.toInt()),
+            F("M6 11.5a2.8 3.6 0 1 0 .01 0ZM12 4.5a3 3.9 0 1 0 .01 0ZM20 4.5a3 3.9 0 1 0 .01 0ZM26 11.5a2.8 3.6 0 1 0 .01 0Z", 0xFFF3A6B8.toInt())),
+        "back" to listOf(F("M12 6L4 13l8 7M5 13h14a8 7 0 0 1 0 14h-5", 0xFFF0955A.toInt(), 3.4f)),
         "sleep" to listOf(F("M19 4A12 12 0 1 0 28 21 10.500 10.500 0 0 1 19 4Z", 0xFFF7C548.toInt()),
             F("M21 5h6l-6 7h6", 0xFF9A8AD6.toInt(), 2.4f)),
         "hide" to listOf(F("M6 21V6l6 5h8l6-5v15Z", 0xFFF9D3B8.toInt()),

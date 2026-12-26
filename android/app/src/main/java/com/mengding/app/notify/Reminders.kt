@@ -22,7 +22,7 @@ import java.time.LocalTime
  */
 object Reminders {
     /** 新的只能往后加：通知 id 按序号算（[Notifier.idFor]） */
-    enum class Kind { WATER, MEAL, SLEEP_PRE, SLEEP, MORNING, PERIOD_SOON, PERIOD_CARE, CARE_SOON, CARE_TIP, NOTE, CUSTOM, TEST }
+    enum class Kind { WATER, MEAL, SLEEP_PRE, SLEEP, MORNING, PERIOD_SOON, PERIOD_CARE, CARE_SOON, CARE_TIP, NOTE, CUSTOM, TEST, TODO }
 
     data class Due(val kind: Kind, val at: Long, val extra: String = "")
 
@@ -92,6 +92,8 @@ object Reminders {
                 }
             }
         }
+        // 待办到点提醒一次；打了勾的不响
+        for (t in Store.notesNow.todos) if (t.doneAt == 0L) com.mengding.app.logic.Todos.at(t)?.let { out += Due(Kind.TODO, it, t.id) }
         for (z in st.snoozes) {
             runCatching { Kind.valueOf(z.kind) }.getOrNull()?.let { out += Due(it, z.at, z.extra) }
         }

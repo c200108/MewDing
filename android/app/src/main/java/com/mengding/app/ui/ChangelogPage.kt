@@ -2,6 +2,7 @@ package com.mengding.app.ui
 
 import com.mengding.app.logic.tr
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -46,9 +47,9 @@ fun ChangelogPage() {
 }
 
 /** 换了版本但没有说明可弹（test1 升 test2、这一版没写日志）：直接记下新版本号，风格、立体场景的弹窗都等它 */
-internal fun nothingToShow(log: List<Changelog.Entry>, now: String, seen: String) = seen != now && Changelog.toShow(log, now, seen, true) == null
+internal fun nothingToShow(log: List<Changelog.Entry>, now: String, seen: String) = seen != now && Changelog.toShow(log, now, seen, true).isEmpty()
 
-/** 更新后第一次打开，弹一次这一版更新了什么 */
+/** 更新后第一次打开，弹一次：上次看过的版本之后都更新了什么，跳着升级也不漏 */
 @Composable
 fun WhatsNewDialog() {
     val ctx = LocalContext.current
@@ -64,11 +65,19 @@ fun WhatsNewDialog() {
     if (damage != null || BadgeFx.queue.isNotEmpty()) return
     val log = remember { Changelog.load(ctx) }
     if (nothingToShow(log, now, cfg.seenVersion)) { LaunchedEffect(now) { seen() }; return }
-    val e = Changelog.toShow(log, now, cfg.seenVersion, true) ?: return
+    val list = Changelog.toShow(log, now, cfg.seenVersion, true)
+    if (list.isEmpty()) return
     MdDialog(
         onDismissRequest = { seen() },
-        title = { Text(tr("{0} 更新内容", e.version)) },
-        text = { MarkdownView(e.body, Modifier.verticalScroll(rememberScrollState()), baseSize = 15) },
+        title = { Text(if (list.size == 1) tr("{0} 更新内容", list[0].version) else tr("更新内容")) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                list.forEachIndexed { i, e ->
+                    if (list.size > 1) Text(e.version, Modifier.padding(top = if (i == 0) 0.dp else 14.dp, bottom = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = P.mintDeep)
+                    MarkdownView(e.body, baseSize = 15)
+                }
+            }
+        },
         confirmButton = { TextButton({ seen() }) { Text(tr("知道了")) } },
     )
 }

@@ -2,11 +2,14 @@ package com.mengding.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
@@ -15,6 +18,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.PathParser
@@ -374,5 +378,17 @@ internal fun StyleIconView(icon: StyleIcon, desc: String?, size: Dp, modifier: M
     val ui = LocalUiTheme.current
     val pal = remember(k, ui.key, dark, off, plain) { StylePal.of(k, ui, dark, off, plain) }
     val art = icon.of(k)
-    Canvas(modifier.size(size).then(if (desc != null) Modifier.semantics { contentDescription = desc } else Modifier)) { drawVArt(art, pal, sticker) }
+    val box = modifier.size(size).then(if (desc != null) Modifier.semantics { contentDescription = desc } else Modifier)
+    // 漫画贴纸的白裁边是一层层粗圆头描边，显卡每帧都要重算，一页十来个图标能把帧拖慢好几倍：先按实际像素画成小图，之后只贴图
+    if (sticker && pal.sticker != null) Spacer(box.drawWithCache {
+        val side = this.size.minDimension
+        val pad = kotlin.math.ceil(side * 5f / 48f).toInt() + 1   // 白边和阴影会伸出图标的框
+        val n = kotlin.math.ceil(side).toInt() + pad * 2
+        val img = androidx.compose.ui.graphics.ImageBitmap(n, n)
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(img), Size(n.toFloat(), n.toFloat())) {
+            translate(pad.toFloat(), pad.toFloat()) { drawVArt(art, pal, side, true) }
+        }
+        val at = Offset((this.size.width - side) / 2 - pad, (this.size.height - side) / 2 - pad)
+        onDrawBehind { drawImage(img, at) }
+    }) else Canvas(box) { drawVArt(art, pal, sticker) }
 }

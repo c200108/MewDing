@@ -51,7 +51,9 @@ class MainActivity : ComponentActivity() {
         if (i?.action == "android.intent.action.VIEW_PERMISSION_USAGE") { Nav.stack.clear(); Nav.go("policy"); return }
         i?.getStringExtra("tab")?.let {
             Nav.stack.clear()
-            if (it in setOf("notes", "games", "room", "focus", "soothe")) { Nav.tab = "home"; Nav.go(it) } else Nav.tab = it
+            Nav.todo = it == "todo"
+            if (it == "todo") { Nav.tab = "home"; Nav.go("notes") }
+            else if (it in setOf("notes", "games", "room", "focus", "soothe")) { Nav.tab = "home"; Nav.go(it) } else Nav.tab = it
         }
         i?.getStringExtra("shop")?.let { Nav.shopCategory = it }
         i?.getStringExtra("note")?.let { if (Store.notesNow.notes.any { n -> n.id == it }) Nav.stack.add("note:$it") }
@@ -71,13 +73,15 @@ class MainActivity : ComponentActivity() {
             Refresh.all(this)
         }
         if (Store.cfg.settings.privacyLock && unlocked && Time.now() - pausedAt > 60_000 && pausedAt > 0) unlocked = false
-        UnityHost.onActivityResume()
+        UnityHost.onActivityResume(this)
+        com.mengding.app.ui.MdToasts.front = true
     }
 
     override fun onPause() {
         super.onPause()
         pausedAt = Time.now()
         UnityHost.onActivityPause()
+        com.mengding.app.ui.MdToasts.front = false
     }
 
     override fun onStop() {

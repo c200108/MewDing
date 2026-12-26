@@ -59,6 +59,7 @@ fun ScenePackDialog() {
     if (!ScenePackPanel.open || state == State.Ready) return
 
     fun close() { ScenePackPanel.open = false; ScenePack.dismissError() }
+    fun choose() { runCatching { pick.launch(arrayOf("*/*")) }.onFailure { toast(tr("手机里没有能选文件的应用")) } }
     val s = state
     MdDialog(
         onDismissRequest = { close() },
@@ -78,7 +79,8 @@ fun ScenePackDialog() {
                         if (s is State.Failed) { Gap(8.dp); Text(s.msg, fontSize = 13.sp, color = P.danger) }
                         else if (remember(s) { ScenePack.metered(ctx) }) { Gap(8.dp); Text(tr("现在没连 Wi-Fi，下载会用掉大约 {0} MB 流量。", ScenePack.sizeMb), fontSize = 13.sp, color = P.danger) }
                         Gap(6.dp)
-                        TextButton({ runCatching { pick.launch(arrayOf("*/*")) }.onFailure { toast(tr("手机里没有能选文件的应用")) } }) { Text(tr("从手机里选资源包")) }
+                        if ((s as? State.Failed)?.why == Why.WRONG_FILE) TextButton({ ScenePack.download() }) { Text(tr("改成下载")) }
+                        else TextButton({ choose() }) { Text(tr("从手机里选资源包")) }
                     }
                 }
             }
@@ -87,6 +89,8 @@ fun ScenePackDialog() {
             s is State.Downloading -> ({ TextButton({ close() }) { Text(tr("放到后台")) } })
             // 还没公开：再点也下不来，只留「从手机里选」
             s == State.Installing || (s as? State.Failed)?.why == Why.NOT_PUBLISHED -> null
+            // 选错了文件、文件打不开：要重来的是「选文件」，不是去下载
+            (s as? State.Failed)?.why == Why.WRONG_FILE -> ({ TextButton({ choose() }) { Text(tr("重新选文件")) } })
             else -> ({ TextButton({ ScenePack.download() }) { Text(if (s is State.Failed) tr("再试一次") else tr("现在下载")) } })
         },
         dismissButton = when (s) {

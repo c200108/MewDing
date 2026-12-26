@@ -108,11 +108,7 @@ private fun PetCard(p: Pet, outing: Boolean, onClick: () -> Unit) {
         if (outing) Text(tr("出门陪你中"), fontSize = 12.sp, color = if (Md.kind == MdKind.PIXEL) P.mint else tagInk(), fontWeight = FontWeight.SemiBold)
         else Text(PetSim.describe(p), fontSize = 12.sp, color = P.sub)
         Gap(6.dp)
-        StatBar(tr("体力"), p.stamina, P.mint)
-        Gap(4.dp)
-        StatBar(tr("饱食"), p.satiety, P.gold)
-        Gap(4.dp)
-        StatBar(tr("水分"), p.hydration, P.blue)
+        PetStatBars(cfg, p, stackGap = 4.dp)
     }
 }
 
@@ -132,9 +128,7 @@ fun PetDetailPage(id: String) {
         Text("${Catalog.of(p.species).name} · ${Catalog.of(p.species).intro}", fontSize = 13.sp, color = P.sub)
         Gap()
         MCard {
-            StatBar(tr("体力"), p.stamina, P.mint); Gap(8.dp)
-            StatBar(tr("饱食"), p.satiety, P.gold); Gap(8.dp)
-            StatBar(tr("水分"), p.hydration, P.blue)
+            PetStatBars(cfg, p, stackGap = 8.dp)
         }
         Gap()
         HRow {

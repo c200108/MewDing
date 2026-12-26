@@ -177,6 +177,7 @@ fun VideoPlayerDialog(rel: String, onClose: () -> Unit) {
                     }
                 }
             }
+            MdToastHost()
         }
     }
 }

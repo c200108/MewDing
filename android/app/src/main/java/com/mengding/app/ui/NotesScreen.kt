@@ -67,9 +67,20 @@ fun NotesScreen() {
         .filter { query.isBlank() || noteText(it).contains(query.trim(), ignoreCase = true) }
         .sortedWith(compareByDescending<Note> { it.pinned }.thenByDescending { it.updatedAt })
 
-    Box(Modifier.fillMaxSize()) {
+    val swipe = remember { SwipeState() }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.runtime.LaunchedEffect(listState.isScrollInProgress, query) { swipe.close() }
+    androidx.activity.compose.BackHandler(swipe.openKey != null) { swipe.close() }
+    fun togglePin(n: Note) = Store.updateNotes { s -> s.copy(notes = s.notes.map { if (it.id == n.id) it.copy(pinned = !it.pinned) else it }) }
+    // 按钮上是白字：底色压深一点才看得清
+    val pinColor = androidx.compose.ui.graphics.lerp(P.blue, Color.Black, .34f); val delColor = androidx.compose.ui.graphics.lerp(P.danger, Color.Black, .16f)
+
+    Box(Modifier.fillMaxSize().swipeCloseOutside(swipe)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
             Box(Modifier.offset(x = (-8).dp)) { MdTopBar(tr("便签"), if (Nav.stack.isNotEmpty()) ({ Nav.back() }) else null) }
+            MdTabs(listOf("notes" to tr("便签"), "todo" to tr("待办")), if (Nav.todo) "todo" else "notes") { swipe.close(); Nav.todo = it == "todo" }
+            Gap(10.dp)
+            if (Nav.todo) { TodoList(state.todos, swipe); return@Column }
             Row(
                 Modifier.fillMaxWidth().padding(end = 3.dp, bottom = 3.dp).mdPanel(mdShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -91,9 +102,16 @@ fun NotesScreen() {
             if (list.isEmpty()) {
                 MdEmpty(if (query.isBlank()) tr("还没有便签，点右下角写一条") else tr("没有找到"), Modifier.padding(top = 48.dp))
             }
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), listState) {
                 items(list, key = { it.id }) { n ->
-                    NoteCard(n, Modifier.combinedClickable(onClick = { Nav.go("note:${n.id}") }, onLongClick = { menuFor = n }))
+                    SwipeRow(n.id, swipe, listOf(
+                        SwipeAction(if (n.pinned) tr("取消置顶") else tr("置顶"), Ic.Pin, pinColor) { togglePin(n) },
+                        SwipeAction(tr("删除"), Ic.Trash, delColor) { askDelete = n },
+                    )) {
+                        // 左滑开着时，点卡片是收回
+                        NoteCard(n, Modifier.combinedClickable(onClick = { if (swipe.openKey == n.id) swipe.close() else Nav.go("note:${n.id}") },
+                            onLongClick = { swipe.close(); menuFor = n }))
+                    }
                     Gap(10.dp)
                 }
                 if (state.trash.isNotEmpty()) item {
@@ -102,7 +120,7 @@ fun NotesScreen() {
                 item { Gap(80.dp) }
             }
         }
-        MdFab(Ic.Plus, tr("新建便签"), Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)) { Nav.go("note:new") }
+        if (!Nav.todo) MdFab(Ic.Plus, tr("新建便签"), Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)) { Nav.go("note:new") }
     }
 
     askDelete?.let { n ->
@@ -117,8 +135,7 @@ fun NotesScreen() {
             text = {
                 Column {
                     Text(if (n.pinned) tr("取消置顶") else tr("置顶"), Modifier.fillMaxWidth().clickable {
-                        Store.updateNotes { s -> s.copy(notes = s.notes.map { if (it.id == n.id) it.copy(pinned = !it.pinned) else it }) }
-                        menuFor = null
+                        togglePin(n); menuFor = null
                     }.padding(vertical = 12.dp), fontSize = 16.sp, color = P.ink)
                     Text(tr("删除"), Modifier.fillMaxWidth().clickable {
                         askDelete = n; menuFor = null

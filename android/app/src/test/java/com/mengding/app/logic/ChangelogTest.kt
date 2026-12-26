@@ -4,7 +4,6 @@ import com.mengding.app.ui.nothingToShow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -38,13 +37,23 @@ class ChangelogTest {
 
     @Test fun popsUpOncePerVersionForExistingUsers() {
         val l = Changelog.parse("## 5.1.0\n- 新增甲\n## 5.0.0\n- 重做乙")
-        assertEquals("5.1.0", Changelog.toShow(l, "5.1.0", "", true)?.version)          // 从没有这个功能的旧版升上来
-        assertEquals("5.1.0", Changelog.toShow(l, "5.1.0-test", "5.0.0", true)?.version)
-        assertNull(Changelog.toShow(l, "5.1.0", "5.1.0", true))
-        assertNull(Changelog.toShow(l, "5.1.0", "5.1.0-test", true))                    // 测试版看过，正式版不再弹
-        assertNull(Changelog.toShow(l, "5.1.0", "", false))
-        assertNull(Changelog.toShow(l, "5.1.1", "5.1.0", true))                         // 没写日志的版本不弹
+        assertEquals("5.1.0", Changelog.toShow(l, "5.1.0", "", true).single().version)          // 从没有这个功能的旧版升上来
+        assertEquals("5.1.0", Changelog.toShow(l, "5.1.0-test", "5.0.0", true).single().version)
+        assertTrue(Changelog.toShow(l, "5.1.0", "5.1.0", true).isEmpty())
+        assertTrue(Changelog.toShow(l, "5.1.0", "5.1.0-test", true).isEmpty())                    // 测试版看过，正式版不再弹
+        assertTrue(Changelog.toShow(l, "5.1.0", "", false).isEmpty())
+        assertTrue(Changelog.toShow(l, "5.1.1", "5.1.0", true).isEmpty())                         // 没写日志的版本不弹
         assertNotNull(Changelog.of(l, "v5.0.0-test"))
+    }
+
+    /** 跳着升级：把中间没看过的都列出来，从新到旧 */
+    @Test fun listsEveryVersionSinceLastSeen() {
+        fun v(now: String, seen: String) = Changelog.toShow(real, now, seen, true).map { it.version }
+        assertEquals(listOf("1.3.1", "1.3.0", "1.2.1", "1.2.0", "1.1.2"), v("1.3.1", "1.1.1"))
+        assertEquals(listOf("1.3.1"), v("1.3.1", "1.3.0-test2"))
+        assertEquals(listOf("1.3.1"), v("1.3.1-test1", "1.3.0"))
+        assertEquals("装回旧版不弹", emptyList<String>(), v("1.3.0", "1.3.1"))
+        assertEquals("没记过看到哪一版，只列现在的", listOf("1.3.1"), v("1.3.1", ""))
     }
 
     /** 同一版的 test 包互相升级时没有说明可弹，也要记下新版本号，不然后面的弹窗一直等 */

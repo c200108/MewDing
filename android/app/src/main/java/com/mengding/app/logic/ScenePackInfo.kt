@@ -8,5 +8,5 @@ object ScenePackInfo {
     const val SIZE = 21126693L
     const val SHA256 = "883579533d363bfcaf3ad7c12cb362011dbf6cef044c929508ac5ccfb2be8704"
     /** 放资源包的发布页 */
-    const val RELEASE = "v1.3.0"
+    const val RELEASE = "v1.3.1"
 }

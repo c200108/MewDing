@@ -5,7 +5,6 @@ import com.mengding.app.logic.tr
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import com.mengding.app.logic.Actions
 import com.mengding.app.notify.Reminders.Kind
 import com.mengding.app.pet.PetService
@@ -74,6 +73,6 @@ class ActionReceiver : BroadcastReceiver() {
         Notifier.cancel(ctx, id)
         com.mengding.app.data.Store.flush()   // 广播处理完进程可能马上被收走，也要等写完才知道存没存上
         val shown = if (msg != null && com.mengding.app.data.Store.saveFailed.value) com.mengding.app.ui.SAVE_FAILED else msg
-        shown?.let { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
+        shown?.let { com.mengding.app.ui.MdToasts.anywhere(ctx, it) }
     }
 }

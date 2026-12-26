@@ -5,6 +5,7 @@ import com.mengding.app.logic.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,8 +96,19 @@ fun CustomRemindersPage() {
 }
 
 @Composable
-fun CustomIcon(key: String, on: Boolean = true, size: androidx.compose.ui.unit.Dp = 36.dp) {
-    MdRowIcon(Ic.custom(key), if (on) P.mintDeep else P.sub, size)
+fun CustomIcon(key: String, on: Boolean = true, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    // 带光影的彩色小图，自己就是完整的一张，后面不再垫色块；关掉的提醒淡一些
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(when (key) {
+        "pill" -> com.mengding.app.R.drawable.remind_pill
+        "stretch" -> com.mengding.app.R.drawable.remind_stretch
+        "eye" -> com.mengding.app.R.drawable.remind_eye
+        "skin" -> com.mengding.app.R.drawable.remind_skin
+        else -> com.mengding.app.R.drawable.remind_bell
+    }), null, Modifier.size(size), alpha = if (on) 1f else .45f)
+}
+
+private fun iconName(key: String) = when (key) {
+    "pill" -> tr("吃药"); "stretch" -> tr("活动"); "eye" -> tr("护眼"); "skin" -> tr("护肤"); else -> tr("其他")
 }
 
 /** 编辑一条自定义提醒。arg：已有的 id，或 new（空白）/ new0..3（模板） */
@@ -126,10 +138,16 @@ fun CustomEditPage(arg: String) {
             Gap(10.dp)
             Text(tr("小图标"), fontSize = 14.sp, color = P.ink)
             Gap(6.dp)
-            HRow {
+            Row(Modifier.fillMaxWidth()) {
                 Customs.icons.forEach { k ->
-                    Box(Modifier.clip(mdShape(10.dp)).border(2.dp, if (r.icon == k) P.mint else Color.Transparent, mdShape(10.dp))
-                        .clickable { r = r.copy(icon = k) }.padding(3.dp)) { CustomIcon(k) }
+                    val on = r.icon == k
+                    Column(Modifier.weight(1f).clip(mdShape(12.dp)).border(2.dp, if (on) P.mint else Color.Transparent, mdShape(12.dp))
+                        .selectable(on, role = androidx.compose.ui.semantics.Role.RadioButton) { r = r.copy(icon = k) }.padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        CustomIcon(k, size = 44.dp)
+                        Text(iconName(k), fontSize = 12.sp, lineHeight = 16.sp, color = if (on) P.ink else P.sub,
+                            maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
                 }
             }
         }
@@ -220,7 +238,7 @@ fun OtherRemindersCard() {
         Text(tr("今天的其他提醒"), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
         list.forEach { r ->
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                CustomIcon(r.icon, size = 32.dp)
+                CustomIcon(r.icon, size = 36.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(r.name, fontSize = 15.sp, color = P.ink)

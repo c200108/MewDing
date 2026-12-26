@@ -32,6 +32,7 @@ object WidgetText {
         Reminders.Kind.MORNING -> tr("记起床")
         Reminders.Kind.PERIOD_SOON, Reminders.Kind.PERIOD_CARE, Reminders.Kind.CARE_SOON, Reminders.Kind.CARE_TIP -> tr("照顾自己")
         Reminders.Kind.NOTE -> tr("便签")
+        Reminders.Kind.TODO -> tr("待办")
         Reminders.Kind.CUSTOM -> (if (hide) null else customName(d.extra.substringBefore('|'))) ?: tr("其他提醒")
         Reminders.Kind.TEST -> tr("测试提醒")
     }

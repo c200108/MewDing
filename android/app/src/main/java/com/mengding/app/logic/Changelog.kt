@@ -35,7 +35,14 @@ object Changelog {
     fun of(list: List<Entry>, version: String): Entry? =
         list.firstOrNull { UpdateCheck.numbers(it.version).isNotEmpty() && UpdateCheck.compareNames(it.version, version) == 0 }
 
-    /** 打开 App 时要不要弹「更新了什么」：新用户不弹，看过这一版的不弹，这一版没写日志也不弹 */
-    fun toShow(list: List<Entry>, current: String, seen: String, onboarded: Boolean): Entry? =
-        if (!onboarded || (seen.isNotEmpty() && UpdateCheck.compareNames(seen, current) == 0)) null else of(list, current)
+    /**
+     * 打开 App 时弹「更新了什么」要列哪几版：上次看过的之后、到现在这一版为止，从新到旧。
+     * 新用户不弹，看过这一版的不弹，中间都没写日志也不弹；没记过看到哪一版的老版本升上来，只列现在这一版。
+     */
+    fun toShow(list: List<Entry>, current: String, seen: String, onboarded: Boolean): List<Entry> = when {
+        !onboarded -> emptyList()
+        UpdateCheck.numbers(seen).isEmpty() -> listOfNotNull(of(list, current))
+        else -> list.filter { UpdateCheck.numbers(it.version).isNotEmpty() &&
+            UpdateCheck.compareNames(it.version, seen) > 0 && UpdateCheck.compareNames(it.version, current) <= 0 }
+    }
 }

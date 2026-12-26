@@ -270,6 +270,7 @@ fun WorldMapDialog(current: String = "RikaTown", onDismiss: () -> Unit, onGo: (S
                 Text(text, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = if (com.mengding.app.BuildConfig.DEV_TOOLS) 124.dp else 76.dp).clip(RoundedCornerShape(20.dp))
                     .background(Color(0xE62A2233)).padding(horizontal = 16.dp, vertical = 9.dp), color = Color.White, fontSize = 14.sp)
             }
+            MdToastHost()
         }
     }
 }

@@ -54,7 +54,7 @@ class WheelTalk(
         }
     }
 
-    private fun label(it: WheelMenu.Item) = if (it.lock != null) tr("{0}，还没学会，要 {1}", it.label, it.lock) else it.label
+    private fun label(it: WheelMenu.Item) = if (it.lock != null) tr("{0}，还没学会，要 {1}", it.label, it.lock) else if (it.more) tr("{0}，点开还有更多", it.label) else it.label
 
     private fun on() = host.context.getSystemService(AccessibilityManager::class.java)?.isEnabled == true
 

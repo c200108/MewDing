@@ -119,6 +119,8 @@ data class Settings(
     val sceneStyle: String = "hd2d",
     /** 特殊场景里显示 360° 遥控杆，拖动控制带出门的宠物行走（我的 → 界面主题 → 首页动态背景 → 特殊场景下的开关；默认关） */
     val joystick: Boolean = false,
+    /** 立体场景动起来时跑多少帧：30 / 60 / 90 / 120，屏幕不支持的不能选（unity/SceneFps.kt；1.3.1 起，默认 30） */
+    val sceneFps: Int = 30,
     /** 4.0.24：特殊场景左上角显示小地图（整张场景缩略图 + 宠物位置 + 光圈 / 主要建筑 + 当前镜头框；我的 → 界面主题 → 特殊场景下的开关；默认关） */
     val minimap: Boolean = false,
     /** 首页 2D 场景说话气泡的样式：cream 奶油可爱 / comic 卡通漫画 / line 简约线条 / ink 国漫水墨 / pixel 像素复古（ui/SceneBubble.kt） */
@@ -127,6 +129,11 @@ data class Settings(
     val tipsSeen: List<String> = emptyList(),
     /** 读取系统「健康数据共享」里的睡眠和步数（默认关，logic/HealthData.kt） */
     val healthData: Boolean = false,
+    /** 用手机的计步传感器数今天的步数、记夜里多久没亮屏（logic/PhoneLog.kt；1.3.1 起，默认关，只存本机） */
+    val phoneSteps: Boolean = false,
+    val phoneNight: Boolean = false,
+    /** 神秘任务抽到走路时不愿意给「身体活动」权限：以后不再抽走路 */
+    val mysteryNoSteps: Boolean = false,
     /** 节日里首页画框换装饰、宠物说一句祝福、送限定服装 */
     val festive: Boolean = true,
     /** 自启动、后台锁定没有接口能查，只能用户去系统页设好后自己打勾 */
@@ -194,6 +201,11 @@ data class Daily(
     val notes: Int = 0,
     val feeds: Int = 0,
     val customs: Int = 0,
+    /** 今天的神秘任务（1.3.1 起）：空 = 还没揭开；领过记 mysteryClaimed。不算进全勤奖 */
+    val mystery: String = "",
+    val mysteryClaimed: Boolean = false,
+    /** 今天走了几步（打开了计步才有，logic/PhoneLog.kt） */
+    val steps: Int = 0,
     /** 今天完整陪完几次专注（前 4 次有萌点，logic/Focus.kt） */
     val focusDone: Int = 0,
 )
@@ -439,5 +451,16 @@ data class Note(
 @Serializable
 data class TrashedNote(val note: Note, val deletedAt: Long)
 
+/** 一条待办。date + time 不为空就到点提醒一次；doneAt > 0 是做完了 */
 @Serializable
-data class NotesState(val notes: List<Note> = emptyList(), val trash: List<TrashedNote> = emptyList())
+data class Todo(
+    val id: String,
+    val text: String = "",
+    val date: String? = null,
+    val time: String? = null,
+    val createdAt: Long = 0,
+    val doneAt: Long = 0,
+)
+
+@Serializable
+data class NotesState(val notes: List<Note> = emptyList(), val trash: List<TrashedNote> = emptyList(), val todos: List<Todo> = emptyList())

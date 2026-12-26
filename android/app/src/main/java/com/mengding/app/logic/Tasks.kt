@@ -22,10 +22,40 @@ object Tasks {
         Def("water", tr("喝水达标"), 25, 1),
         Def("sleep", tr("昨晚按时睡觉（早上补记后算完成）"), 25, 1),
     )
+    /** 神秘任务：每天一条，揭开前不知道是什么。不算进三条的全勤奖 */
+    val secrets = listOf(
+        Def("mood", tr("记一下今天的心情"), 10, 1),
+        Def("focus", tr("让宠物陪你专注一次"), 20, 1),
+        Def("pet10", tr("摸摸宠物 10 次"), 15, 10),
+        Def("cups", tr("今天喝 4 次水"), 15, 4),
+        Def("notes2", tr("写或改两条便签"), 15, 2),
+        Def("steps", tr("今天走 3000 步"), 30, 3000),
+        Def("night", tr("确认昨晚的睡觉时间"), 20, 1),
+    )
+    /** 走路要手机有计步传感器；睡觉时间要昨晚真的记到了 */
+    fun drawSecret(day: LocalDate, steps: Boolean, night: Boolean): String = secrets.map { it.key }
+        .filter { (it != "steps" || steps) && (it != "night" || night) }.random(Random(day.toEpochDay() * 6151 + 29))
+
+    /** 揭开今天的神秘任务；揭开过就不变。不愿意开计步时 again = true 换一条不走路的 */
+    fun reveal(st0: ConfigState, steps: Boolean, night: Boolean, again: Boolean = false): ConfigState {
+        val st = Economy.freshDaily(st0)
+        if (st.daily.mysteryClaimed || (st.daily.mystery.isNotEmpty() && !(again && st.daily.mystery == "steps"))) return st
+        return st.copy(daily = st.daily.copy(mystery = drawSecret(Time.today(), steps && !again, night)))
+    }
+
+    /** 领神秘任务：返回 (新状态, 萌点) */
+    fun claimSecret(st0: ConfigState, p: PrivateState): Pair<ConfigState, Int> {
+        val st = Economy.freshDaily(st0)
+        val key = st.daily.mystery
+        if (key.isEmpty() || st.daily.mysteryClaimed || !done(key, st, p)) return st to 0
+        val gain = def(key).pts.coerceAtMost(50)
+        return st.copy(economy = st.economy.copy(points = st.economy.points + gain), daily = st.daily.copy(mysteryClaimed = true)) to gain
+    }
+
     const val BONUS = 30
     const val COUNT = 3
 
-    fun def(key: String) = pool.first { it.key == key }
+    fun def(key: String) = pool.firstOrNull { it.key == key } ?: secrets.first { it.key == key }
 
     /**
      * 抽 3 条：没设自定义提醒不抽「完成一条自定义提醒」；「昨晚按时睡觉」只在早上（12 点前）抽，
@@ -47,9 +77,14 @@ object Tasks {
     fun progress(key: String, st: ConfigState, p: PrivateState, day: LocalDate = Time.today()): Int {
         val d = if (st.daily.date == day.toString()) st.daily else com.mengding.app.data.Daily(date = day.toString())
         return when (key) {
-            "pet" -> d.pets
+            "pet", "pet10" -> d.pets
             "game" -> d.games
-            "note" -> d.notes
+            "note", "notes2" -> d.notes
+            "focus" -> d.focusDone
+            "steps" -> d.steps
+            "mood" -> if (p.moods.any { it.day == day.toString() }) 1 else 0
+            "cups" -> p.water.count { Time.dateOf(it.t) == day }
+            "night" -> if (p.sleeps.any { it.day == day.minusDays(1).toString() && it.bedAt != null && it.wakeAt != null }) 1 else 0
             "feed" -> d.feeds
             "custom" -> d.customs
             "meals" -> st.profile.meals.count { m -> p.meals.any { it.day == day.toString() && it.label == m.label } }

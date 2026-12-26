@@ -59,6 +59,8 @@ class PetService : Service(), SensorEventListener {
     private var lastSig = ""
     private var screenOn = true
     private var stepSensorOn = false
+    /** 数今天步数的监听（和「陪我走路」分开，各开各的）：不为 null 就是正在听 */
+    private var stopCount: (() -> Unit)? = null
 
     private var lastSpeech = 0L
 
@@ -116,6 +118,7 @@ class PetService : Service(), SensorEventListener {
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             screenOn = i.action != Intent.ACTION_SCREEN_OFF
+            com.mengding.app.logic.PhoneLog.screenChanged(c, screenOn)
             floating?.setPaused(!screenOn)
             if (screenOn) refresh()
         }
@@ -131,6 +134,7 @@ class PetService : Service(), SensorEventListener {
         super.onCreate()
         instance = this
         Sprites.init(this)
+        com.mengding.app.logic.PhoneLog.serviceStarted(this, getSystemService(android.os.PowerManager::class.java).isInteractive)
         registerReceiver(battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         registerReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON)
@@ -184,6 +188,8 @@ class PetService : Service(), SensorEventListener {
         } else if (stepSensorOn) {
             sm.unregisterListener(this); stepSensorOn = false
         }
+        if (!s.phoneSteps) { stopCount?.invoke(); stopCount = null }
+        else if (stopCount == null) stopCount = com.mengding.app.logic.PhoneLog.listen(this, batch = true)
         refresh(force = true)
     }
 
@@ -264,6 +270,7 @@ class PetService : Service(), SensorEventListener {
         runCatching { unregisterReceiver(battery) }
         runCatching { unregisterReceiver(screen) }
         if (stepSensorOn) getSystemService(SensorManager::class.java).unregisterListener(this)
+        stopCount?.invoke()
         super.onDestroy()
     }
 }

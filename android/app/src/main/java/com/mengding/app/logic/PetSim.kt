@@ -48,32 +48,46 @@ object PetSim {
         return st
     }
 
+    /** 体力、饱食、水分每小时各变多少（负数是在掉） */
+    data class Rates(val stamina: Double, val satiety: Double, val hydration: Double)
+
+    /** 还没算「饿了、渴了体力额外掉」的速度；补算和状态条上的数字都从这里来，不会对不上 */
+    private fun base(p: Pet, outing: Boolean, userAsleep: Boolean, doubled: Boolean): Rates {
+        val home = if (outing) 1.0 else HOME_RATE
+        if (p.sleeping) return Rates(12.0 * (if (doubled) 2 else 1), -1.5 * home, -2 * home)
+        val half = (if (userAsleep) 0.5 else 1.0) * home
+        val mult = when {
+            p.stamina >= 70 -> 0.7
+            p.stamina >= 30 -> 1.0
+            p.stamina >= 10 -> 1.4
+            else -> 1.8
+        }
+        // 出门的宠物在你睡觉的时段也跟着休息
+        return Rates(if (outing && !userAsleep) -6.0 else 4.0 * (if (doubled) 2 else 1), -3 * mult * half, -4 * mult * half)
+    }
+
+    private fun hungry(ds: Double) = minOf(ds, 0.0) - 2
+
+    /** 这只宠物此刻每小时的真实变化，给状态条显示。已经到头（0 或 100）还往同一边走的算 0 */
+    fun rates(st: ConfigState, p: Pet, now: Long): Rates {
+        val r = base(p, p.id == st.outingId, Time.inWindow(now, st.profile.sleep, st.profile.wake), now < st.doubleRecoveryUntil)
+        val ds = if (!p.sleeping && (p.satiety < 20 || p.hydration < 20)) hungry(r.stamina) else r.stamina
+        fun stop(v: Float, d: Double) = if ((v <= 0f && d < 0) || (v >= 100f && d > 0)) 0.0 else d
+        return Rates(stop(p.stamina, ds), stop(p.satiety, r.satiety), stop(p.hydration, r.hydration))
+    }
+
     private fun step(p: Pet, h: Double, outing: Boolean, userAsleep: Boolean, doubled: Boolean): Pet {
+        val r = base(p, outing, userAsleep, doubled)
         var stamina = p.stamina.toDouble()
-        var satiety = p.satiety.toDouble()
-        var hydration = p.hydration.toDouble()
+        val satiety = p.satiety + r.satiety * h
+        val hydration = p.hydration + r.hydration * h
         var sleeping = p.sleeping
         val lulled = p.sleeping && p.lulled
-        val home = if (outing) 1.0 else HOME_RATE
-        val half = (if (userAsleep) 0.5 else 1.0) * home
         if (sleeping) {
-            stamina += 12 * h * (if (doubled) 2 else 1)
-            satiety -= 1.5 * h * home
-            hydration -= 2 * h * home
+            stamina += r.stamina * h
             if (stamina >= (if (lulled) RESTED else 30f)) sleeping = false
         } else {
-            val mult = when {
-                stamina >= 70 -> 0.7
-                stamina >= 30 -> 1.0
-                stamina >= 10 -> 1.4
-                else -> 1.8
-            }
-            // 出门的宠物在你睡觉的时段也跟着休息
-            var ds = if (outing && !userAsleep) -6.0 else 4.0 * (if (doubled) 2 else 1)
-            satiety -= 3 * mult * half * h
-            hydration -= 4 * mult * half * h
-            if (satiety < 20 || hydration < 20) ds = minOf(ds, 0.0) - 2
-            stamina += ds * h
+            stamina += (if (satiety < 20 || hydration < 20) hungry(r.stamina) else r.stamina) * h
             if (stamina < 10) sleeping = true
         }
         return p.copy(

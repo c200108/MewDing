@@ -397,11 +397,7 @@ fun HomeScreen() {
         Gap(10.dp)
         MCard(padding = 14.dp) {
             pet?.let {
-                HRow(gap = 12.dp) {
-                    StatBar(tr("体力"), it.stamina, P.mint, Modifier.weight(1f))
-                    StatBar(tr("饱食"), it.satiety, P.gold, Modifier.weight(1f))
-                    StatBar(tr("水分"), it.hydration, P.blue, Modifier.weight(1f))
-                }
+                PetStatBars(cfg, it)
                 Gap(12.dp)
             }
             QuickShopRow(openPanel)
@@ -861,19 +857,30 @@ private fun ModuleButton(label: String, px: PxArt, icon: StyleIcon, flavor: Int,
     }
 }
 
+/** 等下一帧真正画完交给屏幕（不只是界面排好版） */
+private suspend fun android.view.View.awaitDrawn() = kotlinx.coroutines.suspendCancellableCoroutine<Unit> { k ->
+    viewTreeObserver.registerFrameCommitCallback { if (k.isActive) k.resumeWith(Result.success(Unit)) }
+    invalidate()
+}
+
 /** 首页 3D 小屋：把 Unity 的画面挂进相框（或展开后的全屏层）；离开首页时摘下并暂停，省电。 */
 @Composable
 fun UnityStage(modifier: Modifier) {
-    DisposableEffect(Unit) {
+    // Unity 一启动就占着显卡编译场景用的程序。首页第一帧也要编自己的（漫画风画法多，要编的也多），两边一起抢会卡住好几秒，
+    // 所以先等首页真正画上屏，再启动 Unity；这之前相框里是下面那层底色，和原来一样
+    var go by remember { mutableStateOf(UnityHost.started) }
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(Unit) { com.mengding.app.unity.SceneStart.await(UnityHost.started) { view.awaitDrawn() }; go = true }
+    if (go) DisposableEffect(Unit) {
         UnityHost.setVisible(true)
         onDispose { UnityHost.setVisible(false) }
     }
     // Unity 画面是独立的 SurfaceView：刚挂上时第一帧还没画出来会是黑的，先用房间底色盖住，画出来后再揭开
     var cover by remember { mutableStateOf(true) }
-    LaunchedEffect(UnityHost.ready) { if (UnityHost.ready) { delay(350); cover = false } }
+    LaunchedEffect(UnityHost.ready) { if (UnityHost.ready) { com.mengding.app.unity.SceneStart.awaitPicture { UnityHost.sample() }; cover = false } }
     Box(modifier) {
         // 包一层自己的容器：视口在相框和全屏之间搬家时，旧容器释放只会摘自己身上的画面
-        AndroidView(
+        if (go) AndroidView(
             factory = { c -> PinchFrame(c).also { it.addView(UnityHost.view(c), android.widget.FrameLayout.LayoutParams(-1, -1)) } },
             modifier = Modifier.fillMaxSize(),
             onRelease = { UnityHost.detach(it) },
