@@ -48,67 +48,130 @@ MewDing is an Android app. You adopt a small pixel pet that lives on your phone 
 **What makes it different**
 
 - The reminder comes from someone with a name who gets hungry and sleepy, not from a plain notification.
-- Pets have a world of their own: five places to walk around and 29 rooms to visit, with light that follows the time on your phone.
+- Pets have a world of their own: four large maps, a pet house and 29 rooms to walk into, with light that follows the time on your phone.
 - No account is needed, records stay on your phone, and there are no ads.
 
 <p align="center">
-  <img src="docs/assets/previews/walk.webp" alt="Animation: the cat leaves the pet house and walks onto a stone bridge" width="100%">
-  <br><sub>Leaving the pet house and crossing the bridge, recorded in the app</sub>
+  <img src="docs/assets/previews/wave.webp" alt="Animation: the cat enters the library and then travels to Pinecone Woods through a cat-shaped ripple" width="100%">
+  <br><sub>Step into the light at a doorway and a cat-shaped ripple takes you inside, recorded in the scene</sub>
 </p>
 
 ## Features
 
+Screenshots show the Chinese interface. The app itself can be switched to English.
+
 ### Look after yourself
 
-Log water, meals and sleep with one tap, and see how far you are from today's goal. Finishing the daily tasks earns points.
+Log water, meals and sleep with one tap, and see how far you are from today's goal. Each day brings three small tasks and one mystery task, and finishing them earns points. To-dos remind you once when they are due, and you can note how you feel today. Moods are only recorded, never scored.
 
-<img src="docs/assets/previews/daily.webp" alt="Daily tasks, home screen and check-ins" width="100%">
+<p align="center">
+  <img src="docs/assets/previews/daily.webp" alt="Water calendar, home screen, and a note with a checklist" width="100%">
+  <br><sub>The water calendar, the home screen, and a note with a checklist</sub>
+</p>
 
 ### Reminders that follow your schedule
 
 Reminders fit around the times you wake up, sleep and eat, and you can check in or snooze from the notification. Add your own for medicine, stretching, eye breaks or skincare. A built-in check-up shows what might be blocking reminders on your phone.
 
-<img src="docs/assets/previews/reminder.webp" alt="Reminder settings, a reminder as it pops up, and custom reminders" width="100%">
+<p align="center">
+  <img src="docs/assets/previews/reminder.webp" alt="Reminder settings, a reminder as it pops up, and custom reminders" width="100%">
+  <br><sub>Set a reminder, let your pet call you when it is time, or create your own</sub>
+</p>
+
+### Company while you focus and wind down
+
+- **Focus**: choose 15, 25 or 45 minutes and your pet sits beside you. The timer keeps going when you switch apps.
+- **Bedtime**: breathe along with a slow circle and listen to rain, waves, a campfire or wind. It keeps playing with the screen locked and fades out in the last minute.
+- **Collection**: find shells by the sea, mushrooms in the woods and fish in the town river, 36 kinds in all.
+
+<p align="center">
+  <img src="docs/assets/previews/companion.webp" alt="The focus timer, the bedtime breathing circle with sounds, and the Coral Harbor collection" width="100%">
+  <br><sub>The focus timer, the bedtime breathing circle, and shells found at Coral Harbor</sub>
+</p>
 
 ### A pet of your own
 
-Feed it, dress it up and give it a pat. Each pet has its own sound, movements and favourite food, talks to you in small speech bubbles, and levels up over time.
+Feed it, dress it up and give it a pat. Each pet has its own sound, movements and favourite food, and levels up over time. It can also stay on your phone's home screen: press and hold for a wheel that lets you feed it, put it to bed or open your to-dos without opening the app.
 
-<img src="docs/assets/previews/pet.webp" alt="A dressed-up cat, the pet house and the wardrobe" width="100%">
+<p align="center">
+  <img src="docs/assets/previews/pet.webp" alt="A dressed-up cat, and the wheel that opens when you hold the desktop pet" width="100%">
+  <br><sub>A dressed-up cat, and the wheel that opens when you hold the desktop pet</sub>
+</p>
 
 There are 15 kinds of pet. Choose one to start with and adopt the others with points.
 
-<img src="docs/assets/previews/pets-en.webp" alt="15 pets: cat, dog, bunny, hamster, guinea pig, hedgehog, chinchilla, mini pig, swan, turtle, sugar glider, clownfish, gecko, snake and tarantula" width="100%">
+<p align="center">
+  <img src="docs/assets/previews/pets-en.webp" alt="15 pets: cat, dog, bunny, hamster, piglet, guinea pig, chinchilla, swan, snake, clownfish, turtle, hedgehog, tarantula, sugar glider and lizard" width="100%">
+  <br><sub>The 15 pets you can adopt</sub>
+</p>
 
 ### Walk around the island
 
-A town, a forest, a harbour, a desert and the pet house are all connected, and you can step inside the bakery, the library, the tree house, the lighthouse and more. Morning, day, dusk and night each look different, and windows, street lamps and campfires light up after dark. With local weather turned on, rain and snow outside show up on the island too.
+A town, a forest, a harbour, a desert and the pet house are all connected. Tap the ground and your pet walks there. Morning, day, dusk and night each look different, and windows, street lamps and campfires light up after dark. With local weather turned on, rain and snow outside show up on the island too.
 
-<img src="docs/assets/previews/scenes-en.webp" alt="MewDing Town, Pinecone Woods, Coral Harbor, Golden Sands, the pet house, and the town at night" width="100%">
+<p align="center">
+  <img src="docs/assets/previews/scenes-en.webp" alt="MewDing Town, Pinecone Woods, Coral Harbor, Golden Sands, the pet house, and the town at night" width="100%">
+  <br><sub>Out on the street with the cat, ending with the town at night</sub>
+</p>
+
+There is much more beyond the street corner. Seen from above, the maps open up into a whole town, a lake in the woods, a bay full of boats and a city in the desert.
+
+<p align="center">
+  <img src="docs/assets/previews/panorama-en.webp" alt="Panoramas of the four maps: MewDing Town, Pinecone Woods, Coral Harbor and Golden Sands" width="100%">
+  <br><sub>The four maps, seen from above</sub>
+</p>
+
+The doors along the way open too. The bakery, the library, the treehouse and the lighthouse are among 29 rooms you can walk into.
+
+<p align="center">
+  <img src="docs/assets/previews/rooms-en.webp" alt="Nine interiors: library, shrine, mushroom house, treehouse, crystal cave, undersea gallery, domed inn, cat temple and observatory" width="100%">
+  <br><sub>Nine of the 29 rooms</sub>
+</p>
+
+When the walk is over, the inn has a bed.
+
+<p align="center">
+  <img src="docs/assets/previews/inn.webp" alt="Animation: the cat climbs the stairs of the inn and falls asleep on a bed upstairs" width="100%">
+  <br><sub>Up the stairs, onto a bed, and asleep, recorded in the scene</sub>
+</p>
+
+### Keep the days you share
+
+Take a picture of your pet anywhere on the island, add an instant-photo, film, journal or pixel frame, and save or share it. On festivals such as Lunar New Year and Mid-Autumn, and on birthdays, the home screen gets a frame for the day.
+
+<p align="center">
+  <img src="docs/assets/previews/photo.webp" alt="Choosing a photo frame, and the home screen with its Lunar New Year frame" width="100%">
+  <br><sub>Choose a frame for the picture. Around Lunar New Year, lanterns appear on the home screen</sub>
+</p>
 
 ### Take a short break
 
 Three small games earn points: a maze game, a side-scrolling adventure and a tile-matching game. Three relaxing toys keep no score: a cloud to squeeze, yarn to untangle and ink to swirl.
 
-<img src="docs/assets/previews/games.webp" alt="Tile matching, the game list and the side-scrolling adventure" width="100%">
+<p align="center">
+  <img src="docs/assets/previews/games.webp" alt="Tile matching, the game list and the side-scrolling adventure" width="100%">
+  <br><sub>Tile matching, the game list and the side-scrolling adventure</sub>
+</p>
 
 ### Make it yours
 
-Five colour themes, four interface styles, dark mode, and 11 optional fonts.
+Four interface styles, each with a free trial: clean lines, cream bubbles, comic stickers and pixel game. There is also a dark mode and 11 optional fonts.
 
-<img src="docs/assets/previews/themes.webp" alt="Three colour themes and the interface style settings" width="100%">
+<p align="center">
+  <img src="docs/assets/previews/styles.webp" alt="The same home screen in four styles: clean lines, cream bubbles, comic stickers and pixel game" width="100%">
+  <br><sub>One home screen, from left to right: clean lines, cream bubbles, comic stickers and pixel game</sub>
+</p>
 
 ### And more
 
 | Feature | What it does |
 |:--|:--|
 | **Notes** | Mix text, lists, tables, pictures, audio and video, then export as a web page, a long image or Markdown |
-| **Desktop pet** | Keep your pet on the home screen, in the notification shade or in a widget |
+| **Widgets** | A moving pet, the next reminder, or a countdown on your home screen |
+| **Statistics and weekly report** | A water calendar, meal and sleep records, a weekly summary told by your pet, and badges for keeping it up |
+| **Health Connect** | Optional and off by default. On Android 14 or later, reads steps and sleep from the system. It never writes |
 | **Period tracking** | Record and predict cycles, for yourself or someone you care for. Predictions are for reference only |
-| **Statistics and badges** | A water calendar, meal and sleep records, and badges for keeping it up |
 | **Privacy lock** | Require fingerprint, face or screen lock to open the app |
-
-<img src="docs/assets/previews/more.webp" alt="Notes list, a note, statistics and badges" width="100%">
 
 ## Download and install
 
@@ -117,7 +180,7 @@ Five colour themes, four interface styles, dark mode, and 11 optional fonts.
 </p>
 
 - **Requirements**: Android 10 or later on a 64-bit ARM device
-- **Download size**: About 42 MB, plus about 21 MB for the optional 3D scenes
+- **Download size**: About 42 MB. The 3D scenes are a separate in-app download of about 21 MB. Until then the home screen uses a pixel scene
 - **Where to get it**: Only from [Releases](https://github.com/c200108/MewDing/releases) in this repository. MewDing is not on any app store yet
 
 1. Download `MewDing-<version>.apk` from [Releases](https://github.com/c200108/MewDing/releases/latest).
@@ -137,7 +200,7 @@ Each release lists a SHA-256 checksum. In-app updates verify the checksum, the p
 
 - **Your data stays with you.** Records, notes and pet data are stored on your phone. MewDing has no server of its own. Health records, period data and note text are encrypted with a key held by the Android Keystore.
 - **No ads or analytics.** There are no advertising, analytics, push or crash-reporting SDKs.
-- **Network access only when you ask for it**: local weather, update checks and font downloads. Weather sends an approximate location (about 1 km) to Open-Meteo, and only if you turn it on.
+- **Network access only when you ask for it**: local weather, update checks, and downloads of fonts and 3D scenes. Weather sends an approximate location (about 1 km) to Open-Meteo, and only if you turn it on.
 - **Permissions are requested when needed.** Declining one does not affect other features.
 - **Backups are yours.** Export a backup encrypted with your own password. Pictures, audio and video in notes are not included.
 
@@ -147,9 +210,9 @@ The full [privacy policy](docs/legal/privacy.html) is in Chinese.
 
 | Done | In progress | Later |
 |:--|:--|:--|
-| Five locations and 29 interiors | Compatibility and smoothness across phone brands | More places on the island |
-| Verified in-app updates | A clearer app icon at small sizes | New pet actions as they level up |
-| Themes, fonts and styles | A smaller download | Optional cloud sync |
+| Four large maps and 29 interiors | Compatibility and smoothness across phone brands | More places on the island |
+| Focus, bedtime, moods and to-dos | A smaller download | New pet actions as they level up |
+| Four interface styles and English | | Optional cloud sync |
 
 Plans may change with feedback, and we do not commit to dates.
 
@@ -172,7 +235,7 @@ MewDing is built with [Kotlin](https://kotlinlang.org), [Jetpack Compose](https:
 <br>
 
 <p align="center">
-  <img src="docs/assets/banners/footer.webp" alt="MewDing Town at night, with the pets on their way home" width="100%">
+  <img src="docs/assets/banners/footer.webp" alt="MewDing Town at night, with the cat outside the lit inn" width="100%">
 </p>
 
 <p align="center">
