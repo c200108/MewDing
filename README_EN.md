@@ -20,6 +20,7 @@
 </p>
 
 <p align="center">
+  <a href="https://mewding.ru6.top"><b>Website</b></a> (Chinese) ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="docs/faq.md">FAQ</a> ·
   <a href="https://github.com/c200108/MewDing/issues/new/choose">Feedback</a> ·

@@ -20,6 +20,7 @@
 </p>
 
 <p align="center">
+  <a href="https://mewding.ru6.top"><b>官网</b></a> ·
   <a href="CHANGELOG.md">更新日志</a> ·
   <a href="docs/faq.md">常见问题</a> ·
   <a href="https://github.com/c200108/MewDing/issues/new/choose">问题反馈</a> ·
