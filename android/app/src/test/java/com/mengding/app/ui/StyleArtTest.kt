@@ -17,7 +17,7 @@ class StyleArtTest {
     }
 
     @Test fun allIconsAreThere() {
-        assertEquals(18, icons.size)
+        assertEquals(22, icons.size)
         icons.forEach { (n, i) -> kinds.forEach { assertTrue("$n $it 没有画", i.of(it).layers.isNotEmpty()) } }
     }
 

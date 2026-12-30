@@ -147,7 +147,7 @@ object NoteHtml {
     private fun writeHtml(out: OutputStream, note: Note, date: String, media: Media, progress: Progress, linkOf: ((File) -> String?)?) {
         val w = out.bufferedWriter(Charsets.UTF_8)
         val title = esc(note.title.ifBlank { tr("萌叮便签") })
-        w.write(head(title)); w.write("<h1>$title</h1><div class=\"date\">${esc(date)}</div>\n")
+        w.write(head(title)); if (note.lineGap != 1) w.write("<style>p,blockquote{line-height:${"%.2f".format(java.util.Locale.US, 1.7f * NoteGap.scale(note.lineGap))}}</style>\n"); w.write("<h1>$title</h1><div class=\"date\">${esc(date)}</div>\n")
         val pre = prefixes(note.blocks)
         /** 嵌入：先把已写的文字冲出去，再把文件 Base64 一块块直接写进底层流 */
         fun embed(prefix: String, mime: String, f: File, suffix: String) {

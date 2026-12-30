@@ -79,7 +79,14 @@ fun MeScreen() {
         if (cfg.settings.careOn != false) {
             Gap(10.dp)
             MCard(padding = 12.dp) {
-                NavRow(Ic.Heart, tr("关心 TA"), tr("帮在意的人记日子，到时提醒你多照顾")) {
+                val priv by Store.private.collectAsState()
+                val soon = priv.care.mapNotNull { c -> com.mengding.app.logic.Period.careNext(c)?.let { c to it } }.minByOrNull { it.second }
+                val inPeriod = priv.care.firstOrNull { com.mengding.app.logic.Period.careInPeriod(it) }
+                NavRow(Ic.Heart, tr("关心 TA"), when {
+                    inPeriod != null -> tr("{0} 正在经期，多照顾 TA 一点", inPeriod.name)
+                    soon != null -> tr("{0} 大约 {1} 天后", soon.first.name, com.mengding.app.logic.Period.daysUntil(soon.second))
+                    else -> tr("帮在意的人记日子，到时提醒你多照顾")
+                }) {
                     if (cfg.settings.careOn == null) Store.update { it.copy(settings = it.settings.copy(careOn = true)) }
                     Nav.go("care")
                 }
@@ -94,7 +101,7 @@ fun MeScreen() {
             Divider()
             NavRow(Ic.Speech, tr("宠物说话与叫声"), tr("气泡里的话、多久说一次、点宠物时叫一声")) { Nav.go("speech") }
             Divider()
-            NavRow(Ic.Paint, tr("界面主题"), tr("当前：{0}", Themes.of(cfg.settings.uiTheme).name) + " · 语言 / Language") { Nav.go("theme") }
+            NavRow(Ic.Paint, tr("界面风格"), tr("当前：{0}", Md.name + " · " + LocalUiTheme.current.name) + " · 语言 / Language") { Nav.go("theme") }
             NavRow(Ic.TextFmt, tr("显示字体"), tr("当前：{0} · 字号{1}", AppFonts.of(cfg.settings.fontKey).name, FontSizes.nameOf(cfg.settings.fontScale))) { Nav.go("font") }
             Divider()
             NavRow(Ic.Image, tr("换桌面图标"), tr("默认白猫，或 {0} 种像素宠物", IconSwitcher.options.size - 1)) { Nav.go("icon") }
@@ -115,11 +122,7 @@ fun MeScreen() {
             Divider()
             NavRow(Ic.Heart, tr("健康数据共享"), if (cfg.settings.healthData) tr("已打开，只读睡眠和步数") else tr("可选：从系统读取睡眠和步数")) { Nav.go("healthdata") }
             Divider()
-            NavRow(Ic.Shield, tr("权限与提醒保障"), tr("提醒不准时、宠物消失看这里")) { Nav.go("perms") }
-            Divider()
             NavRow(Ic.Heart, tr("关于萌叮"), tr("版本 {0}", com.mengding.app.BuildConfig.VERSION_NAME)) { Nav.go("about") }
-            Divider()
-            NavRow(Ic.Trash, tr("注销账号"), tr("删除本机全部数据，回到首次使用")) { Nav.go("erase") }
         }
     }
 }
@@ -146,13 +149,7 @@ fun ProfilePage() {
             BirthdayRow(p.birthday) { b -> setP { it.copy(birthday = b) } }
             Divider()
             StepperRow(tr("体重"), p.weightKg ?: 55, 1, 30, 150, "kg") { w -> setP { it.copy(weightKg = w) } }
-            Divider()
-            TimeRow(tr("起床时间"), p.wake) { t -> setP { it.copy(wake = t) } }
-            Divider()
-            TimeRow(tr("睡觉时间"), p.sleep) { t -> setP { it.copy(sleep = t) } }
         }
-        SectionTitle(tr("三餐时间"))
-        MealTimesEditor()
     }
     if (editName) {
         var name by remember { mutableStateOf(p.nickname) }
@@ -176,7 +173,7 @@ fun ReminderSettingsPage() {
     fun set(f: (Settings) -> Settings) { setS(f); Reminders.reschedule(ctx); Refresh.all(ctx) }
     PageScaffold(tr("提醒设置")) {
         MCard(padding = 12.dp) {
-            NavRow(Ic.Shield, tr("提醒体检"), tr("一项项查提醒为什么不响，还能发一条测试提醒")) { Nav.go("health") }
+            NavRow(Ic.Shield, tr("提醒体检"), tr("提醒不准时、宠物消失看这里，还能发一条测试提醒")) { Nav.go("health") }
             Divider()
             NavRow(Ic.Pill, tr("自定义提醒"), priv.customs.takeIf { it.isNotEmpty() }?.joinToString(tr("、")) { it.name } ?: tr("吃药、久坐、护眼、护肤，或者自己建")) { Nav.go("customs") }
         }
@@ -200,11 +197,14 @@ fun ReminderSettingsPage() {
             Divider()
             ToggleRow(tr("睡觉提醒"), tr("睡前 30 分钟预提醒 + 到点提醒 + 早上补记"), s.sleepOn) { v -> set { it.copy(sleepOn = v) } }
             Divider()
-            NavRow(Ic.Me, tr("修改起床和睡觉时间")) { Nav.go("profile") }
+            fun setTime(f: (com.mengding.app.data.Profile) -> com.mengding.app.data.Profile) { Store.update { it.copy(profile = f(it.profile)) }; Reminders.reschedule(ctx); Refresh.all(ctx) }
+            TimeRow(tr("起床时间"), cfg.profile.wake) { t -> setTime { it.copy(wake = t) } }
+            Divider()
+            TimeRow(tr("睡觉时间"), cfg.profile.sleep) { t -> setTime { it.copy(sleep = t) } }
         }
         SectionTitle(tr("关心 TA"))
         MCard(padding = 12.dp) {
-            ToggleRow(tr("关心 TA"), tr("帮伴侣、家人、朋友记经期，到时提醒你多照顾 TA。「我的」和「便签」里都能找到它，不用就关掉"),
+            ToggleRow(tr("关心 TA"), tr("帮伴侣、家人、朋友记经期，到时提醒你多照顾 TA。在「我的」里能找到它，不用就关掉"),
                 com.mengding.app.logic.Period.careEnabled(cfg)) { v -> set { it.copy(careOn = v) } }
         }
         SectionTitle(tr("饭点"))
@@ -242,6 +242,7 @@ fun ReminderSettingsPage() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PetDisplayPage() {
     val ctx = LocalContext.current
@@ -330,6 +331,14 @@ fun PetDisplayPage() {
                     Text(tr("跑的时候按上面选的跑法跑一趟；跑法选「不跑」时只在原地蹦跳、打滚。"),
                         Modifier.padding(top = 8.dp), fontSize = 12.sp, color = P.sub)
                 }
+            }
+            SectionTitle(tr("没人碰时躲起来"))
+            MCard(padding = 12.dp) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.mengding.app.pet.PetHide.CHOICES.forEach { m -> Pill(if (m == 0) tr("不躲") else tr("{0}分", m), s.petHideMin == m) { setS { it.copy(petHideMin = m) } } }
+                }
+                Text(tr("这么久没人碰它，它就躲到屏幕边上只露出耳朵；有提醒时会自己出来，说完再躲回去。"),
+                    Modifier.padding(top = 8.dp), fontSize = 12.sp, color = P.sub)
             }
             Text(tr("小技巧：长按桌面宠物 →「躲起来」，它会侧身躲到屏幕边上只露出耳朵，点一下耳朵就探出来。"),
                 Modifier.padding(top = 8.dp), fontSize = 12.sp, color = P.sub)
@@ -561,8 +570,6 @@ fun PrivacyPage() {
         MCard {
             Text(tr("经期、喝水、吃饭、睡觉记录默认只存在这台手机上，并用手机系统的密钥加密；设置和宠物存在本机。"),
                 fontSize = 14.sp, color = P.ink)
-            Gap(8.dp)
-            NavRow(Ic.Lock, tr("隐私政策"), tr("完整的信息收集、权限和第三方服务说明")) { Nav.go("policy") }
         }
         SectionTitle(tr("本地备份（换手机用）"))
         MCard {
@@ -605,29 +612,6 @@ fun PrivacyPage() {
             },
             dismissButton = { TextButton({ pendingExportUri = null }) { Text(tr("取消")) } },
         )
-    }
-}
-
-@Composable
-fun PermissionsPage() {
-    PageScaffold(tr("权限与提醒保障")) {
-        Text(tr("提醒不准时、宠物突然消失，大多是被手机省电功能关掉了。把下面的都打开就好。"), fontSize = 13.sp, color = P.sub)
-        Gap()
-        PermissionList(includeOptional = true)
-        val ctx = LocalContext.current
-        var seen by remember { mutableStateOf(0) }
-        androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { seen++; onPauseOrDispose {} }
-        val others = remember(seen) { com.mengding.app.logic.A11yWatch.others(ctx) }
-        if (others.isNotEmpty()) {
-            Gap(14.dp)
-            MCard {
-                Text(tr("有程序开着无障碍"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
-                Text(others.joinToString("、"), Modifier.padding(vertical = 4.dp), fontSize = 14.sp, color = P.ink)
-                Text(tr("它能看到屏幕上的字，也能替你点。不认识，或者是别人让你开的，就去关掉。萌叮自己不需要无障碍。"), fontSize = 13.sp, color = P.sub)
-                Gap(8.dp)
-                GhostButton(tr("去看看")) { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
-            }
-        }
     }
 }
 
@@ -820,26 +804,21 @@ private fun SceneFpsRow(want: Int) {
     }
 }
 
-/** 界面主题选择：6 套（经典 + 5 套插画主题），点一下立即生效 */
+/** 我的 → 界面风格：语言、首页动态场景、四种风格，以及当前风格的配色和欢迎页 */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun ThemePage() {
     val toast = toaster()
     val cfg by Store.config.collectAsState()
-    PageScaffold(tr("界面主题")) {
+    PageScaffold(tr("界面风格")) {
         SectionTitle("语言 / Language")
         LanguageCard()
-        SectionTitle(tr("首页动态背景"))
+        SectionTitle(tr("首页动态场景"))
         val pack by com.mengding.app.logic.ScenePack.state.collectAsState()
         val can3d = com.mengding.app.unity.UnityHost.supported
         val on3d = can3d && cfg.settings.home3d && pack == com.mengding.app.logic.ScenePack.State.Ready
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (can3d) Pill(tr("立体场景"), on3d) { if (pack == com.mengding.app.logic.ScenePack.State.Ready) setS { it.copy(home3d = true) } else ScenePackPanel.open = true }
-            (listOf("auto" to tr("自动")) + Scenes.ALL.toList()).forEach { (k, label) ->
-                Pill(label, !on3d && cfg.settings.homeScene == k) { setS { it.copy(homeScene = k, home3d = false) } }
-            }
-        }
+        ScenePicker()
+        if (can3d) Gap(8.dp)
         if (can3d) ScenePackRow()
         // 立体场景只有 HD-2D 一种风格，不出风格选择；用着立体场景才出「开启遥控杆」
         if (on3d) {
@@ -867,41 +846,11 @@ fun ThemePage() {
             MdSwitch(cfg.settings.festive, onChange = { on -> setS { it.copy(festive = on) } })
         }
         StylePicker()
-        SectionTitle(tr("界面主题"))
-        Themes.all.forEach { t ->
-            val sel = cfg.settings.uiTheme == t.key
-            Column(
-                Modifier.fillMaxWidth().padding(bottom = 12.dp, end = 3.dp).mdTile(sel, t.primary, radius = 22.dp)
-                    .clickable { setS { it.copy(uiTheme = t.key) }; toast(tr("已换成「{0}」", t.name)) }.padding(14.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(painterResource(t.logo), null, Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(t.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = P.ink)
-                            Spacer(Modifier.width(8.dp))
-                            Box(Modifier.size(14.dp).clip(RoundedCornerShape(7.dp)).background(t.primary))
-                            if (sel) { Spacer(Modifier.width(8.dp)); Text(tr("使用中"), fontSize = 12.sp, color = tagInk(t.primaryDeep)) }
-                        }
-                    }
-                }
-                Gap(10.dp)
-                // 预览：当前界面风格的图标配上这套主题的颜色，和首页看到的一样
-                androidx.compose.runtime.CompositionLocalProvider(LocalUiTheme provides t) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
-                        PxOrIcon(PxArts.Today, StyleIcons.Today, null, 38.dp)
-                        PxOrIcon(PxArts.Room, StyleIcons.Room, null, 38.dp)
-                        PxOrIcon(PxArts.Notes, StyleIcons.Notes, null, 38.dp)
-                        PxOrIcon(PxArts.Games, StyleIcons.Games, null, 38.dp)
-                    }
-                }
-            }
-        }
+        StyleLookPicker()
     }
 }
 
-/** 饭点编辑：改时间、点笔改名字、加一餐 / 去掉最后一餐。个人资料页和提醒设置页共用 */
+/** 饭点编辑：改时间、点笔改名字、加一餐 / 去掉最后一餐。在提醒设置里 */
 @Composable
 fun MealTimesEditor() {
     val ctx = LocalContext.current

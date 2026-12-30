@@ -24,14 +24,14 @@ class WheelTalk(
         override fun createAccessibilityNodeInfo(id: Int): AccessibilityNodeInfo? {
             if (id == HOST_VIEW_ID) return AccessibilityNodeInfo.obtain(host).also { n ->
                 host.onInitializeAccessibilityNodeInfo(n)
-                wheel()?.sectors?.indices?.forEach { n.addChild(host, it) }
+                if (wheel() != null) items().indices.forEach { n.addChild(host, it) }
             }
             val w = wheel() ?: return null
             val it = items().getOrNull(id) ?: return null
             return AccessibilityNodeInfo.obtain(host, id).apply {
                 setParent(host); packageName = host.context.packageName; className = "android.widget.Button"
                 contentDescription = label(it)
-                val (x, y) = w.center(id); val r = 26 * w.scale
+                val (x, y) = w.center(id); val r = 22 * w.k
                 val box = Rect(((x - r) * density).toInt(), ((y - r) * density).toInt(), ((x + r) * density).toInt(), ((y + r) * density).toInt())
                 setBoundsInParent(box)
                 val at = IntArray(2); host.getLocationOnScreen(at); box.offset(at[0], at[1]); setBoundsInScreen(box)
@@ -80,7 +80,7 @@ class WheelTalk(
     fun hover(e: MotionEvent): Boolean {
         val w = wheel() ?: return false
         if (!on()) return false
-        val id = if (e.action == MotionEvent.ACTION_HOVER_EXIT) -1 else w.hit(e.x / density, e.y / density)
+        val id = if (e.action == MotionEvent.ACTION_HOVER_EXIT) -1 else w.hit(e.x / density, e.y / density).let { if (it < items().size) it else -1 }
         if (id != hovered) {
             if (hovered >= 0) send(hovered, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
             if (id >= 0) send(id, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)

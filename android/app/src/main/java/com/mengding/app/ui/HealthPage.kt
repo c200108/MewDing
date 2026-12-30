@@ -47,7 +47,7 @@ import com.mengding.app.notify.Reminders.Kind
 import com.mengding.app.pet.PetService
 
 /** 提醒类型的中文名（体检里「下一个闹钟是什么提醒」） */
-private fun kindName(k: Kind, extra: String): String = when (k) {
+internal fun kindName(k: Kind, extra: String): String = when (k) {
     Kind.WATER -> tr("喝水")
     Kind.MEAL -> tr(extra).ifBlank { tr("吃饭") }
     Kind.SLEEP_PRE -> tr("睡前 30 分钟")
@@ -72,7 +72,7 @@ fun HealthPage() {
     val cfg by Store.config.collectAsState()
     // 从系统设置页回来时重新查一遍
     var tick by remember { mutableIntStateOf(0) }
-    LifecycleResumeEffect(Unit) { tick++; Reminders.missedNotice.value = false; onPauseOrDispose { } }
+    LifecycleResumeEffect(Unit) { tick++; Reminders.missedNotice.value = null; onPauseOrDispose { } }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     PageScaffold(tr("提醒体检")) { androidx.compose.runtime.key(tick) {
         Text(tr("红灯的点「去打开」修一下；全绿了提醒就能准时响。"), fontSize = 13.sp, color = P.sub)
@@ -162,6 +162,20 @@ fun HealthPage() {
             HRow {
                 Pill(tr("10 秒后"), false) { Reminders.test(ctx, 10); toast(tr("10 秒后响，可以先回到桌面")) }
                 Pill(tr("1 分钟后"), false) { Reminders.test(ctx, 60); toast(tr("1 分钟后响，可以先锁屏")) }
+            }
+        }
+        SectionTitle(tr("其他权限"))
+        PermissionList(more = true)
+        // 有程序开着无障碍时说一声（只读系统公开的名单）
+        val others = remember(tick) { com.mengding.app.logic.A11yWatch.others(ctx) }
+        if (others.isNotEmpty()) {
+            Gap(14.dp)
+            MCard {
+                Text(tr("有程序开着无障碍"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
+                Text(others.joinToString("、"), Modifier.padding(vertical = 4.dp), fontSize = 14.sp, color = P.ink)
+                Text(tr("它能看到屏幕上的字，也能替你点。不认识，或者是别人让你开的，就去关掉。萌叮自己不需要无障碍。"), fontSize = 13.sp, color = P.sub)
+                Gap(8.dp)
+                GhostButton(tr("去看看")) { runCatching { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
             }
         }
     } }

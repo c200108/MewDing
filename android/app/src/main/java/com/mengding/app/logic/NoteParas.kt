@@ -80,6 +80,20 @@ object NoteParas {
         return out
     }
 
+    /** 在光标处插一块图：光标在一段中间就把这段切成两半；在段首插到上面，在段尾插到下面。光标不在文字里返回 null */
+    fun insertAt(blocks: List<Block>, caret: Pair<String, Int>?, b: Block, newId: () -> String): List<Block>? {
+        val i = blocks.indexOfFirst { it.id == caret?.first && it.type == com.mengding.app.data.BlockType.TEXT }
+        if (caret == null || i < 0) return null
+        val p = blocks[i]; val at = caret.second.coerceIn(0, p.text.length)
+        // 切开后光标落在后半段，后半段用新的 id
+        val tail = Block(newId(), text = p.text.substring(at), spec = p.spec, checked = p.checked && at < p.text.length)
+        val mid = if (at == 0 && p.text.isNotEmpty()) listOf(b, p) else listOf(p.copy(text = p.text.substring(0, at)), b, tail)
+        // 段尾下面本来就有文字时，不用再多一个空段
+        val rest = blocks.drop(i + 1)
+        val cut = if (at == p.text.length && rest.firstOrNull()?.type == com.mengding.app.data.BlockType.TEXT) mid.dropLast(1) else mid
+        return blocks.take(i) + cut + rest
+    }
+
     /** 选中多段时改格式：只把面板上改动的那一项套到每段，其他项保持各段原样 */
     fun applyDiff(before: TextSpec, after: TextSpec, target: TextSpec): TextSpec = target.copy(
         size = if (after.size != before.size) after.size else target.size,

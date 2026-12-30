@@ -1,7 +1,9 @@
 package com.mengding.app.unity
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -16,12 +18,27 @@ class SceneStartTest {
     @Test fun startsAfterFrames() = runBlocking {
         var n = 0
         withTimeout(2000) { SceneStart.await(false, wait = 60_000) { n++ } }
-        assertEquals(2, n)
+        assertEquals(SceneStart.FRAMES, n)
     }
 
     @Test fun startsEvenIfNoFrameEverComes() = runBlocking {
         withTimeout(2000) { SceneStart.await(false, wait = 50) { awaitCancellation() } }
-        assertTrue("保底不能太久", SceneStart.WAIT in 1000..5000)
+        assertTrue("保底不能太久", SceneStart.WAIT in 5000..10_000)
+    }
+
+    /** 欢迎页还在放就不数帧，也不走保底；放完才开始数 */
+    @Test fun waitsForWelcomeFirst() = runBlocking {
+        val over = CompletableDeferred<Unit>(); var n = 0; var go = false
+        val job = launch { SceneStart.await(false, wait = 20, welcome = { over.await() }) { n++ }; go = true }
+        delay(80)
+        assertEquals(0, n); assertFalse("欢迎页没放完就启动了", go)
+        over.complete(Unit); withTimeout(2000) { job.join() }
+        assertEquals(SceneStart.FRAMES, n); assertTrue(go)
+    }
+
+    /** 从后台回来不放欢迎页：启动过的直接返回，不看欢迎页 */
+    @Test fun startedSkipsWelcome() = runBlocking {
+        withTimeout(2000) { SceneStart.await(true, welcome = { awaitCancellation() }) { error("不该等") } }
     }
 
     @Test fun brokenSignalStillStarts() = runBlocking {

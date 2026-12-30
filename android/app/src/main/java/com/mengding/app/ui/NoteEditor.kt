@@ -82,7 +82,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
@@ -101,9 +103,12 @@ import com.mengding.app.data.RemindMode
 import com.mengding.app.data.Repeat
 import com.mengding.app.data.Store
 import com.mengding.app.data.TextSpec
+import com.mengding.app.logic.NoteGap
+import com.mengding.app.logic.NoteHistory
 import com.mengding.app.logic.NoteMedia
 import com.mengding.app.logic.NoteParas
 import com.mengding.app.logic.NotePlayer
+import com.mengding.app.logic.NoteSelect
 import com.mengding.app.logic.NoteRecorder
 import com.mengding.app.logic.Time
 import com.mengding.app.notify.Reminders
@@ -147,7 +152,28 @@ fun NoteEditorPage(id: String) {
     var recording by remember { mutableStateOf(false) }
     val latest by rememberUpdatedState(note)
 
-    fun edit(f: (Note) -> Note) { note = f(note).copy(updatedAt = Time.now()) }
+    val history = remember(id) { NoteHistory() }
+    /** 历史变了就加一，让撤销、重做按钮跟着亮灭 */
+    var historyRev by remember(id) { mutableIntStateOf(0) }
+    /** 光标在哪一段的第几个字；撤销后放回去 */
+    var caret by remember(id) { mutableStateOf<Pair<String, Int>?>(null) }
+
+    /** typing：打字，连着的合成一步撤销；body = false 是改标题，撤销后不动正文的光标 */
+    fun edit(typing: Boolean = false, composing: Boolean = false, body: Boolean = true, f: (Note) -> Note) {
+        val next = f(note)
+        val before = NoteHistory.of(note, caret.takeIf { body })
+        if (!before.sameAs(next)) { history.record(before, android.os.SystemClock.elapsedRealtime(), typing, composing); historyRev++ }
+        note = next.copy(updatedAt = Time.now())
+    }
+    fun travel(back: Boolean) {
+        val cur = NoteHistory.of(note, caret)
+        val s = (if (back) history.undo(cur) else history.redo(cur)) ?: return
+        historyRev++
+        (cur.files - s.files.toSet()).forEach { NoteMedia.later(ctx, it) }
+        NotePlayer.stop()
+        note = s.into(note).copy(updatedAt = Time.now())
+        s.caret?.takeIf { c -> s.blocks.any { it.id == c.first && it.type == BlockType.TEXT } }?.let { pendingFocus = it }
+    }
     fun save(n: Note) = Store.updateNotes { s -> s.copy(notes = s.notes.map { if (it.id == n.id) n else it }) }
     fun setBlock(bid: String, f: (Block) -> Block) = edit { n -> n.copy(blocks = n.blocks.map { if (it.id == bid) f(it) else it }) }
 
@@ -174,6 +200,7 @@ fun NoteEditorPage(id: String) {
             if (recording) recorder.cancel()
             val n = latest
             if (isEmpty(n)) discardBlank(n.id) else save(n)
+            NoteMedia.flushGone(ctx)   // 删掉的图片、录音到这时才真的删
             Reminders.reschedule(ctx)
         }
     }
@@ -259,6 +286,16 @@ fun NoteEditorPage(id: String) {
         )
     }
 
+    var doodle by androidx.compose.runtime.saveable.rememberSaveable(id) { mutableStateOf(false) }
+    val focusMan = androidx.compose.ui.platform.LocalFocusManager.current
+    /** 涂鸦插到光标处：光标在一段中间就从那里切开 */
+    fun insertHere(b: Block) {
+        val next = NoteParas.insertAt(note.blocks, caret, b, ::newId)
+        if (next == null) { insert(b); return }
+        edit { it.copy(blocks = next) }
+        next.getOrNull(next.indexOfFirst { it.id == b.id } + 1)?.takeIf { it.type == BlockType.TEXT }?.let { caret = it.id to 0; focused = listOf(it.id) }
+    }
+
     val focusedBlocks = note.blocks.filter { it.id in focused && it.type == BlockType.TEXT }
     val focusedBlock = focusedBlocks.firstOrNull()
     fun setSpecs(f: (TextSpec) -> TextSpec) {
@@ -267,7 +304,7 @@ fun NoteEditorPage(id: String) {
     }
     fun deleteMedia(b: Block) {
         if (b.type == BlockType.AUDIO) NotePlayer.stop()
-        NoteMedia.delete(b.file)
+        NoteMedia.later(ctx, b.file)
         edit { n -> n.copy(blocks = n.blocks.filterNot { it.id == b.id }) }
     }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -276,10 +313,15 @@ fun NoteEditorPage(id: String) {
         Coach.Tip("note_remind", tr("点小铃铛给便签定个时，到点宠物会提醒你")),
     ))
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalNoteFont provides noteFamily(note.font), LocalNoteGap provides NoteGap.of(note.lineGap)) {
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         // 顶栏
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             MdBackButton { Nav.back() }
+            val on = historyRev.let { history.canUndo to history.canRedo }
+            TopIcon(Ic.Undo, if (on.first) P.ink else P.line, tr("撤销")) { travel(true) }
+            TopIcon(Ic.Redo, if (on.second) P.ink else P.line, tr("重做")) { travel(false) }
             Spacer(Modifier.weight(1f))
             Box(Modifier.coachTarget("note_share")) { TopIcon(Ic.Share, P.sub) { showShare = true } }
             Box(Modifier.coachTarget("note_remind")) { TopIcon(Ic.Bell, if (note.reminder?.enabled == true) P.mint else P.sub, tr("提醒")) { showReminder = true } }
@@ -289,9 +331,9 @@ fun NoteEditorPage(id: String) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp)) {
             item {
                 Box {
-                    if (note.title.isEmpty()) Text(tr("标题"), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = P.sub)
-                    BasicTextField(note.title, { t -> edit { it.copy(title = t.replace("\n", "").take(60)) } },
-                        Modifier.fillMaxWidth(), textStyle = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = P.ink),
+                    if (note.title.isEmpty()) Text(tr("标题"), style = inkText(TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = P.sub)))
+                    BasicTextField(note.title, { t -> edit(typing = true, body = false) { it.copy(title = t.replace("\n", "").take(60)) } },
+                        Modifier.fillMaxWidth(), textStyle = inkText(TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = P.ink)),
                         cursorBrush = SolidColor(P.mint))
                 }
                 Text(Time.dateTimeOf(note.updatedAt).format(DateTimeFormatter.ofPattern(tr("M 月 d 日 HH:mm"))),
@@ -316,10 +358,10 @@ fun NoteEditorPage(id: String) {
                 if (runBlocks != null) {
                     TextRun(
                         runBlocks, pendingFocus,
-                        onFocusParas = { ids -> focused = ids },
+                        onFocusParas = { ids, c -> focused = ids; caret = c },
                         onPendingDone = { pendingFocus = null },
-                        onBlocks = { oldIds, nb ->
-                            edit { n ->
+                        onBlocks = { oldIds, nb, composing ->
+                            edit(typing = true, composing = composing) { n ->
                                 val l = n.blocks.toMutableList()
                                 val at = l.indexOfFirst { it.id in oldIds }
                                 if (at < 0) n else {
@@ -375,11 +417,15 @@ fun NoteEditorPage(id: String) {
             onCancel = { recording = false; recorder.cancel() })
 
         if (showFmt) {
-            if (focusedBlock != null) FormatPanel(focusedBlock.spec) { sp ->
-                val before = focusedBlock.spec
-                setSpecs { NoteParas.applyDiff(before, sp, it) }
+            // 键盘开着时地方不多：面板最高这么高，里面可以上下滑
+            Column(Modifier.fillMaxWidth().heightIn(max = 250.dp).background(mdSurface()).verticalScroll(rememberScrollState())) {
+                if (focusedBlock != null) FormatPanel(focusedBlock.spec) { sp ->
+                    val before = focusedBlock.spec
+                    setSpecs { NoteParas.applyDiff(before, sp, it) }
+                }
+                else Text(tr("先点一下要调整的那一段文字"), Modifier.fillMaxWidth().padding(14.dp), fontSize = 13.sp, color = P.sub)
+                WholeNotePanel(note, onGap = { g -> edit { it.copy(lineGap = g) } }, onFont = { k -> edit { it.copy(font = k) } })
             }
-            else Text(tr("先点一下要调整的那一段文字"), Modifier.fillMaxWidth().background(mdSurface()).padding(14.dp), fontSize = 13.sp, color = P.sub)
         }
         // 工具栏
         Row(
@@ -392,6 +438,7 @@ fun NoteEditorPage(id: String) {
                     ?: toast(tr("先点一下要变成列表的那一段"))
             }
             ToolBtn(Ic.Image, tr("图片")) { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+            ToolBtn(Ic.Edit, tr("涂鸦")) { focusMan.clearFocus(); doodle = true }
             ToolBtn(Ic.Mic, tr("录音"), recording) {
                 if (recording) return@ToolBtn
                 if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRec()
@@ -406,6 +453,9 @@ fun NoteEditorPage(id: String) {
                 toast(tr("已复制整条便签的文字"))
             }
         }
+    }
+    if (doodle) DoodlePage(id, onClose = { doodle = false }) { name -> doodle = false; insertHere(Block(newId(), BlockType.IMAGE, file = name)) }
+    }
     }
 
     if (showReminder) ReminderDialog(note.reminder, note.title, onDismiss = { showReminder = false }) { r ->
@@ -487,6 +537,26 @@ private fun noteSegments(blocks: List<Block>): List<Seg> {
 
 private class RunRef(var blocks: List<Block>)
 
+/** 输入框上这一次触摸 */
+private class RunTouch {
+    var from = Offset.Zero; var at = Offset.Zero
+    var downAt = 0L; var long = 400L
+    var down = false; var moved = false; var focused = false; var menu = false
+    /** 按下之前光标在哪；-1 = 没有光标 */
+    var caret = -1
+    var coords: androidx.compose.ui.layout.LayoutCoordinates? = null
+    var job: kotlinx.coroutines.Job? = null
+    /** 手指还按着，而且已经按够长按的时间 */
+    fun holding() = down && android.os.SystemClock.uptimeMillis() - downAt >= long - 30
+}
+
+/** 这个位置底下是第几个字 */
+private fun charAt(l: TextLayoutResult, p: Offset): Int {
+    val n = l.layoutInput.text.length
+    val o = l.getOffsetForPosition(p)
+    return (if (o > 0 && p.x < l.getCursorRect(o).left) o - 1 else o).coerceIn(0, (n - 1).coerceAtLeast(0))
+}
+
 private fun fontSp(sp: TextSpec) = listOf(13, 16, 19, 23)[sp.size.coerceIn(0, 3)]
 private const val QUOTE_INDENT = 12f
 private fun listIndent(sp: TextSpec) = if (sp.list == 0) 0f else maxOf(26f, fontSp(sp) * 1.6f)
@@ -506,11 +576,11 @@ private fun paraSpan(b: Block, ink: Color, sub: Color): SpanStyle {
     )
 }
 
-private fun paraStyle(sp: TextSpec): ParagraphStyle {
+private fun paraStyle(sp: TextSpec, gap: Float): ParagraphStyle {
     val ind = (if (sp.quote) QUOTE_INDENT else 0f) + listIndent(sp)
     return ParagraphStyle(
         textAlign = when (sp.align) { 1 -> TextAlign.Center; 2 -> TextAlign.End; else -> TextAlign.Start },
-        lineHeight = (fontSp(sp) * 1.5f).sp,
+        lineHeight = (fontSp(sp) * gap).sp,
         textIndent = if (ind > 0f) TextIndent(ind.sp, ind.sp) else null,
     )
 }
@@ -537,8 +607,8 @@ private fun styledRun(text: String, spans: List<SpanStyle>, paras: List<Paragrap
 @Composable
 private fun TextRun(
     blocks: List<Block>, pending: Pair<String, Int>?,
-    onFocusParas: (List<String>) -> Unit, onPendingDone: () -> Unit,
-    onBlocks: (Set<String>, List<Block>) -> Unit,
+    onFocusParas: (List<String>, Pair<String, Int>?) -> Unit, onPendingDone: () -> Unit,
+    onBlocks: (Set<String>, List<Block>, Boolean) -> Unit,
     onCheck: (String) -> Unit, onBackAtStart: () -> Unit,
 ) {
     val text = NoteParas.join(blocks)
@@ -553,8 +623,48 @@ private fun TextRun(
         if (list.isEmpty()) return
         val a = NoteParas.lineAt(v.text, v.selection.min).coerceIn(0, list.lastIndex)
         val b = NoteParas.lineAt(v.text, v.selection.max).coerceIn(a, list.lastIndex)
-        onFocusParas(list.subList(a, b + 1).map { it.id })
+        val end = NoteParas.lineAt(v.text, v.selection.end).coerceIn(0, list.lastIndex)
+        onFocusParas(list.subList(a, b + 1).map { it.id }, list[end].id to (v.selection.end - NoteParas.starts(list)[end]))
     }
+
+    // 长按选字、点光标处粘贴：手指按下、松开都看一眼，不拦事件
+    val touch = remember { RunTouch() }
+    val toolbar = androidx.compose.ui.platform.LocalTextToolbar.current
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+
+    fun change(v0: TextFieldValue) {
+        var v = v0
+        if (v.text == tfv.text && !v.selection.collapsed && touch.holding()) {
+            val l = layout
+            if (l != null) NoteSelect.range(v.text, charAt(l, touch.from), charAt(l, touch.at))?.let { v = v.copy(selection = TextRange(it.first, it.last + 1)) }
+        }
+        if (v.text != tfv.text && touch.menu) { touch.menu = false; toolbar.hide() }
+        val old = ref.blocks
+        val nb = if (v.text != NoteParas.join(old)) NoteParas.remap(old, v.text, v.selection.end, ::newId) else old
+        tfv = v
+        if (nb !== old) {
+            ref.blocks = nb
+            onBlocks(old.map { it.id }.toSet(), nb, v.composition != null)
+        }
+        report(v, nb)
+    }
+
+    /** 点的就是光标现在的位置：弹出「粘贴」。剪贴板里没有字就不弹 */
+    fun offerPaste() {
+        val l = layout ?: return; val c = touch.coords?.takeIf { it.isAttached } ?: return
+        if (!touch.focused || !tfv.selection.collapsed || !clip.hasText()) return
+        val r = l.getCursorRect(tfv.selection.end.coerceAtMost(l.layoutInput.text.length))
+        touch.menu = true
+        toolbar.showMenu(androidx.compose.ui.geometry.Rect(c.localToRoot(r.topLeft), r.size), onPasteRequested = {
+            touch.menu = false; toolbar.hide()
+            val t = clip.getText()?.text?.replace("\r\n", "\n").orEmpty()
+            val s = tfv.selection
+            if (t.isNotEmpty()) change(TextFieldValue(tfv.text.replaceRange(s.min, s.max, t), TextRange(s.min + t.length)))
+        })
+    }
+
+    val paste by rememberUpdatedState(::offerPaste)
 
     LaunchedEffect(pending) {
         val p = pending ?: return@LaunchedEffect
@@ -573,8 +683,9 @@ private fun TextRun(
     val sub = P.sub
     val mint = P.mint
     val quoteBg = P.mintSoft.copy(alpha = 0.5f)
+    val gap = LocalNoteGap.current
     val spans = blocks.map { paraSpan(it, ink, sub) }
-    val paras = blocks.map { paraStyle(it.spec) }
+    val paras = blocks.map { paraStyle(it.spec, gap) }
     val vt = remember(spans, paras) {
         VisualTransformation { t -> TransformedText(styledRun(t.text, spans, paras), OffsetMapping.Identity) }
     }
@@ -587,22 +698,38 @@ private fun TextRun(
     Box(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         val only = blocks.singleOrNull()
         if (text.isEmpty() && only != null && only.spec.list == 0 && !only.spec.quote) {
-            Text(tr("写点什么…"), style = TextStyle(fontSize = fontSp(only.spec).sp, lineHeight = (fontSp(only.spec) * 1.5f).sp, color = P.line))
+            Text(tr("写点什么…"), style = inkText(TextStyle(fontSize = fontSp(only.spec).sp, lineHeight = (fontSp(only.spec) * gap).sp, color = P.line)))
         }
         BasicTextField(
             tfv,
-            onValueChange = { v ->
-                val old = ref.blocks
-                val nb = if (v.text != NoteParas.join(old)) NoteParas.remap(old, v.text, v.selection.end, ::newId) else old
-                tfv = v
-                if (nb !== old) {
-                    ref.blocks = nb
-                    onBlocks(old.map { it.id }.toSet(), nb)
-                }
-                report(v, nb)
-            },
+            onValueChange = { v -> change(v) },
             modifier = Modifier.fillMaxWidth().focusRequester(fr)
-                .onFocusChanged { if (it.isFocused) report(tfv, ref.blocks) }
+                .onFocusChanged { touch.focused = it.isFocused; if (it.isFocused) report(tfv, ref.blocks) }
+                .onGloballyPositioned { touch.coords = it }
+                .pointerInput(Unit) {
+                    val slop = viewConfiguration.touchSlop; val long = viewConfiguration.longPressTimeoutMillis; val twice = viewConfiguration.doubleTapTimeoutMillis
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            val c = e.changes.firstOrNull() ?: continue
+                            touch.at = c.position
+                            when {
+                                c.pressed && !c.previousPressed -> {
+                                    touch.job?.cancel(); touch.from = c.position; touch.downAt = c.uptimeMillis; touch.long = long; touch.moved = false
+                                    touch.caret = if (touch.focused && tfv.selection.collapsed) tfv.selection.end else -1
+                                    touch.down = true
+                                }
+                                c.pressed -> if ((c.position - touch.from).getDistance() > slop) touch.moved = true
+                                c.previousPressed -> {
+                                    touch.down = false
+                                    val same = layout?.getOffsetForPosition(c.position) == touch.caret
+                                    // 等过了双击的时间再弹，免得和双击选词打架
+                                    if (same && !touch.moved && c.uptimeMillis - touch.downAt < long) touch.job = scope.launch { delay(twice + 20); paste() }
+                                }
+                            }
+                        }
+                    }
+                }
                 .onPreviewKeyEvent {
                     if (it.key == Key.Backspace && it.type == KeyEventType.KeyDown && tfv.selection.collapsed && tfv.selection.start == 0) {
                         onBackAtStart(); true
@@ -623,7 +750,7 @@ private fun TextRun(
                         st = en + 1
                     }
                 },
-            textStyle = TextStyle(fontSize = 16.sp, color = ink),
+            textStyle = inkText(TextStyle(fontSize = 16.sp, color = ink)),
             cursorBrush = SolidColor(mint),
             visualTransformation = vt,
             onTextLayout = { layout = it },
@@ -649,8 +776,8 @@ private fun TextRun(
                     1, 2 -> Text(
                         if (b.spec.list == 1) "•" else "$num.",
                         Modifier.offset { IntOffset(x, top.toInt()) },
-                        style = TextStyle(fontSize = fs.sp, lineHeight = (fs * 1.5f).sp, color = if (b.checked) sub else ink,
-                            fontWeight = if (b.spec.bold || b.spec.size == 3) FontWeight.Bold else FontWeight.Normal),
+                        style = inkText(TextStyle(fontSize = fs.sp, lineHeight = (fs * gap).sp, color = if (b.checked) sub else ink,
+                            fontWeight = if (b.spec.bold || b.spec.size == 3) FontWeight.Bold else FontWeight.Normal)),
                     )
                     3 -> {
                         val boxPx = with(density) { 18.dp.toPx() }
@@ -735,7 +862,7 @@ private fun TableBlock(b: Block, onChange: (List<List<String>>) -> Unit, onDelet
                             BasicTextField(v, { nv ->
                                 onChange(t.mapIndexed { ri, rr -> if (ri != r) rr else List(cols) { ci -> if (ci == c) nv else rr.getOrElse(ci) { "" } } })
                             }, Modifier.fillMaxWidth(),
-                                textStyle = TextStyle(fontSize = 14.sp, color = P.ink, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal),
+                                textStyle = inkText(TextStyle(fontSize = 14.sp, color = P.ink, fontWeight = if (r == 0) FontWeight.SemiBold else FontWeight.Normal)),
                                 cursorBrush = SolidColor(P.mint))
                         }
                     }
@@ -761,7 +888,7 @@ private fun SmallText(text: String, color: Color = P.mintDeep, onClick: () -> Un
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FormatPanel(sp: TextSpec, onChange: (TextSpec) -> Unit) {
-    Column(Modifier.fillMaxWidth().background(mdSurface()).padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
         HRow(gap = 6.dp) {
             listOf(tr("小"), tr("正文"), tr("大"), tr("标题")).forEachIndexed { i, s -> Pill(s, sp.size == i) { onChange(sp.copy(size = i)) } }
         }
@@ -797,11 +924,52 @@ private fun FormatPanel(sp: TextSpec, onChange: (TextSpec) -> Unit) {
     }
 }
 
+/** 整条便签一起改的：行间距、字体 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WholeNotePanel(note: Note, onGap: (Int) -> Unit, onFont: (String) -> Unit) {
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
+        Text(tr("整条便签的行间距"), Modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = P.sub)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(tr("紧凑"), tr("标准"), tr("宽松"), tr("很宽")).forEachIndexed { i, s -> Pill(s, note.lineGap == i) { onGap(i) } }
+        }
+        Text(tr("整条便签的字体"), Modifier.padding(top = 10.dp, bottom = 6.dp), fontSize = 13.sp, color = P.sub)
+        val fonts = remember { AppFonts.all.filter { AppFonts.has(ctx, it.key) } }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill(tr("跟随界面"), note.font.isEmpty() || fonts.none { it.key == note.font }) { onFont("") }
+            fonts.forEach { f -> Pill(f.name, note.font == f.key) { onFont(f.key) } }
+            Pill(tr("下载更多…"), false) { Nav.go("font") }
+        }
+    }
+}
+
+/** 这条便签自己的字体和行高；没单独选字体就跟界面字体 */
+private val LocalNoteFont = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.text.font.FontFamily?> { null }
+private val LocalNoteGap = androidx.compose.runtime.staticCompositionLocalOf { 1.5f }
+
+@Composable
+private fun noteFamily(key: String): androidx.compose.ui.text.font.FontFamily? {
+    val ctx = LocalContext.current
+    return remember(key) {
+        when {
+            key.isEmpty() -> null
+            key == "system" -> androidx.compose.ui.text.font.FontFamily.Default
+            !AppFonts.has(ctx, key) -> null   // 字体删掉了：先跟界面字体
+            else -> runCatching { androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(AppFonts.file(ctx, key))) }.getOrNull()
+        }
+    }
+}
+
+/** 便签内容（标题、正文、表格）的字：先用便签自己的字体 */
+@Composable
+private fun inkText(s: TextStyle) = appText(s.copy(fontFamily = LocalNoteFont.current))
+
 @Composable
 private fun FmtToggle(label: String, on: Boolean, style: TextStyle, onClick: () -> Unit) {
     Box(Modifier.padding(end = 4.dp).size(36.dp).clip(RoundedCornerShape(10.dp)).background(if (on) P.mintSoft else Color.Transparent)
         .clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(label, style = style.copy(fontSize = 17.sp, color = if (on) P.mintDeep else P.ink))
+        Text(label, style = appText(style.copy(fontSize = 17.sp, color = if (on) P.mintDeep else P.ink)))
     }
 }
 

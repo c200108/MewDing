@@ -45,12 +45,18 @@ val DarkPalette = Palette(
 val LocalPalette = staticCompositionLocalOf { LightPalette }
 val LocalUiTheme = staticCompositionLocalOf { Themes.classic }
 
+/** 自己写 TextStyle 的地方都套一层，才会跟着「显示字体」走（直接写 TextStyle(...) 会退回系统字体） */
+@Composable
+fun appText(s: TextStyle): TextStyle = if (s.fontFamily != null) s else s.copy(fontFamily = MaterialTheme.typography.bodyMedium.fontFamily)
+
 @Composable
 fun MengDingTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val cfg by com.mengding.app.data.Store.config.collectAsState()
-    val ui = Themes.of(cfg.settings.uiTheme)
-    // 界面主题替换主色：按钮、选中态、进度条等所有用 mint 的地方
+    val trial by StyleTrial.run.collectAsState()
+    val style = StyleTrial.effective(cfg, trial)
+    val ui = StyleLook.color(cfg.settings, style)
+    // 配色替换主色：按钮、选中态、进度条等所有用 mint 的地方
     val base = if (dark) DarkPalette else LightPalette
     val p = if (dark) base.copy(mint = ui.darkPrimary, mintDeep = ui.darkPrimary, mintSoft = ui.primaryDeep.copy(alpha = 0.35f))
     else base.copy(mint = ui.primary, mintDeep = ui.primaryDeep, mintSoft = ui.primarySoft)
@@ -90,8 +96,7 @@ fun MengDingTheme(content: @Composable () -> Unit) {
     // 字号（我的 → 显示字体 → 字号）：在系统字号的基础上再乘一个倍数，所有 sp 文字一起变，dp 布局不变
     val den = androidx.compose.ui.platform.LocalDensity.current
     val scaled = androidx.compose.ui.unit.Density(den.density, den.fontScale * FontSizes.clamp(cfg.settings.fontScale))
-    val trial by StyleTrial.run.collectAsState()
-    androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides p, LocalUiTheme provides ui, LocalMdStyle provides MdStyles.of(StyleTrial.effective(cfg, trial)),
+    androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides p, LocalUiTheme provides ui, LocalMdStyle provides MdStyles.of(style),
         androidx.compose.ui.platform.LocalDensity provides scaled) {
         MaterialTheme(colorScheme = scheme, typography = type, content = content)
     }

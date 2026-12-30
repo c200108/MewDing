@@ -31,6 +31,17 @@
 | The Arplands | LordZintick |
 | 8 Bit Concentration Loop | cosmac |
 
+## 睡前声音
+
+均为 [Internet Archive](https://archive.org) 上公有领域的实地录音，各截取 90 秒，放在安装包里。
+
+| 声音 | 作者 |
+|:--|:--|
+| [雨声](https://archive.org/details/aporee_21063_24472) | richard90048 |
+| [海浪](https://archive.org/details/aporee_37577_43022) | Felix Blume |
+| [篝火](https://archive.org/details/aporee_57170_65434) | Matt Todd |
+| [风声](https://archive.org/details/aporee_44293_50371) | andrea |
+
 ## 可选字体
 
 字体不在安装包里，由你选择后下载。均采用 SIL Open Font License 1.1。

@@ -91,6 +91,20 @@ private fun TaskBell(lit: Boolean, size: androidx.compose.ui.unit.Dp = 20.dp) {
     else StyleIconView(StyleIcons.Bell, if (lit) tr("已完成") else tr("未完成"), size, m, off = !lit)
 }
 
+/** 首页开着就在后面排好今天的小任务、数步数。「今日小任务」收起来了也照样算 */
+@Composable
+fun TodayTasksWatch() {
+    val ctx = LocalContext.current
+    val cfg by Store.config.collectAsState()
+    val priv by Store.private.collectAsState()
+    LaunchedEffect(cfg.daily.date, priv.customs.isNotEmpty()) { Actions.ensureTasks() }
+    // 桌面宠物没开也能看到进度
+    androidx.compose.runtime.DisposableEffect(cfg.settings.phoneSteps) {
+        val stop = com.mengding.app.logic.PhoneLog.listen(ctx, batch = false)
+        onDispose { stop?.invoke() }
+    }
+}
+
 /**
  * 首页签到下面的「今日小任务」：收起时一行（3 只小铃铛，领一条亮一只），点开看 3 条任务和「领取」。
  * 3 条都领了：叮叮叮连响一串，再发全勤奖。
@@ -101,16 +115,10 @@ fun TodayTasksCard() {
     val toast = toaster()
     val cfg by Store.config.collectAsState()
     val priv by Store.private.collectAsState()
-    LaunchedEffect(cfg.daily.date, priv.customs.isNotEmpty()) { Actions.ensureTasks() }
     val tasks = cfg.daily.tasks
     if (tasks.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     val claimed = cfg.daily.tasksClaimed
-    // 首页开着的时候也数步，桌面宠物没开也能看到进度
-    androidx.compose.runtime.DisposableEffect(cfg.settings.phoneSteps) {
-        val stop = com.mengding.app.logic.PhoneLog.listen(ctx, batch = false)
-        onDispose { stop?.invoke() }
-    }
     val secret = cfg.daily.mystery
     MCard(padding = 12.dp, modifier = Modifier.clickable { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {

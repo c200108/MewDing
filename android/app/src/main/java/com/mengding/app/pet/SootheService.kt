@@ -25,7 +25,7 @@ import com.mengding.app.logic.tr
 import com.mengding.app.notify.Notifier
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** 睡前声音：关屏也接着放，到时间慢慢变轻后自己停。不联网、不录音 */
+/** 睡前声音：关屏也接着放，到时间慢慢变轻后自己停。声音在安装包里，不联网、不录音 */
 class SootheService : Service() {
     class Playing(val kind: SootheSound.Kind, val minutes: Int, val endAt: Long)
 
@@ -94,15 +94,15 @@ class SootheService : Service() {
         override fun run() {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
             val rate = SootheSound.RATE
-            val chunk = ShortArray(rate / 5)
+            val chunk = ShortArray(rate / 5 * SootheSound.CHANNELS)
+            val sound = SootheLoop(this@SootheService, p.kind)
             val track = runCatching {
                 AudioTrack.Builder().setAudioAttributes(attrs)
-                    .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
                     .setTransferMode(AudioTrack.MODE_STREAM)
-                    .setBufferSizeInBytes(maxOf(rate * 2, AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT))).build()
+                    .setBufferSizeInBytes(maxOf(rate * 4, AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT))).build()
             }.getOrNull()
             if (track != null) runCatching {
-                val sound = SootheSound(p.kind, (Time.now() and 0xFFFF).toInt())
                 val begin = SystemClock.elapsedRealtime()
                 track.setVolume(0f)
                 track.play()
@@ -116,7 +116,7 @@ class SootheService : Service() {
                 }
                 track.pause(); track.flush()
             }
-            track?.release()
+            track?.release(); sound.close()
             if (!quit) main.post { if (worker === this) stopSelf() }
         }
     }

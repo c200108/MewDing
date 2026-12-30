@@ -44,6 +44,15 @@ class DexPhotoTest {
         assertEquals(12, st.dex.found.values.sum())
     }
 
+    @Test fun captionCanCarryThePlace() {
+        val at = Coord.parse("72,37")
+        assertEquals("2026.12.26 · 金沙原 (72, 37)", Photo.caption("2026.12.26 · 金沙原", at))
+        assertEquals("2026.12.26 · 金沙原", Photo.caption("2026.12.26 · 金沙原", null))
+        assertEquals(Coord(-1, 0), Coord.parse("-1, 0"))
+        for (bad in listOf(null, "", "72", "a,b", "1,2,3")) assertNull(Coord.parse(bad))
+        assertTrue(!com.mengding.app.data.Settings().photoCoord)
+    }
+
     @Test fun framesNeverCropThePhoto() {
         for (f in Photo.Frame.entries) for ((w, h) in listOf(1080 to 800, 2400 to 1080, 700 to 1500)) {
             val l = Photo.layout(f, w, h)

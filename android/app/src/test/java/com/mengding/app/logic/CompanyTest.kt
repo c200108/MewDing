@@ -9,8 +9,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
-import kotlin.math.abs
-import kotlin.math.sqrt
 
 /** 每日心情、陪你专注、睡前陪伴的规则 */
 class CompanyTest {
@@ -60,14 +58,22 @@ class CompanyTest {
         assertTrue(Breath.at(11_990).size < .01f)
     }
 
-    @Test fun soundsAreAudibleAndNeverClipHard() {
+    @Test fun everyBedtimeSoundIsThereAndLoopsExactly() {
+        val names = mapOf(SootheSound.Kind.RAIN to "sleep_rain", SootheSound.Kind.WAVES to "sleep_sea", SootheSound.Kind.FIRE to "sleep_fire", SootheSound.Kind.WIND to "sleep_wind")
+        assertEquals("四个选项各用各的录音", 4, SootheSound.Kind.entries.map { it.res }.toSet().size)
         for (k in SootheSound.Kind.entries) {
-            val s = SootheSound(k); val buf = ShortArray(SootheSound.RATE); var sum = 0.0; var peak = 0; var clipped = 0
-            repeat(30) { s.fill(buf); for (v in buf) { sum += v.toDouble() * v; peak = maxOf(peak, abs(v.toInt())); if (abs(v.toInt()) >= 23_990) clipped++ } }
-            val rms = sqrt(sum / (30.0 * SootheSound.RATE))
-            assertTrue("$k 太轻或太响：$rms", rms in 300.0..7000.0)
-            assertTrue("$k 爆音 $clipped 次，峰值 $peak", clipped < 30)
+            assertEquals("$k", com.mengding.app.R.raw::class.java.getField(names[k]!!).getInt(null), k.res)
+            val b = java.io.File("src/main/res/raw/${names[k]}.ogg").readBytes()
+            fun find(t: String, back: Boolean = false): Int { val w = t.toByteArray(); val r = 0..b.size - w.size; return (if (back) r.reversed() else r).first { i -> w.indices.all { b[i + it] == w[it] } } }
+            fun num(at: Int, n: Int) = (0 until n).fold(0L) { a, i -> a or ((b[at + i].toLong() and 255) shl (8 * i)) }
+            val head = find("OpusHead")
+            assertEquals("$k 要是立体声", SootheSound.CHANNELS, b[head + 9].toInt())
+            val frames = num(find("OggS", back = true) + 6, 8) - num(head + 10, 2)
+            assertEquals("$k 一遍的长度要和代码里的一样，不然接头对不上", SootheSound.LOOP.toLong(), frames)
+            assertTrue(k.gain > 0f)
         }
+        var last = 0f
+        for (ms in 0L..60_000L step 1000L) SootheSound.volume(ms).let { assertTrue(it >= last && it <= 1f); last = it }
         assertEquals(0f, SootheSound.volume(0), 0f); assertEquals(1f, SootheSound.volume(600_000), 0f)
         assertTrue(SootheSound.volume(30_000) < SootheSound.volume(50_000))
     }

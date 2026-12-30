@@ -45,8 +45,15 @@ fun LicensesPage() {
             Lic(tr("The Arplands（萌叮大冒险背景音乐）"), "LordZintick", "CC0 1.0", "opengameart.org"),
             Lic(tr("8 Bit Concentration Loop（萌宠连连看背景音乐）"), "cosmac", "CC0 1.0", "opengameart.org"),
         ))
+        LicenseGroup(tr("睡前声音（公有领域的实地录音，截取了 90 秒）"), listOf(
+            Lic(tr("雨声：林间门廊的雨"), "richard90048", tr("公有领域"), "archive.org/details/aporee_21063_24472"),
+            Lic(tr("海浪：长浪上岸"), "Felix Blume", tr("公有领域"), "archive.org/details/aporee_37577_43022"),
+            Lic(tr("篝火：刚添了柴的营火"), "Matt Todd", tr("公有领域"), "archive.org/details/aporee_57170_65434"),
+            Lic(tr("风声：沙漠风"), "andrea", tr("公有领域"), "archive.org/details/aporee_44293_50371"),
+        ))
         LicenseGroup(tr("安装包里的字体"), listOf(
             Lic(tr("缝合像素字体 Fusion Pixel（换场景时的地名，只留了用到的字）"), "TakWolf", "SIL Open Font License 1.1", "github.com/TakWolf/fusion-pixel-font"),
+            Lic(tr("方舟像素字体 Ark Pixel Font（欢迎页木牌上的字，已画成图片）"), "TakWolf", "SIL Open Font License 1.1", "github.com/TakWolf/ark-pixel-font"),
         ))
         LicenseGroup(tr("可选下载的显示字体（用户选择后才联网下载，不在安装包内）"), listOf(
             Lic(tr("站酷快乐体 ZCOOL KuaiLe"), tr("站酷"), "SIL Open Font License 1.1", "github.com/googlefonts/zcool-kuaile"),
@@ -163,7 +170,7 @@ fun ColumnScope.TermsBody() {
     ))
     TermsSection(tr("三、账号与注销"), listOf(
         tr("萌叮不需要注册，也不需要手机号或第三方账号登录。你的「账号」就是这台手机上的本机档案（昵称、宠物、记录、设置）。"),
-        tr("你可以随时在「我的 → 注销账号」注销。注销会彻底删除本机全部数据，并停止所有提醒和常驻服务，删除后无法恢复。"),
+        tr("你可以随时在「我的 → 隐私与数据 → 注销账号」注销。注销会彻底删除本机全部数据，并停止所有提醒和常驻服务，删除后无法恢复。"),
         tr("萌叮目前没有服务器，云端不保存你的任何数据，注销后无需另外处理云端。如以后上线云同步，会另行征得你的同意，注销时一并删除云端数据。"),
     ))
     TermsSection(tr("四、你的数据"), listOf(

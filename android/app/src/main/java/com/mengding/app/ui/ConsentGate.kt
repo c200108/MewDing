@@ -101,8 +101,8 @@ fun ConsentGate(act: MainActivity) {
                 append(if (updated) tr("，请阅读后确认。\n\n") else tr("。\n\n"))
                 append(tr("· 萌叮不需要注册，你的记录只保存在这台手机上，不会上传到服务器。\n"))
                 append(tr("· 通知、位置、麦克风等权限只在你用到对应功能时才申请，可以拒绝。\n"))
-                append(tr("· 只有查天气、检查更新、下载字体时才会联网，都由你主动触发。\n"))
-                append(tr("· 你可以随时在「我的 → 注销账号」删除全部数据。\n\n"))
+                append(tr("· 只有查天气、检查更新、下载字体和立体场景时才会联网，都由你主动触发。\n"))
+                append(tr("· 你可以随时在「我的 → 隐私与数据 → 注销账号」删除全部数据。\n\n"))
                 append(tr("点「同意并继续」表示你已阅读并同意上述协议。"))
             } else {
                 append(tr("萌叮需要你同意"))
@@ -132,7 +132,7 @@ fun ConsentGate(act: MainActivity) {
     }
 }
 
-/** 我的 → 注销账号 */
+/** 我的 → 隐私与数据 → 注销账号 */
 @Composable
 fun EraseAccountPage() {
     val ctx = androidx.compose.ui.platform.LocalContext.current

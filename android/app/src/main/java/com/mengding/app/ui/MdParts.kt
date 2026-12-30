@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -131,7 +132,7 @@ fun Modifier.mdBar(top: Boolean = true): Modifier {
 fun MdNavBar(content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier.fillMaxWidth().then(if (Md.kind == MdKind.PIXEL) Modifier.drawBehind { drawPxBar() } else Modifier.mdBar(top = true))
-            .navigationBarsPadding().height(66.dp),
+            .navigationBarsPadding().height(66.dp + with(androidx.compose.ui.platform.LocalDensity.current) { (16.sp.toDp() - 16.dp).coerceAtLeast(0.dp) }),   // 字调大了栏跟着高，名字不被切
         horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically, content = content,
     )
 }
@@ -537,50 +538,15 @@ fun MdBadge(text: String = "", modifier: Modifier = Modifier) {
     ) { if (text.isNotEmpty()) Text(text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
 }
 
-/** 数值条（0..100）：奶油带光泽、漫画斜纹加描边、线条细条、像素分段血条 */
+/** 数值条（0..100）：和首页体力条同一套画法（StatBarArt），只是花纹不动 */
 @Composable
 fun MdMeter(value: Float, color: Color, modifier: Modifier = Modifier, warnBelow: Float = 30f) {
     val k = Md.kind
-    val p = P
-    val f = (value / 100f).coerceIn(0f, 1f)
-    val c = if (value < warnBelow) p.danger else color
-    val h = when (k) { MdKind.LINE -> 4.dp; MdKind.PIXEL -> 10.dp; MdKind.COMIC -> 11.dp; else -> 8.dp }
-    val dark = isSystemInDarkTheme()
-    val shape: Shape = if (k == MdKind.PIXEL) CutCornerShape(2.dp) else RoundedCornerShape(50)
-    Box(
-        modifier.fillMaxWidth().height(h).clip(shape)
-            .background(when (k) { MdKind.PIXEL -> MdNight; MdKind.CREAM -> if (dark) p.line else Color(0xFFF3E6D4); else -> p.line })
-            .then(when (k) {
-                MdKind.COMIC -> Modifier.border(1.5.dp, mdOutline(), shape)
-                MdKind.PIXEL -> Modifier.border(1.5.dp, MdWoodDark, shape)
-                else -> Modifier
-            })
-            .drawBehind {
-                when (k) {
-                    MdKind.PIXEL -> {
-                        val n = 10; val gap = 1.5.dp.toPx(); val inset = 2.dp.toPx()
-                        val w = (size.width - inset * 2 - gap * (n - 1)) / n
-                        for (s in 0 until n) if (s < (f * n + 0.001f).toInt().coerceAtLeast(if (f > 0f) 1 else 0))
-                            drawRect(c, Offset(inset + s * (w + gap), inset), Size(w, size.height - inset * 2))
-                    }
-                    else -> {
-                        val w = size.width * f
-                        if (k == MdKind.CREAM) drawRoundRect(lerp(c, Color.Black, .16f), Offset.Zero, Size(w, size.height), CornerRadius(size.height / 2))
-                        drawRoundRect(c, Offset.Zero, Size(w, if (k == MdKind.CREAM) size.height * .76f else size.height), CornerRadius(size.height / 2))
-                        if (k == MdKind.COMIC) {
-                            val step = 7.dp.toPx(); var x = -size.height
-                            while (x < w) {
-                                drawLine(Color.White.copy(alpha = 0.35f), Offset(x, size.height), Offset((x + size.height).coerceAtMost(w), 0f), 2.dp.toPx())
-                                x += step
-                            }
-                        }
-                        if (k == MdKind.CREAM && w > size.height)
-                            drawRoundRect(Color.White.copy(alpha = 0.55f), Offset(size.height * 0.55f, size.height * 0.17f),
-                                Size(((w - size.height) * .5f).coerceIn(0f, 12.dp.toPx()), size.height * 0.2f), CornerRadius(size.height))
-                    }
-                }
-            },
-    )
+    val look = statLook(if (value < warnBelow) P.danger else color)
+    androidx.compose.foundation.layout.Spacer(modifier.fillMaxWidth().height(statBarHeight(k)).drawWithCache {
+        val paint = statBar(k, value.coerceIn(0f, 100f), look, 0)
+        onDrawBehind { paint(0f) }
+    })
 }
 
 /** 底部弹层的底（我的小仓库等）：顶边圆角 / 切角 + 风格描边 + 抓手条 */

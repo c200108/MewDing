@@ -167,7 +167,7 @@ Four interface styles, each with a free trial: clean lines, cream bubbles, comic
 
 | Feature | What it does |
 |:--|:--|
-| **Notes** | Mix text, lists, tables, pictures, audio and video, then export as a web page, a long image or Markdown |
+| **Notes** | Mix text, lists, tables, pictures, doodles, audio and video, then export as a web page, a long image or Markdown |
 | **Widgets** | A moving pet, the next reminder, or a countdown on your home screen |
 | **Statistics and weekly report** | A water calendar, meal and sleep records, a weekly summary told by your pet, and badges for keeping it up |
 | **Health Connect** | Optional and off by default. On Android 14 or later, reads steps and sleep from the system. It never writes |
@@ -181,7 +181,7 @@ Four interface styles, each with a free trial: clean lines, cream bubbles, comic
 </p>
 
 - **Requirements**: Android 10 or later on a 64-bit ARM device
-- **Download size**: About 42 MB. The 3D scenes are a separate in-app download of about 21 MB. Until then the home screen uses a pixel scene
+- **Download size**: About 48 MB. The 3D scenes are a separate in-app download of about 21 MB. Until then the home screen uses a pixel scene
 - **Where to get it**: Only from [Releases](https://github.com/c200108/MewDing/releases) in this repository. MewDing is not on any app store yet
 
 1. Download `MewDing-<version>.apk` from [Releases](https://github.com/c200108/MewDing/releases/latest).

@@ -5,15 +5,24 @@ import com.mengding.app.logic.tr
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -23,12 +32,14 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mengding.app.logic.Places
 import com.mengding.app.unity.UnityHost
 import kotlin.math.roundToInt
@@ -62,6 +73,8 @@ object MiniMapMath {
     data class Pane(val w: Float, val h: Float, val artW: Float, val artH: Float, val x: Float, val y: Float) {
         /** uv → 盒子里的坐标（可能在盒子外面） */
         fun at(u: Float, v: Float): Offset? = toCanvas(u, v, artW, artH, clamp = false)?.let { Offset(it.x + x, it.y + y) }
+        /** 盒子里的坐标 → uv（at 反过来）；点在图外面的夹到边上 */
+        fun uv(p: Offset): Pair<Float, Float> = ((p.x - x) / artW).coerceIn(0f, 1f) to (1f - (p.y - y) / artH).coerceIn(0f, 1f)
         /** 夹在盒子里，离边至少 pad */
         fun pin(p: Offset, pad: Float) = Offset(p.x.coerceIn(pad, w - pad), p.y.coerceIn(pad, h - pad))
     }
@@ -83,7 +96,8 @@ object MiniMapMath {
 
 /**
  * 特殊场景左上角的小地图：缩略图 + 光圈（去别的大地图是金色圈，房门是青色圈）+ 主要建筑（小方块）+ 镜头框（白框）+ 宠物（粉点）。
- * 大地图只露出宠物附近的一块，点一下展开成整张，再点收回；屋子里地方小，一直是整张。
+ * 大地图只露出宠物附近的一块，点一下展开成整张；展开以后点哪里，镜头就过去看哪里（宠物不动），右上角收起。
+ * 屋子里地方小，一直是整张，点了没反应。放在铺满场景的 Box 里用：看别处时的「回到宠物」按钮画在场景下方。
  */
 @Composable
 fun SceneMiniMap(modifier: Modifier = Modifier, maxW: Dp = 132.dp, maxH: Dp = 92.dp) {
@@ -95,10 +109,14 @@ fun SceneMiniMap(modifier: Modifier = Modifier, maxW: Dp = 132.dp, maxH: Dp = 92
     val (u, v) = MiniMapMath.focus(state)
     val pane = MiniMapMath.pane(mm.w, mm.h, maxW.value * k, maxH.value * k, if (near) NEAR else 1f, u, v)
     if (pane.w <= 0f) return
-    Canvas(modifier.size(pane.w.dp, pane.h.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A3A2E))
+    val shown = rememberUpdatedState(pane)
+    Row(modifier) {
+    Canvas(Modifier.size(pane.w.dp, pane.h.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF2A3A2E))
         .border(2.dp, Color(0xE6FFFFFF), RoundedCornerShape(10.dp))
-        .semantics { contentDescription = if (!large) tr("小地图") else if (whole) tr("小地图，点一下收起来") else tr("小地图，点一下看整张") }
-        .pointerInput(large) { detectTapGestures { if (large) whole = !whole } }) {   // 点在小地图上不能漏到后面的场景里去
+        .semantics { contentDescription = if (!large) tr("小地图") else if (whole) tr("小地图，点哪里就看哪里") else tr("小地图，点一下看整张") }
+        .pointerInput(large) { detectTapGestures { p ->
+            if (large && whole) shown.value.uv(Offset(p.x / density, p.y / density)).let { (a, b) -> UnityHost.lookAt(a, b) } else if (large) whole = true
+        } }) {   // 点在小地图上不能漏到后面的场景里去
         // 换算成屏幕像素
         val p = MiniMapMath.Pane(size.width, size.height, pane.artW.dp.toPx(), pane.artH.dp.toPx(), pane.x.dp.toPx(), pane.y.dp.toPx())
         drawImage(mm.image, dstOffset = IntOffset(p.x.roundToInt(), p.y.roundToInt()), dstSize = IntSize(p.artW.roundToInt(), p.artH.roundToInt()), filterQuality = FilterQuality.Low)
@@ -128,6 +146,25 @@ fun SceneMiniMap(modifier: Modifier = Modifier, maxW: Dp = 132.dp, maxH: Dp = 92
             val q = p.pin(at, 0f)
             drawCircle(Color.White, 4.5.dp.toPx(), q)
             drawCircle(Color(0xFFFF6FA0), 3.dp.toPx(), q)
+        }
+    }
+    // 收起按钮放在图外面的右上角：地图角上也有能看的地方（猫神殿），不盖住
+    if (large && whole) Box(Modifier.size(40.dp).clickable { whole = false }.semantics { contentDescription = tr("收起小地图") },
+        contentAlignment = Alignment.Center) {
+        Box(Modifier.size(26.dp).then(if (Md.kind == MdKind.PIXEL) Modifier.clip(PxNotch).pxPaper() else Modifier.stageTag(13.dp, night = false, accent = false)), contentAlignment = Alignment.Center) {
+            MdIcon(Ic.Close, null, Modifier.size(14.dp), PxInk)
+        }
+    }
+    }
+    UnityHost.look?.let { near ->
+        // 竖屏窄：抬高一点，不和左下角的遥控杆、右下角的「收起」挤在一排
+        val narrow = LocalConfiguration.current.screenWidthDp < 480
+        Column(Modifier.fillMaxSize().padding(bottom = if (narrow) 146.dp else 14.dp), Arrangement.spacedBy(6.dp, Alignment.Bottom), Alignment.CenterHorizontally) {
+            Places[near]?.let {
+                Text(tr("正在看{0}附近", it.title), Modifier.then(if (Md.kind == MdKind.PIXEL) Modifier.clip(PxNotch).pxPaper() else Modifier.stageTag(10.dp, night = false, accent = false))
+                    .padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 12.sp, color = PxInk)
+            }
+            MdButton({ UnityHost.lookBack() }) { Text(tr("回到宠物")) }
         }
     }
 }

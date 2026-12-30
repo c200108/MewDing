@@ -183,6 +183,18 @@ object Ic {
         moveTo(4f, 16f); lineTo(9f, 11f); lineTo(13f, 15f); lineTo(15.5f, 12.5f); lineTo(20f, 17f)
         moveTo(15.5f, 8.5f); lineTo(15.6f, 8.5f)
     }
+    val Eraser = icon("eraser") {
+        moveTo(8.5f, 19.5f); lineTo(4f, 15f); lineTo(14f, 5f); lineTo(20f, 11f); lineTo(11.5f, 19.5f); close()
+        moveTo(9f, 10f); lineTo(15f, 16f); moveTo(11.5f, 19.5f); lineTo(20f, 19.5f)
+    }
+    val Undo = icon("undo") {
+        moveTo(8.5f, 5f); lineTo(4.5f, 9f); lineTo(8.5f, 13f)
+        moveTo(4.5f, 9f); lineTo(14f, 9f); curveTo(17.3f, 9f, 19.5f, 11.2f, 19.5f, 14f); curveTo(19.5f, 16.8f, 17.3f, 19f, 14f, 19f); lineTo(9f, 19f)
+    }
+    val Redo = icon("redo") {
+        moveTo(15.5f, 5f); lineTo(19.5f, 9f); lineTo(15.5f, 13f)
+        moveTo(19.5f, 9f); lineTo(10f, 9f); curveTo(6.7f, 9f, 4.5f, 11.2f, 4.5f, 14f); curveTo(4.5f, 16.8f, 6.7f, 19f, 10f, 19f); lineTo(15f, 19f)
+    }
     val Copy = icon("copy") {
         moveTo(9f, 8f); lineTo(19f, 8f); lineTo(19f, 20f); lineTo(9f, 20f); close()
         moveTo(15f, 8f); lineTo(15f, 4f); lineTo(5f, 4f); lineTo(5f, 16f); lineTo(9f, 16f)

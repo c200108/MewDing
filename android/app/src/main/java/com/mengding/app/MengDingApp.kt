@@ -45,6 +45,7 @@ class MengDingApp : Application() {
         Thread({
             // 回收站里超过 30 天的便签彻底删掉
             runCatching { com.mengding.app.logic.NoteTrash.purgeExpired() }
+            runCatching { com.mengding.app.logic.NoteMedia.flushGone(ctx) }
             runCatching {
                 val used = Store.notesNow.let { s -> s.notes + s.trash.map { it.note } }.flatMap { n -> n.blocks.mapNotNull { it.file } }.toSet()
                 com.mengding.app.logic.NoteVideo.files.cleanOrphans(used)

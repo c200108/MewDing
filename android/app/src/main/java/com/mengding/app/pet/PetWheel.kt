@@ -18,34 +18,38 @@ import com.mengding.app.logic.Time
 import com.mengding.app.logic.tr
 import kotlin.math.abs
 import kotlin.math.asin
+import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
- * 桌面宠物长按转盘里有什么。要加减、换顺序、改名字，只改这一处；格子宽窄自动平分。
- * 一格要装更多内容：在 [PAGES] 里加一层，键就是那一格的 key，点它就展开；里圈放一个 [BACK] 用来返回。
+ * 桌面宠物长按转盘里有什么。要加减、换顺序、改名字，只改这一处。
+ * 一格要装更多内容：在 [PAGES] 里加一层，键就是那一格的 key，点它就展开；最后放一个 [BACK] 用来返回（点中间的宠物也能返回）。
  */
 object WheelMenu {
     /** lock 不为空 = 还没学会：图标变淡、加小锁，下面写条件。more = 点了展开下一层 */
     data class Item(val key: String, val label: String, val lock: String? = null, val more: Boolean = false)
-    /** 一层转盘。outer 从上到下（朝上、朝下开时从左到右） */
-    class Page(val outer: List<String>, val inner: List<String>, val parent: String? = null)
+    /** 一层转盘，从上到下（朝上、朝下开时从左到右）；soft 以后的几格底色深一点 */
+    class Page(val keys: List<String>, val soft: Int, val parent: String? = null)
 
     const val ROOT = ""
     const val BACK = "back"
+    const val MORE = "more"
     val PAGES = mapOf(
-        ROOT to Page(listOf("feed", "drink", "todo", "act"), listOf("hide", "sleep", "away")),
-        "act" to Page(listOf("roll", "combo", "spin", "bow", "easter"), listOf(BACK), ROOT),
+        ROOT to Page(listOf("feed", "drink", "todo", "act", "sleep", "hide", "away"), 4),
+        "act" to Page(listOf("roll", "combo", "spin", "bow", "easter", BACK), 5, ROOT),
     )
     /** 要学会才能用的动作，对应 Catalog.unlocks 里的等级 */
     private val LEVEL = mapOf("roll" to 0, "spin" to 1, "bow" to 2, "easter" to 3)
 
     private fun label(key: String, sleeping: Boolean) = when (key) {
         "feed" -> tr("喂食"); "drink" -> tr("饮水"); "roll" -> tr("打滚"); "combo" -> tr("连招"); "spin" -> tr("转圈")
-        "bow" -> tr("作揖"); "easter" -> tr("彩蛋"); "todo" -> tr("待办"); "act" -> tr("动作"); BACK -> tr("返回"); "hide" -> tr("躲起来"); "away" -> tr("收起")
+        "bow" -> tr("作揖"); "easter" -> tr("彩蛋"); "todo" -> tr("待办"); "act" -> tr("动作"); BACK -> tr("返回"); MORE -> tr("更多"); "hide" -> tr("躲起来"); "away" -> tr("收起")
         else -> if (sleeping) tr("叫醒") else tr("哄睡")
     }
 
@@ -59,85 +63,106 @@ object WheelMenu {
                 k == "combo" && (pet == null || PetGrowth.stage(PetGrowth.bond(pet, today)) < PetGrowth.COMBO_STAGE) -> tr("形影不离")
                 else -> null
             }
-            Item(k, label(k, pet?.sleeping == true), lock, k != ROOT && k in PAGES)
+            Item(k, label(k, pet?.sleeping == true), lock, k == MORE || (k != ROOT && k in PAGES))
         }
+    }
+
+    /** 角落里只露得出 room 格：放不下就分几批，每批最后一格换成「更多」 */
+    fun batches(keys: List<String>, room: Int): List<List<String>> {
+        if (keys.size <= room || room < 2) return listOf(keys.take(maxOf(room, 1)))
+        return listOf(keys.take(room - 1) + MORE) + batches(keys.drop(room - 1), room)
     }
 }
 
 /**
- * 转盘的几何（纯计算，单位 dp）：靠哪条边就朝屏幕里开半个，两头各多展开一点；在屏幕中间是一整圈。
- * 离角落太近时沿着边挪，窄屏、横屏等比缩小，保证每一格都在屏幕里。
+ * 转盘的几何（纯计算，单位 dp）：屏幕边上的半个圆盘，宠物坐在中间的垫子上，外面一圈七个格位。
+ * 宠物在哪圆盘就在哪，宠物不挪；圆心在宠物背后、屏幕边外面一点。宠物的画面宽，圆盘就放大一点，
+ * 让它离垫子的边线至少 4；放大到屏幕三分之一宽还不够，就不放大、改成圆心往宠物那边挪。格位是固定的，露不全的那几个不用（见 [WheelMenu.batches]）。
  */
 object WheelLayout {
-    /** 里圈只有「返回」时窄一点，外圈的格子就能宽一点 */
-    const val THIN1 = 85f; const val WIDE0 = 92f
-    const val HUB = 42f; const val I0 = 49f; const val I1 = 101f; const val O0 = 108f; const val O1 = 164f; const val BASE = 171f
-    /** 底盘外面还有花边和暗边 */
+    /** 底盘、格子外沿、格子内沿、垫子的半径 */
+    const val RB = 121f; const val R1 = 117.5f; const val R0 = 72.5f; const val HUB = 68.5f
+    /** 圆心在宠物中心往边上多远：宠物贴着边时，圆心正好在边外 3 */
+    const val BACK_OFF = 39f
+    const val SLOTS = 7
+    /** 七格一共张开多少度的一半 */
+    private const val HALF = 88f
+    /** 底盘外面还有暗边和投影 */
     const val EDGE = 6f
-    /** 半圈两头各多展开的角度：外圈、内圈 */
-    private const val EX_OUT = 11f; private const val EX_IN = 15f
-    /** 宠物中心离最近的边超过这么远，就当它在屏幕中间 */
-    const val MIDDLE = 100f
     private const val SIDE_FIRST = 24f
 
     data class Insets(val left: Float = 0f, val top: Float = 0f, val right: Float = 0f, val bottom: Float = 0f)
-    /** a0、a1 是角度（0 右、90 下），r0、r1 是内外半径，都是没缩放的 */
-    data class Sector(val outer: Boolean, val index: Int, val a0: Float, val a1: Float, val r0: Float, val r1: Float) {
+    data class Box(val l: Float, val t: Float, val r: Float, val b: Float)
+    /** slot：第几个格位；a0、a1 是屏幕上的角度（0 右、90 下） */
+    data class Sector(val slot: Int, val a0: Float, val a1: Float) {
         val mid get() = (a0 + a1) / 2
-        val r get() = (r0 + r1) / 2
     }
-    data class Wheel(val cx: Float, val cy: Float, val face: Int, val full: Boolean, val scale: Float, val base: Float, val sectors: List<Sector>) {
-        /** 点在哪一格上；中间的宠物、缝隙和外面都是 -1 */
+    /** face：朝哪边开（0 右、90 下、180 左、-90 上）；sectors：露得全、能用的格位，从上到下（从左到右）；clip：圆盘画在这个范围里 */
+    /** k：放大几倍，上面那几个半径都要乘它；off：宠物中心离圆心多远 */
+    data class Wheel(val cx: Float, val cy: Float, val face: Int, val sectors: List<Sector>, val clip: Box, val k: Float = 1f, val off: Float = BACK_OFF) {
+        /** 点在第几个能用的格位上；中间的垫子、缝隙和外面都是 -1 */
         fun hit(x: Float, y: Float): Int {
-            val dx = (x - cx) / scale; val dy = (y - cy) / scale; val d = hypot(dx, dy)
-            val a = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
-            return sectors.indexOfFirst { s -> d in s.r0 - 3.5f..s.r1 + 3.5f && generateSequence(a - 720) { it + 360 }.take(5).any { it >= s.a0 && it < s.a1 } }
+            val d = hypot(x - cx, y - cy)
+            if (d < R0 * k - 2 || d > RB * k + 2 || x < clip.l || x > clip.r || y < clip.t || y > clip.b) return -1
+            val a = Math.toDegrees(atan2((y - cy).toDouble(), (x - cx).toDouble())).toFloat()
+            return sectors.indexOfFirst { s -> generateSequence(a - 720) { it + 360 }.take(5).any { it >= s.a0 && it < s.a1 } }
         }
+        fun onPad(x: Float, y: Float) = hypot(x - cx, y - cy) <= HUB * k && x in clip.l..clip.r && y in clip.t..clip.b
         fun center(i: Int): Pair<Float, Float> = sectors[i].let { s ->
-            val t = Math.toRadians(s.mid.toDouble()); cx + s.r * scale * cos(t).toFloat() to cy + s.r * scale * sin(t).toFloat()
+            val t = Math.toRadians(s.mid.toDouble()); val r = (R0 + R1) / 2 * k; cx + r * cos(t).toFloat() to cy + r * sin(t).toFloat()
         }
     }
 
-    /** px、py：宠物中心；w、h：屏幕；ins：状态栏、挖孔、手势条要让开多少。sectors 先外圈后内圈。sub = 展开的下一层（里圈是「返回」） */
-    fun place(px: Float, py: Float, w: Float, h: Float, outer: Int, inner: Int, ins: Insets = Insets(), sub: Boolean = false): Wheel {
-        // 4 个以内只用一圈，放在里面那圈的位置（宽一点）；下一层和第一层一样大，展开时盘不会忽大忽小
-        val single = !sub && outer + inner <= 4
-        val base = if (single) I0 + 72f else BASE
-        val need = base + EDGE
+    /** 垫子的边线画在边里面 3 左右，宠物离它还要 4 */
+    const val AIR = 7f
+    /** 放大几倍、圆心往里挪多少。pts：宠物画面的轮廓点（相对宠物中心，x、y 挨着放） */
+    private fun fit(pts: FloatArray, face: Int, w: Float, h: Float): Pair<Float, Float> {
+        if (pts.isEmpty()) return 1f to 0f
+        val sideways = face == 0 || face == 180
+        // 左右两边按难放的那边算，贴哪边圆盘都一样大
+        fun need(off: Float) = (pts.indices step 2).maxOf { if (sideways) hypot(abs(pts[it]) + off, pts[it + 1]) else hypot(pts[it], pts[it + 1] + if (face == 90) off else -off) } + AIR
+        val most = if (sideways) minOf((w / 3 + 3) / RB, h / 2 / (RB * 2)).coerceAtLeast(1f) else 1f
+        val k = need(BACK_OFF) / HUB
+        if (k <= most + .005f) return k.coerceIn(1f, most) to 0f
+        val room = if (sideways) (w / 3 - RB + 3).coerceIn(0f, 24f) else 24f
+        var s = 0f
+        while (s < room && need(BACK_OFF - s) > HUB) s = minOf(s + .5f, room)
+        return 1f to s
+    }
+
+    /** px、py：宠物中心；w、h：屏幕；ins：状态栏、挖孔、导航栏要让开多少；pts：宠物画面的轮廓点 */
+    fun place(px: Float, py: Float, w: Float, h: Float, ins: Insets = Insets(), pts: FloatArray = FloatArray(0)): Wheel {
         val l = ins.left; val t = ins.top; val r = w - ins.right; val b = h - ins.bottom
-        // 角落里两条边差不多近时算左右边：宠物平时就贴着左右，沿着边上下挪一点就好
-        val d = listOf(px - l to 0, r - px to 180, py - t + SIDE_FIRST to 90, b - py + SIDE_FIRST to -90).minBy { it.first }
-        val full = d.first > MIDDLE
-        val face = if (full) -90 else d.second
-        val sideways = !full && (face == 0 || face == 180)
-        // 离边多远放圆心：左右两边把宠物露全就行，上下两边要让开状态栏和手势条
-        val off = if (sideways) 38f else 46f
-        val room = when { full -> min(r - l, b - t) / 2 / need; sideways -> min((b - t) / 2 / need, (r - l) / (need + off)); else -> min((r - l) / 2 / need, (b - t) / (need + off)) }
-        val k = min(1f, room)
-        val half = need * k
-        fun fit(v: Float, lo: Float, hi: Float) = if (hi < lo) (lo + hi) / 2 else v.coerceIn(lo, hi)
-        val cx = when { sideways && face == 0 -> l + off * k; sideways -> r - off * k; else -> fit(px, l + half, r - half) }
-        val cy = when { !full && face == 90 -> t + off * k; !full && face == -90 -> b - off * k; else -> fit(py, t + half, b - half) }
-        val out = ArrayList<Sector>()
-        fun ring(n: Int, isOuter: Boolean, r0: Float, r1: Float, ex: Float) {
-            if (n == 0) return
-            val step = if (full) 360f / n else (180 + 2 * ex) / n
-            val from = face - if (full) 180f else 90 + ex
-            for (i in 0 until n) {
-                // 朝左、朝下开时角度反着走，第一项总在上面 / 左边
-                val j = if (!full && (face == 180 || face == 90)) n - 1 - i else i
-                out += Sector(isOuter, i, from + j * step, from + (j + 1) * step, r0, r1)
-            }
+        // 角落里两条边差不多近时算左右边：宠物平时就贴着左右
+        val face = listOf(px - l to 0, r - px to 180, py - t + SIDE_FIRST to 90, b - py + SIDE_FIRST to -90).minBy { it.first }.second
+        val sideways = face == 0 || face == 180
+        val (big, move) = fit(pts, face, w, h); val off = BACK_OFF - move
+        val cx = when (face) { 0 -> px - off; 180 -> px + off; else -> px }
+        val cy = when (face) { 90 -> py - off; -90 -> py + off; else -> py }
+        // 圆心挪进屏幕里以后露出来不止半圈，两头的格子跟着伸到屏幕边
+        val half = HALF + Math.toDegrees(asin((move / R1).toDouble())).toFloat()
+        val q = 2 * half / SLOTS
+        val all = (0 until SLOTS).map { i ->
+            val a = -half + i * q; val c = a + q
+            // 第一格总在最上面 / 最左边
+            if (face == 180 || face == 90) Sector(i, face - c, face - a) else Sector(i, face + a, face + c)
         }
-        if (single) ring(outer + inner, true, I0, I0 + 65, EX_IN) else {
-            ring(outer, true, if (sub) WIDE0 else O0, O1, EX_OUT); ring(inner, false, I0, if (sub) THIN1 else I1, EX_IN)
+        // 靠着的那条边不用查：格子本来就从边上开始
+        val ok = all.filter { s ->
+            (0..8).all { k -> listOf(R0 * big, R1 * big).all { rr ->
+                val a = Math.toRadians((s.a0 + (s.a1 - s.a0) * k / 8).toDouble())
+                if (sideways) (cy + rr * sin(a).toFloat()) in t..b else (cx + rr * cos(a).toFloat()) in l..r
+            } }
         }
-        return Wheel(cx, cy, face, full, k, base, out)
+        // 背后切平；底下、旁边是按键导航栏时到它为止，细细的手势条不用让
+        val low = if (ins.bottom > 30) b else h
+        val clip = Box(if (face == 0) maxOf(px - 36, 0f) else 0f, if (face == 90) maxOf(py - 36, 0f) else 0f, if (face == 180) minOf(px + 36, w) else w - ins.right, if (face == -90) minOf(py + 36, h) else low)
+        return Wheel(cx, cy, face, ok, clip, big, off)
     }
 
     /** 开着转盘时那句提示（bw × bh）放哪，返回左上角：先放转盘上面，放不下放下面，横屏放旁边，总之不和转盘叠在一起 */
     fun tip(q: Wheel, bw: Float, bh: Float, w: Float, h: Float, ins: Insets = Insets()): Pair<Float, Float> {
-        val far = (q.base + EDGE) * q.scale + 10
+        val far = RB * q.k + EDGE + 10
         val l = ins.left + 8; val t = ins.top + 8; val r = w - ins.right - 8 - bw; val b = h - ins.bottom - 8 - bh
         fun into(v: Float, lo: Float, hi: Float) = if (hi < lo) lo else v.coerceIn(lo, hi)
         val x = into(q.cx - bw / 2, l, r); val y = into(q.cy - bh / 2, t, b)
@@ -148,7 +173,7 @@ object WheelLayout {
 
 /** 转盘怎么画：四种界面风格各一套颜色和边框，照定稿图来。整个盘先画成一张图，选中变了才重画 */
 class WheelArt(ctx: Context, private val density: Float) {
-    private class Look(val plate: Int, val plateDark: Int, val out: Int, val out2: Int, val inn: Int, val lip: Int, val ink: Int, val on: Int, val onLip: Int, val onInk: Int, val hub: Int, val round: Float)
+    private class Look(val plate: Int, val lip: Int, val a: Int, val b: Int, val ink: Int, val on: Int, val onLip: Int, val onInk: Int, val round: Float)
     private class F(d: String, val color: Int, val width: Float = 0f) { val path: Path = PathParser.createPathFromPathData(d)!! }
 
     private var bmp: Bitmap? = null
@@ -156,119 +181,126 @@ class WheelArt(ctx: Context, private val density: Float) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val blit = Paint()
 
-    /** 四周留的边（花边、暗边、投影都在里面） */
-    private fun reach(w: WheelLayout.Wheel) = w.base + 11
-
     fun recycle() { bmp = null; key = null }
 
-    /** 在 canvas（像素）上画整个盘和字；宠物由外面画在圆心 */
-    fun draw(canvas: Canvas, w: WheelLayout.Wheel, items: List<WheelMenu.Item>, style: String, sel: Int, face: Typeface?) {
+    /** items 按 w.sectors 的顺序，少的格位画成空格；soft：从第几项起底色深一点；feet：宠物的脚朝哪边（0 下、90 左、180 上、270 右） */
+    fun draw(canvas: Canvas, w: WheelLayout.Wheel, items: List<WheelMenu.Item>, soft: Set<String>, style: String, sel: Int, feet: Float, face: Typeface?) {
         val look = LOOKS[style] ?: LOOKS.getValue("line")
         val pixel = style == "pixel"
-        val k = density * w.scale
-        // 像素风：按 1.5dp 一个点画小图，再不插值放大
-        val unit = if (pixel) 1 / 1.5f else k
-        val id = listOf(w, items, style, sel)
-        val r = reach(w)
+        // 像素风：4 个点画 3dp，再不插值放大
+        val unit = (if (pixel) .75f else density) * w.k
+        val id = listOf(w, items, style, sel, feet)
         if (id != key || bmp == null) {
-            val n = kotlin.math.ceil(r * 2 * unit).toInt().coerceAtLeast(1)
+            val n = ceil(REACH * 2 * unit).toInt()
             val b = bmp?.takeIf { it.width == n }?.also { it.eraseColor(0) } ?: Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
-            val c = Canvas(b); c.scale(unit, unit); c.translate(r, r)
-            paint(c, w, items, style, look, sel)
+            val c = Canvas(b); c.scale(unit, unit); c.translate(REACH, REACH)
+            paint(c, w, items, soft, style, look, sel, feet)
             bmp = b; key = id
         }
-        val px = w.cx * density; val py = w.cy * density
+        val px = w.cx * density; val py = w.cy * density; val r = REACH * density * w.k
+        canvas.save()
+        canvas.clipRect(w.clip.l * density, w.clip.t * density, w.clip.r * density, w.clip.b * density)
         blit.isFilterBitmap = !pixel
-        canvas.drawBitmap(bmp!!, null, RectF(px - r * k, py - r * k, px + r * k, py + r * k), blit)
+        canvas.drawBitmap(bmp!!, null, RectF(px - r, py - r, px + r, py + r), blit)
         // 字单独画，像素风也保持清楚
         text.typeface = Typeface.create(face ?: Typeface.DEFAULT, if (style == "line") Typeface.NORMAL else Typeface.BOLD)
-        w.sectors.forEachIndexed { i, s ->
-            val it = items[i]; val on = i == sel && it.lock == null
-            val (x, y) = pos(s, on)
-            val label = it.lock ?: if (it.more) it.label + " ›" else it.label
+        items.forEachIndexed { i, it ->
+            val s = w.sectors.getOrNull(i) ?: return@forEachIndexed
+            val on = i == sel && it.lock == null; val at = pos(s, w.face); val x = at.first * w.k; val y = at.second * w.k
+            val label = it.lock ?: if (it.more) it.label + "›" else it.label
             text.color = if (on) look.onInk else if (it.lock != null) look.ink and 0xFFFFFF or (0x8C shl 24) else look.ink
-            text.textSize = 13f * k
-            val max = (if (s.outer && s.r0 > 100) 50f else 58f) * k
-            text.measureText(label).let { m -> if (m > max) text.textSize = (13f * max / m).coerceAtLeast(8f) * k }
-            canvas.drawText(label, px + x * k, py + (y + fit(s, w).down + if (on) 2 else 0) * k, text)
+            // 四个字以上断成两行，英文有空格的也断；还宽就缩小，不压到格子线
+            val lines = twoLines(label)
+            text.textSize = (if (lines.size > 1) 8.6f else if (it.label.length > 2) 9.2f else 10f) * density
+            val max = (if (label.length > 8) 31 else 36) * w.k * density
+            lines.maxOf { l -> text.measureText(l) }.let { m -> if (m > max) text.textSize = (text.textSize * max / m).coerceAtLeast(6f * density) }
+            val first = y + if (lines.size > 1) 8.5f else 13.5f
+            lines.forEachIndexed { n, l -> canvas.drawText(l, px + x * density, py + first * density + n * text.textSize * 1.02f, text) }
         }
+        canvas.restore()
     }
 
-    /** 图标多大、往上让多少、字往下放多少：格子宽就大一点 */
-    private class Fit(val size: Float, val up: Float, val down: Float)
-    private val fits = listOf(Fit(27f, 8f, 17f), Fit(29f, 10f, 19f), Fit(32f, 9.5f, 21f), Fit(24f, 8f, 17f), Fit(16f, 6.5f, 14f))
-    private fun fit(s: WheelLayout.Sector, w: WheelLayout.Wheel) = fits[when {
-        s.outer && s.r0 == WheelLayout.WIDE0 -> 2
-        s.outer -> if (w.sectors.count { it.outer } <= 4 && s.r0 > 100) 1 else 0
-        s.r1 == WheelLayout.THIN1 -> 4
-        else -> 3
-    }]
+    private fun twoLines(t: String): List<String> = when {
+        t.any { it == ' ' } && t.length > 7 -> t.lastIndexOf(' ').let { listOf(t.take(it), t.drop(it + 1)) }
+        t.length >= 4 && t.all { it > '\u2E7F' } -> listOf(t.take(t.length / 2), t.drop(t.length / 2))
+        else -> listOf(t)
+    }
 
-    private fun pos(s: WheelLayout.Sector, on: Boolean): Pair<Float, Float> {
-        val a = Math.toRadians(s.mid.toDouble()); val r = s.r + if (on) 2f else 0f
-        return r * cos(a).toFloat() to r * sin(a).toFloat()
+    private fun pos(s: WheelLayout.Sector, face: Int): Pair<Float, Float> {
+        val a = Math.toRadians(s.mid.toDouble()); val r = (WheelLayout.R0 + WheelLayout.R1) / 2
+        // 两头的格子往里收一点，字不贴着屏幕边
+        val x = r * cos(a).toFloat() + if (s.slot % (WheelLayout.SLOTS - 1) != 0) 0f else when (face) { 180 -> -2.5f; 0 -> 2.5f; else -> 0f }
+        return x to r * sin(a).toFloat()
     }
 
     private val fill = Paint(); private val line = Paint().apply { this.style = Paint.Style.STROKE }
 
     private fun Canvas.disc(r: Float, color: Int, x: Float = 0f, y: Float = 0f) { fill.color = color; drawCircle(x, y, r, fill) }
-    private fun Canvas.ring(r: Float, color: Int, w: Float) { line.color = color; line.strokeWidth = w; drawCircle(0f, 0f, r, line) }
+    private fun Canvas.ring(r: Float, color: Int, w: Float, x: Float = 0f, y: Float = 0f) { line.color = color; line.strokeWidth = w; drawCircle(x, y, r, line) }
+    private fun Canvas.dash(r: Float, color: Int, w: Float, on: Float, off: Float, y: Float = 0f) {
+        line.pathEffect = DashPathEffect(floatArrayOf(on, off), 0f); line.strokeCap = Paint.Cap.ROUND; ring(r, color, w, 0f, y); line.pathEffect = null; line.strokeCap = Paint.Cap.BUTT
+    }
+    /** 圆里铺网点 */
+    private fun Canvas.dots(r: Float, step: Float, size: Float, color: Int) {
+        fill.color = color; val n = (r / step).toInt() + 1
+        for (i in -n..n) for (j in -n..n) { val x = i * step + if (j % 2 == 0) 0f else step / 2; val y = j * step; if (hypot(x, y) < r - size) drawCircle(x, y, size, fill) }
+    }
 
-    private fun paint(c: Canvas, w: WheelLayout.Wheel, items: List<WheelMenu.Item>, style: String, t: Look, sel: Int) {
-        val aa = style != "pixel"
-        fill.isAntiAlias = aa; line.isAntiAlias = aa; line.pathEffect = null
-        val base = w.base
+    private fun paint(c: Canvas, w: WheelLayout.Wheel, items: List<WheelMenu.Item>, soft: Set<String>, style: String, t: Look, sel: Int, feet: Float) {
+        val aa = style != "pixel"; val rb = WheelLayout.RB; val rh = WheelLayout.HUB
+        fill.isAntiAlias = aa; line.isAntiAlias = aa; line.pathEffect = null; line.strokeCap = Paint.Cap.BUTT
         when (style) {
-            "cream" -> {
-                val lace = scallop(base)
-                c.save(); c.translate(0f, 5f); fill.color = t.plateDark; c.drawPath(lace, fill); c.restore()
-                fill.color = t.plate; c.drawPath(lace, fill)
-                line.pathEffect = DashPathEffect(floatArrayOf(1f, 9f), 0f); line.strokeCap = Paint.Cap.ROUND
-                c.ring(base - 1, 0xFFF6DDB6.toInt(), 2f); line.pathEffect = null
-            }
-            "comic" -> {
-                c.disc(base + 3, t.plateDark, 4f, 5f); c.disc(base + 2, t.plate); c.ring(base + 2, t.plateDark, 3f)
-                fill.color = 0xFFF2B632.toInt()
-                val n = (base / 7).toInt() + 1
-                for (i in -n..n) for (j in -n..n) { val x = i * 7f; val y = j * 7f; if (hypot(x, y) < base - 1) c.drawCircle(x, y, 1.1f, fill) }
-            }
-            "line" -> { c.disc(base, 0xFFF6C9A6.toInt(), 5f, 5f); c.disc(base, t.plate); c.ring(base, t.plateDark, 1.3f) }
-            else -> { c.disc(base + 4, t.plateDark); c.disc(base + 1, t.plate); c.ring(base - 1, 0xFFB97F4E.toInt(), 2f) }
+            "cream" -> { c.disc(rb, 0xFFC99A62.toInt(), 0f, 4f); c.disc(rb, t.plate); c.dash(rb - 3.2f, 0xFFFAE4C2.toInt(), 1.7f, .1f, 6.4f) }
+            "comic" -> { c.disc(rb + 1.5f, t.lip, if (w.face == 0) 1f else -1f, 5f); c.disc(rb + 1.5f, t.lip); c.disc(rb - 1.5f, t.plate); c.dots(rb - 1.5f, 5f, .8f, 0xFFE8B53A.toInt()) }
+            "line" -> { c.disc(rb, 0xFFF6C9A6.toInt(), 1f, 5f); c.disc(rb, t.plate); c.ring(rb, t.lip, 1.3f) }
+            else -> { c.disc(rb + 1, t.lip); c.disc(rb - 1.5f, 0xFFB97F4E.toInt()); c.disc(rb - 3.5f, t.plate) }
         }
         w.sectors.forEachIndexed { i, s ->
-            val on = i == sel && items[i].lock == null
-            val a = Math.toRadians(s.mid.toDouble()); val pop = if (on) 2f else 0f
-            c.save(); c.translate(pop * cos(a).toFloat(), pop * sin(a).toFloat())
+            val item = items.getOrNull(i)
+            val on = item != null && i == sel && item.lock == null
             val rr = t.round
-            val d = wedge(s.r0 + rr, s.r1 - rr, s.a0, s.a1, 2.6f + rr)
-            val f = if (on) t.on else if (s.outer) (if (s.index % 2 == 1) t.out2 else t.out) else t.inn
+            val d = wedge(WheelLayout.R0 + rr + 1, WheelLayout.R1 - rr - 1.5f, s.a0, s.a1, 1.3f + rr)
+            val f = if (on) t.on else if (item == null || item.key in soft) t.b else t.a
             val e = if (on) t.onLip else t.lip
             line.strokeJoin = Paint.Join.ROUND
             fun slab(color: Int, extra: Float = 0f) { fill.color = color; c.drawPath(d, fill); line.color = color; line.strokeWidth = 2 * rr + extra; c.drawPath(d, line) }
+            // 空着的格位：只留一块淡淡的底
+            val ghost = if (item == null) c.saveLayerAlpha(-REACH, -REACH, REACH, REACH, 0x70) else -1
             when (style) {
-                "cream" -> { c.save(); c.translate(0f, 3.5f); slab(e); c.restore(); slab(f) }
-                "pixel" -> {
-                    fill.color = e; c.drawPath(d, fill); line.strokeJoin = Paint.Join.MITER; line.color = t.plateDark; line.strokeWidth = 3f; c.drawPath(d, line)
-                    fill.color = f; c.drawPath(wedge(s.r0 + 4, s.r1 - 4, s.a0, s.a1, 6f), fill)
-                }
-                else -> {
-                    if (style == "line" && on) { c.save(); c.translate(3f, 3f); slab(0xFFF0A97A.toInt()); c.restore() }
-                    slab(e, if (style == "comic") 4.4f else 2.4f); slab(f)
-                }
+                "cream" -> { c.save(); c.translate(0f, 2f); slab(e); c.restore(); slab(f) }
+                "pixel" -> { fill.color = f; c.drawPath(d, fill); line.strokeJoin = Paint.Join.MITER; line.color = t.lip; line.strokeWidth = 2.2f; c.drawPath(d, line) }
+                else -> { slab(e, if (style == "comic") 3.4f else 1.9f); slab(f) }
             }
-            c.restore()
-            val (x, y) = pos(s, on); val t0 = fit(s, w); val size = t0.size; val up = t0.up
-            if (on) c.disc(size / 2 + 1.5f, 0xFFFFF8EA.toInt(), x, y - up - 1)
-            val locked = items[i].lock != null
-            if (locked) c.saveLayerAlpha(x - 26, y - 36, x + 26, y + 16, 0x66)
-            icon(c, items[i].key, x, y - up - if (on) 1 else 0, size - if (on) 5 else 0, style)
-            if (locked) { c.restore(); lock(c, x + size * .42f, y - up + size * .3f, t) }
+            if (ghost >= 0) { c.restoreToCount(ghost); return@forEachIndexed }
+            item!!
+            val (x, y) = pos(s, w.face)
+            val locked = item.lock != null
+            val up = if (twoLines(item.lock ?: item.label).size > 1) 11f else 7f
+            if (on) c.disc(12f, 0xFFFFF8EA.toInt(), x, y - up)
+            if (locked) c.saveLayerAlpha(x - 20, y - 26, x + 20, y + 10, 0x66)
+            icon(c, item.key, x, y - up, if (on) 18f else 20f, style)
+            if (locked) { c.restore(); lock(c, x + 10, y + 2 - up, t) }
         }
+        // 垫子：和底盘是同一块料
         when (style) {
-            "cream" -> { c.disc(WheelLayout.HUB, 0xFFD9A970.toInt(), 0f, 3f); c.disc(WheelLayout.HUB, t.hub) }
-            "pixel" -> { c.disc(WheelLayout.HUB, t.plateDark); c.disc(WheelLayout.HUB - 3, t.hub) }
-            else -> { c.disc(WheelLayout.HUB, t.hub); c.ring(WheelLayout.HUB, t.plateDark, if (style == "comic") 3f else 1.3f) }
+            "cream" -> { c.disc(rh, 0xFFD9AB74.toInt()); c.disc(rh - 1.5f, 0xFFFFF3DF.toInt(), 0f, 2.5f); c.dash(rh - 3f, 0xFFECD0A4.toInt(), 1.5f, 4f, 4f, 2.5f) }
+            "comic" -> { c.disc(rh, t.lip); c.disc(rh - 3, 0xFFFFF6DC.toInt()); c.dots(rh - 3, 4.6f, 1f, 0xBFF3B9A0.toInt()) }
+            "line" -> { c.disc(rh, 0xFFFFFDF8.toInt()); c.ring(rh, t.lip, 1.2f); c.dash(rh - 3, 0xFFF0B48C.toInt(), 1.1f, 5f, 3.5f) }
+            else -> {
+                c.disc(rh + 1, t.lip); c.disc(rh - 1.5f, 0xFFB97F4E.toInt()); c.disc(rh - 3.5f, 0xFFE9C98F.toInt())
+                fill.color = 0xFFD4AB6A.toInt()
+                for (k in 0 until 9) { val y = -60f + k * 14; val r = rh - 3.5f; if (abs(y) < r) { val x = sqrt(r * r - y * y); c.drawRect(-x, y, x, y + 1.5f, fill) } }
+                c.ring(rh - 2.6f, t.lip, 1.5f)
+            }
         }
+        // 宠物脚下的影子，跟着它踩的那条边转
+        val a = Math.toRadians(w.face.toDouble())
+        c.save(); c.translate(w.off / w.k * cos(a).toFloat(), w.off / w.k * sin(a).toFloat()); c.scale(1 / w.k, 1 / w.k); c.rotate(feet)
+        fun oval(color: Int, h: Float) { fill.color = color; c.drawOval(RectF(-25f, 27 - h, 25f, 27 + h), fill) }
+        when (style) {
+            "cream" -> oval(0xFFE3BF8E.toInt(), 5f); "comic" -> oval(t.lip, 4.5f); "line" -> oval(0xFFF6D9C0.toInt(), 4f); else -> oval(0xFFA9743F.toInt(), 4.5f)
+        }
+        c.restore()
     }
 
     /** 小锁：叠在变淡的图标右下角 */
@@ -321,30 +353,21 @@ class WheelArt(ctx: Context, private val density: Float) {
         return p
     }
 
-    private fun scallop(base: Float): Path {
-        val n = 44; val p = Path()
-        for (i in 0 until n * 12) {
-            val a = Math.toRadians(i / (n * 12.0) * 360)
-            val r = base + 4 * abs(sin(a * n / 2)).toFloat()
-            val x = r * cos(a).toFloat(); val y = r * sin(a).toFloat()
-            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
-        }
-        p.close()
-        return p
-    }
-
     private val SHADE = 0xFF8A5530.toInt()
     private val LOOKS = mapOf(
-        "cream" to look("EBC592 C99A62 FFFDF7 FFF6E6 FFE9CC E2C197 4A3340 F0A05C B96C33 FFFFFF FFF3DD", 8f),
-        "comic" to look("FFD95A 3B2A2A FFFFFF FFF7E0 BFEBDD 3B2A2A 3B2A2A F58E5B 3B2A2A FFFFFF FFFFFF", 6f),
-        "line" to look("FBF7F0 4A4046 FFFFFF FFFFFF FFF3E8 4A4046 3A3633 F6B98C 4A4046 3A3633 FFFFFF", 5f),
-        "pixel" to look("8A5732 4A2F20 F6E3BF EFD6AA DDEBC6 C08A5B 4A2F20 F4BD42 A9702A 4A2F20 F9ECD2", 0f),
+        "cream" to look("EBC592 E2C197 FFFDF7 FFF3DF 4A3340 F0A05C B96C33 FFFFFF", 7f),
+        "comic" to look("FFD95A 3B2A2A FFFFFF FFF3CF 3B2A2A F58E5B 3B2A2A FFFFFF", 5f),
+        "line" to look("FBF7F0 4A4046 FFFFFF FFF3E8 3A3633 F6B98C 4A4046 3A3633", 4f),
+        "pixel" to look("8A5732 4A2F20 F6E3BF EFD6AA 4A2F20 F4BD42 A9702A 4A2F20", 0f),
     )
+    /** 图的半边长：底盘加上暗边、投影 */
+    private val REACH = WheelLayout.RB + 7
     private fun look(s: String, round: Float) = s.split(' ').map { (0xFF000000 or it.toLong(16)).toInt() }
-        .let { Look(it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], it[8], it[9], it[10], round) }
+        .let { Look(it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], round) }
 
     /** 图标：32×32 的矢量；width > 0 是线，否则是色块 */
     private val ICONS: Map<String, List<F>> by lazy { mapOf(
+        "more" to listOf(F("M7 12.8a4.2 4.2 0 1 0 .01 0Z", 0xFFF29BAE.toInt()), F("M16 12.8a4.2 4.2 0 1 0 .01 0Z", 0xFFF4C046.toInt()), F("M25 12.8a4.2 4.2 0 1 0 .01 0Z", 0xFF6FB4E8.toInt())),
         "feed" to listOf(F("M9 13a4 4 0 1 0 .01 0ZM16 9a4.500 4.500 0 1 0 .01 0ZM23 13a4 4 0 1 0 .01 0Z", 0xFFC98B52.toInt()),
             F("M3 17h26l-3.500 10a2.500 2.500 0 0 1-2.400 1.700H8.900a2.500 2.500 0 0 1-2.400-1.700Z", 0xFFE77A86.toInt()),
             F("M16 20.500l1.800 1.300a1.700 1.700 0 0 1-1.800 3.200 1.700 1.700 0 0 1-1.800-3.200Z", 0xFFFFF6E6.toInt())),

@@ -84,9 +84,17 @@ object UnityHost {
     fun setMiniMap(on: Boolean) {
         if (on == miniMapOn) return
         miniMapOn = on
-        if (!on) { miniMap = null; miniMapState = null }
+        if (!on) { miniMap = null; miniMapState = null; look = null }
         send(op("minimap").put("text", if (on) "on" else "off"))
     }
+
+    /** 镜头正看着别处（在小地图上点的）：附近那间屋子的场景编号，附近没有是空字符串；null = 镜头在宠物身上 */
+    var look by mutableStateOf<String?>(null)
+        private set
+    /** 小地图上点了一处（uv 0~1、左下原点）：镜头过去看，宠物不动 */
+    fun lookAt(u: Float, v: Float) { if (ready && trip == null) { look = look ?: ""; send(op("look").put("x", u.toDouble()).put("y", v.toDouble())) } }
+    /** 镜头回到宠物身上 */
+    fun lookBack() { look = null; send(op("look").put("text", "off")) }
 
     private fun onMiniMap(evt: JSONObject) {
         val bytes = runCatching { android.util.Base64.decode(evt.optString("png"), android.util.Base64.DEFAULT) }.getOrNull() ?: return
@@ -158,12 +166,17 @@ object UnityHost {
 
     /** 拍照：先让镜头推到宠物跟前，停稳了再拍，拍完放开。镜头没回话也照拍 */
     suspend fun photo(): android.graphics.Bitmap? = try {
-        kotlinx.coroutines.withTimeoutOrNull(1800) {
+        photoAt = null
+        photoAt = kotlinx.coroutines.withTimeoutOrNull(1800) {
             events.onSubscription { send(op("photo").put("text", "on")) }.first { it.optString("evt") == "photo_ready" }
-        }
+        }?.let { com.mengding.app.logic.Coord.parse(it.optString("text")) }
         kotlinx.coroutines.delay(60)       // 等最后一帧送到屏幕上
         freeze(1500)
     } finally { send(op("photo").put("text", "off")) }
+
+    /** 上一张照片拍的时候宠物在哪；没带宠物、问不到是 null */
+    var photoAt: com.mengding.app.logic.Coord? = null
+        private set
 
     /** Unity 的画面在容器里第几层不一定，往里找 */
     private fun surface(v: android.view.View): android.view.SurfaceView? = when (v) {
@@ -418,13 +431,16 @@ object UnityHost {
                 listOf(lastPet, lastStats, lastEnv, lastFps).forEach { s -> s?.let { UnityPlayer.UnitySendMessage(BRIDGE, "OnMessage", it) } }
                 if (expanded) send(op("expand").put("source", "resume"))
                 // 小地图：新场景重新拍一张（旧图先清掉）
-                miniMap = null; miniMapState = null
+                miniMap = null; miniMapState = null; look = null
                 if (miniMapOn) send(op("minimap").put("text", "on"))
             }
+            // 镜头在看别处：挪到哪儿附近了 / 回到宠物身上了（点了地面、叫它做事、换场景、拍照）
+            "look" -> if (look != null) look = evt.optString("text")
+            "look_end" -> look = null
             "request_expand" -> expand(evt.optString("source", "door"))
             // HD-2D 小镇 ↔ 宠物部屋（走进光圈换场景）：相框铭牌和全屋标题跟着变
             // Unity 开始卸旧场景时发。屏幕上还定着旧地方，场景名等新场景 ready、波纹推开时再换
-            "scene_change" -> { if (trip == null) applyScene(evt.optString("prop")); miniMap = null; miniMapState = null }
+            "scene_change" -> { if (trip == null) applyScene(evt.optString("prop")); miniMap = null; miniMapState = null; look = null }
             // Unity 动身换场景（光圈、房门、世界地图都走这里）：带上宠物头顶的位置，铃铛从那里冒出来
             "travel_begin" -> beginTrip(evt.optString("text"), head(evt.optJSONArray("p")))
             // 4.0.25：宠物走进去相邻大场景的光圈，Unity 先问 App（扣 1 萌点）再走

@@ -33,6 +33,19 @@ class FontsTest {
         assertTrue(s == s.sorted() && s.all { it in FontSizes.MIN..FontSizes.MAX } && 1f in s)
     }
 
+    /** 直接写 TextStyle(...) 会退回系统字体：都要套 appText；画布上的字要用 AppFonts.typeface */
+    @Test fun everyTextFollowsTheChosenFont() {
+        val bad = File("src/main/java/com/mengding/app").walk().filter { it.extension == "kt" && it.name != "Theme.kt" }.flatMap { f ->
+            val lines = f.readLines(); val all = f.readText()
+            lines.mapIndexedNotNull { i, l ->
+                val style = Regex("""(?<![A-Za-z])TextStyle\(""").findAll(l).any { m -> !l.substring(0, m.range.first).let { p -> p.endsWith("appText(") || p.endsWith("inkText(") } } && "FmtToggle(" !in l
+                val paint = "Typeface.DEFAULT" in l && "AppFonts" !in all && "face ?: Typeface.DEFAULT" !in l
+                if (style || paint) "${f.name}:${i + 1}" else null
+            }
+        }.toList()
+        assertTrue("没跟随显示字体：$bad", bad.isEmpty())
+    }
+
     @Test fun privacyPolicyListsEveryFont() {
         listOf("站酷快乐体", "目哉像素体", "得意黑", "霞鹜文楷", "未来荧黑", "站酷小薇", "站酷庆科黄油体", "寒蝉团圆体", "悠哉字体", "小赖字体", "方舟像素")
             .forEach { assertTrue(it, it in html) }

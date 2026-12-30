@@ -103,6 +103,7 @@ fun HomeScreen() {
             while (true) { now = Time.now(); delay(PetFx.nextLook(now) + 20) }
         }
     }
+    TodayTasksWatch()
     val pet = PetSim.outing(cfg)
     val action = remember(cfg, priv, fx, signal, now) { PetFx.actionFor(pet, cfg) }
     var menu by remember { mutableStateOf(false) }
@@ -164,13 +165,14 @@ fun HomeScreen() {
             add(Coach.Tip("home_stage", tr("两根手指捏合可以缩放，拖动看看整个小镇")))
             add(Coach.Tip("home_more", tr("点「更多 ›」展开横屏，逛逛全屋")))
         } else add(Coach.Tip("home_stage", tr("宠物脖子上的小铃铛点一下会「叮」，它会抬头看你")))
-        add(Coach.Tip("home_tasks", tr("这里是今日小任务：做完点「领取」，3 条全完成再送全勤奖")))
     })
 
     // 首页 3D 小屋：Kotlin 管数据，Unity 管场景（JSON 协议见 unity/UnityHost.kt）。
     // 首页 UI ↔ 房间家具：体力 ↔ 床，喂食 / 饮水 / 喝水打卡 ↔ 食盆水碗，换装 ↔ 衣柜，时间天气 ↔ 窗外和院子的天空，便签 / 解压游戏 ↔ 书桌电脑。
     // 场景数据都在 Unity 自己的资源里；万一读不出来（Unity 报 scene_failed），退回 2D 动态场景
     val use3d = on3d && !UnityHost.sceneBroken
+    // 立体场景第一次加载的这段：状态条先不流动、新手提示先不出，显卡留给它。坏了、没下载、没选立体场景都不算
+    val loading = use3d && !com.mengding.app.unity.SceneStart.shown
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { com.mengding.app.unity.DioramaPack.cleanOld(ctx.applicationContext) } }
     var deskChooser by remember { mutableStateOf(false) }
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -325,18 +327,21 @@ fun HomeScreen() {
             }
         }
         // 顶部：有提醒该响没响（手机把闹钟清了）→ 提示去体检；打开 App 时已经顺手重排了
-        if (missed && !unsaved && inventory == null && !expanded) {
+        missed?.takeIf { !unsaved && inventory == null && !expanded }?.let { m ->
+            LaunchedEffect(m) { Reminders.missedShown() }
+            val good = remember(m) { Reminders.allGood(ctx) }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, end = 2.dp).mdBlock(P.pink)
-                .clickable { Reminders.missedNotice.value = false; Nav.go("health") }.padding(horizontal = 12.dp, vertical = 8.dp),
+                .clickable { Reminders.missedNotice.value = null; Nav.go("health") }.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Ic.Bell, null, Modifier.size(18.dp), tint = P.pink)
                 Spacer(Modifier.width(8.dp))
-                Text(tr("刚才有提醒没响，去体检一下"), Modifier.weight(1f), fontSize = 14.sp, color = P.ink)
-                Icon(Ic.Close, tr("关掉"), Modifier.size(18.dp).clickable { Reminders.missedNotice.value = false }, tint = P.sub)
+                val what = Time.hm(m.at) + " " + kindName(m.kind, m.extra)
+                Text(if (good) tr("「{0}」的提醒晚了，已经重新排好", what) else tr("「{0}」的提醒没响，去体检一下", what), Modifier.weight(1f), fontSize = 14.sp, color = P.ink)
+                Icon(Ic.Close, tr("关掉"), Modifier.size(18.dp).clickable { Reminders.missedDismiss() }, tint = P.sub)
             }
         }
         // 很久没备份了：数据只在这台手机上，提示一下（有漏响提示时先不显示）
-        if (!missed && !unsaved && inventory == null && !expanded && com.mengding.app.logic.Backup.shouldAsk(cfg, now)) {
+        if (missed == null && !unsaved && inventory == null && !expanded && com.mengding.app.logic.Backup.shouldAsk(cfg, now)) {
             fun later() = Store.update { it.copy(backupAskAt = Time.now()) }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, end = 2.dp).mdBlock(P.mint)
                 .clickable { later(); Nav.go("privacy") }.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -379,8 +384,6 @@ fun HomeScreen() {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text(if (can) tr("签到") else tr("已签到"), fontSize = 14.sp) }
         }
         Gap(10.dp)
-        Box(Modifier.coachTarget("home_tasks")) { TodayTasksCard() }
-        Gap(10.dp)
         } else Gap(8.dp)
 
         // 宠物舞台
@@ -397,39 +400,15 @@ fun HomeScreen() {
         Gap(10.dp)
         MCard(padding = 14.dp) {
             pet?.let {
-                PetStatBars(cfg, it)
+                PetStatBars(cfg, it, still = loading)
                 Gap(12.dp)
             }
             QuickShopRow(openPanel)
         }
-        Gap(8.dp)
-        ModuleRow()
-        Gap(8.dp)
-        CompanyCard(priv, cfg)
-
-        SectionTitle(tr("今天"))
-        WaterCard(ctx)
-        Gap(10.dp)
-        MealCard(ctx)
-        OtherRemindersCard()
-        Gap(10.dp)
-        SleepCard(ctx)
-        if (Period.enabled(cfg)) {
-            Gap(10.dp)
-            val f = Period.forecast(priv)
-            MCard(Modifier.clickable { Nav.tab = "period" }) {
-                HRow {
-                    PxOrIcon(PxArts.Period, StyleIcons.Period, null, 26.dp)
-                    Text(
-                        when {
-                            f.current != null -> tr("经期第 {0} 天，注意保暖休息", java.time.temporal.ChronoUnit.DAYS.between(f.current.start, Time.today()) + 1)
-                            f.nextStart == null -> tr("还没有经期记录，点这里开始记录")
-                            else -> tr("距离下次经期大约 {0} 天", Period.daysUntil(f.nextStart))
-                        }, fontSize = 15.sp, color = P.ink,
-                    )
-                }
-            }
+        HomeWidgetsSection(loading) { k ->
+            when (k) { "water" -> WaterCard(ctx); "meal" -> MealCard(ctx); "sleep" -> SleepCard(ctx); else -> TodayTasksCard() }
         }
+        OtherRemindersCard()
         Gap(10.dp)
         Reminders.nextTime()?.let {
             Text(tr("下一次提醒：{0}", Time.hm(it)), fontSize = 13.sp, color = P.sub, modifier = Modifier.padding(start = 4.dp))
@@ -647,9 +626,6 @@ fun PetStage(
         if (use3d && showPet) Text(tr("更多 ›"), Modifier.align(Alignment.BottomEnd).padding(8.dp).coachTarget("home_more").stagePlate(10.dp)
             .clickable { UnityHost.expand("more") }.padding(horizontal = 10.dp, vertical = 4.dp),
             fontSize = 12.sp, color = plateSoft())
-        else if (!use3d) Text(tr("轻点摸摸 · 长按更多"), Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = if (pixel) 32.dp else 8.dp)
-            .stagePlate(10.dp, night = light).padding(horizontal = 8.dp, vertical = if (pixel) 3.dp else 2.dp),
-            fontSize = 11.sp, color = if (light) Color(0xFFDDE2F6) else plateSoft())
         }
         }
         // 相框铭牌把场景和首页其它卡片分开，也让当前场景始终可识别（全屋横屏时顶上已经有场景名，不再挂）。
@@ -777,43 +753,6 @@ private fun SleepCard(ctx: android.content.Context) {
     }
 }
 
-/** 陪伴：今日心情、陪你专注、睡前陪伴。正在进行的那一项用亮色字写出来 */
-@Composable
-private fun CompanyCard(priv: com.mengding.app.data.PrivateState, cfg: com.mengding.app.data.ConfigState) {
-    val soothing by com.mengding.app.pet.SootheService.playing.collectAsState()
-    val mood = com.mengding.app.logic.Moods.of(priv.moods.lastOrNull { it.day == Time.todayStr() }?.mood)
-    MCard(padding = 8.dp) {
-        Row(Modifier.fillMaxWidth()) {
-            CompanyItem(Ic.Heart, tr("今日心情"), mood?.let { it.emoji + it.name }, Modifier.weight(1f)) { Nav.go("mood") }
-            CompanyItem(Ic.Star, tr("陪你专注"), if (cfg.focus != null) tr("进行中") else null, Modifier.weight(1f)) { Nav.go("focus") }
-            CompanyItem(Ic.Search, tr("图鉴"), null, Modifier.weight(1f)) { Nav.go("dex") }
-            CompanyItem(Ic.Moon, tr("睡前陪伴"), if (soothing != null) tr("播放中") else null, Modifier.weight(1f)) { Nav.go("soothe") }
-        }
-    }
-}
-
-@Composable
-private fun CompanyItem(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, now: String?, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        MdRowIcon(icon, size = 32.dp)
-        Spacer(Modifier.height(4.dp))
-        Text(title, fontSize = 13.sp, color = P.ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        if (now != null) Text(now, fontSize = 11.sp, color = P.mintDeep, maxLines = 1)
-    }
-}
-
-/** 功能模块按钮：便签、解压、部屋、提醒设置。图标跟着界面风格换画法、跟着界面主题换颜色 */
-@Composable
-private fun ModuleRow() {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        ModuleButton(tr("便签"), PxArts.Notes, StyleIcons.Notes, 0) { Nav.go("notes") }
-        ModuleButton(tr("解压游戏"), PxArts.Games, StyleIcons.Games, 1) { Nav.go("games") }
-        // 「宠物部屋」始终进原来的部屋页；全屋场景从相框的「更多 ›」进
-        ModuleButton(tr("宠物部屋"), PxArts.Room, StyleIcons.Room, 2) { Nav.go("room") }
-        ModuleButton(tr("提醒设置"), PxArts.Remind, StyleIcons.Remind, 3) { Nav.go("reminders") }
-    }
-}
-
 @Composable
 private fun QuickShopRow(onOpen: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -845,18 +784,6 @@ private fun QuickShopRow(onOpen: (String) -> Unit) {
     }
 }
 
-@Composable
-private fun ModuleButton(label: String, px: PxArt, icon: StyleIcon, flavor: Int, onClick: () -> Unit) {
-    Column(
-        Modifier.width(78.dp).clip(RoundedCornerShape(18.dp)).mdPressable(RoundedCornerShape(18.dp), onClick = onClick).padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (Md.kind == MdKind.PIXEL) PxTile(px, label) else StyleTile(icon, label, flavor)
-        Gap(4.dp)
-        Text(label, fontSize = 12.sp, color = P.ink)
-    }
-}
-
 /** 等下一帧真正画完交给屏幕（不只是界面排好版） */
 private suspend fun android.view.View.awaitDrawn() = kotlinx.coroutines.suspendCancellableCoroutine<Unit> { k ->
     viewTreeObserver.registerFrameCommitCallback { if (k.isActive) k.resumeWith(Result.success(Unit)) }
@@ -867,17 +794,22 @@ private suspend fun android.view.View.awaitDrawn() = kotlinx.coroutines.suspendC
 @Composable
 fun UnityStage(modifier: Modifier) {
     // Unity 一启动就占着显卡编译场景用的程序。首页第一帧也要编自己的（漫画风画法多，要编的也多），两边一起抢会卡住好几秒，
-    // 所以先等首页真正画上屏，再启动 Unity；这之前相框里是下面那层底色，和原来一样
+    // 所以先等欢迎页放完、首页真正画上屏，再启动 Unity；这之前相框里是下面那层底色，和原来一样
     var go by remember { mutableStateOf(UnityHost.started) }
     val view = androidx.compose.ui.platform.LocalView.current
-    LaunchedEffect(Unit) { com.mengding.app.unity.SceneStart.await(UnityHost.started) { view.awaitDrawn() }; go = true }
+    val start = com.mengding.app.unity.SceneStart
+    LaunchedEffect(Unit) {
+        start.await(UnityHost.started, welcome = { snapshotFlow { start.welcoming }.first { !it } }) { view.awaitDrawn() }
+        go = true
+        if (!start.shown) { delay(start.QUIET); start.shown = true }
+    }
     if (go) DisposableEffect(Unit) {
         UnityHost.setVisible(true)
         onDispose { UnityHost.setVisible(false) }
     }
     // Unity 画面是独立的 SurfaceView：刚挂上时第一帧还没画出来会是黑的，先用房间底色盖住，画出来后再揭开
     var cover by remember { mutableStateOf(true) }
-    LaunchedEffect(UnityHost.ready) { if (UnityHost.ready) { com.mengding.app.unity.SceneStart.awaitPicture { UnityHost.sample() }; cover = false } }
+    LaunchedEffect(UnityHost.ready) { if (UnityHost.ready) { com.mengding.app.unity.SceneStart.awaitPicture { UnityHost.sample() }; cover = false; start.shown = true } }
     Box(modifier) {
         // 包一层自己的容器：视口在相框和全屏之间搬家时，旧容器释放只会摘自己身上的画面
         if (go) AndroidView(

@@ -56,6 +56,19 @@ class ChangelogTest {
         assertEquals("没记过看到哪一版，只列现在的", listOf("1.3.1"), v("1.3.1", ""))
     }
 
+    /** 1.2.2、1.1.3 没有单独出包，跟 1.3.2 一起弹；1.3.1 里没有它们 */
+    @Test fun listsSmallVersionsShippedInTheSamePackage() {
+        val en = Changelog.parse(File("src/main/assets/changelog_en.md").readText())
+        listOf(real, en).forEach { log ->
+            fun v(now: String, seen: String) = Changelog.toShow(log, now, seen, true).map { it.version }
+            assertEquals(listOf("1.3.2", "1.2.2", "1.1.3"), v("1.3.2", "1.3.1"))
+            assertEquals(listOf("1.3.2", "1.2.2", "1.1.3"), v("1.3.2", ""))
+            assertEquals(listOf("1.3.2", "1.3.1", "1.2.2", "1.1.3"), v("1.3.2", "1.3.0"))
+            assertTrue("看过就不再弹", v("1.3.2", "1.3.2").isEmpty())
+        }
+        assertEquals("平时就是自己", "1.3.1", Changelog.of(real, "1.3.1")!!.shippedIn)
+    }
+
     /** 同一版的 test 包互相升级时没有说明可弹，也要记下新版本号，不然后面的弹窗一直等 */
     @Test fun marksVersionSeenWhenThereIsNothingToShow() {
         val l = Changelog.parse("## 1.3.0\n- 新增甲\n## 1.1.1\n- 修复乙")

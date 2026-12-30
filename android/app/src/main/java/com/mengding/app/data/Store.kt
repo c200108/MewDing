@@ -18,7 +18,7 @@ import javax.crypto.spec.GCMParameterSpec
 /** 本地存储。改动先进内存，界面马上看到；写文件交给后台线程（[BackgroundSaver]），要确保写完时调 [flush]。 */
 object Store {
     /** 新装的空存档：带上 styleShop，和老存档区分开；首页先用像素场景，立体场景要另外下载 */
-    fun fresh() = ConfigState(styleShop = StyleOwn(), settings = Settings(home3d = false))
+    fun fresh() = ConfigState(styleShop = StyleOwn(), settings = Settings(home3d = false, homeWidgets = com.mengding.app.logic.HomeWidgets.DEFAULT))
 
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 

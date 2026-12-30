@@ -197,7 +197,7 @@ fun Pill(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick
     val shape = when (k) { MdKind.PIXEL -> PxNotch; MdKind.COMIC -> WobbleShape(11.dp, 1.dp); MdKind.LINE -> RoundedCornerShape(8.dp); else -> RoundedCornerShape(18.dp) }
     val ink = mdOutline()
     val dark = isSystemInDarkTheme()
-    val on = if (dark && k != MdKind.PIXEL) LocalUiTheme.current.primaryDeep else P.mint   // 深色模式主色太亮，白字看不清
+    val on = if (dark && k != MdKind.PIXEL) LocalUiTheme.current.primaryDeep else if (dark) P.mint else LocalUiTheme.current.solid   // 主色太亮的换深一档，不然白字看不清
     Box(
         modifier
             .then(if (selected && k == MdKind.COMIC) Modifier.hardShadow(shape, ink, 2.dp, 2.dp) else if (selected && k == MdKind.PIXEL) Modifier.pxShadow(1, 0.3f) else Modifier)

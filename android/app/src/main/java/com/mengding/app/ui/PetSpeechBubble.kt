@@ -55,7 +55,7 @@ fun PetSpeechBubble(
                 null -> {}
             }
         }
-    }.then(outer)) {
+    }.then(outer), contentAlignment = Alignment.Center) {
         Column(Modifier.padding(horizontal = (skin.padH + 3).dp, vertical = (skin.padV + 3).dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text(text, fontSize = fontSize, lineHeight = 1.1.em, color = Color(skin.textColor), textAlign = TextAlign.Center)

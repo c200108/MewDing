@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
  * 像素风（MdKind.PIXEL）的图标和木框。
  * 图标、包角都是代码里的字符网格：一个字符一格，字符对应调色板里的颜色，'.' 是透明。
  * 屏幕上一格固定是整数个像素（约 1.5dp），所以图标、木框、底栏的「像素」一样大，边缘不会糊。
- * 主题色只换 h / m / n（亮、中、暗）和爱心的 p，五套界面主题共用同一套画法。
+ * 主题色只换 h / m / n（亮、中、暗）和爱心的 p，各种配色共用同一套画法。
  */
 
 /** 一格占几个屏幕像素：约 1.5dp，取整 */
@@ -88,13 +88,14 @@ internal object PxPalette {
         'V' to 0xFFCFEAFF, 'u' to 0xFF6FB6F2, 'U' to 0xFF3F86D0, 'e' to 0xFF2E3A5C,                      // 蓝
         'w' to 0xFFDDD2FF, 'v' to 0xFFB9A7FB, 'x' to 0xFF8C7AE0,                                         // 手柄紫
     )
-    /** 界面主题 → 亮、中、暗、爱心 */
+    /** 配色 → 亮、中、暗、爱心 */
     private val themes: Map<String, List<Long>> = mapOf(
         "classic" to listOf(0xFFB6F3D6, 0xFF78D3AD, 0xFF4FA886, 0xFFFF8FB0),
         "a" to listOf(0xFFCDEAFF, 0xFF74BFF0, 0xFF3F8FCC, 0xFFFF8FB0),
         "b" to listOf(0xFFFFDCB8, 0xFFF5A362, 0xFFCF7432, 0xFFFF7F8F),
-        "d" to listOf(0xFFFFF0B0, 0xFFF2C04E, 0xFFC58A26, 0xFFF58A6A),
+        "d" to listOf(0xFFFFF0A8, 0xFFEFC23A, 0xFFB88A14, 0xFFF58A6A),
         "e" to listOf(0xFFE4DCFF, 0xFFAD9CF2, 0xFF7F6CD6, 0xFFFF9FC0),
+        "pink" to listOf(0xFFFFD9E3, 0xFFF29BB2, 0xFFC96482, 0xFFFF7F9C),
     )
     fun hasTheme(key: String) = key in themes
     fun known(c: Char) = c == '.' || c == 'K' || c in "hmnp" || c in base
@@ -254,7 +255,7 @@ internal fun Modifier.pxPaper(night: Boolean = false): Modifier =
 
 // ---------------- 首页入口 ----------------
 
-/** 首页四个入口的图标：包角小木框里放一个像素图标 */
+/** 首页组件的图标：包角小木框里放一个像素图标 */
 @Composable
 fun PxTile(art: PxArt, desc: String?) {
     Box(Modifier.size(pxCells(36)).pxShadow(1, 0.2f).drawBehind { drawPxFrame(PxFrames.panel, MdParchment) },
@@ -573,16 +574,104 @@ object PxArts {
     )
     /** 今日小任务：小铃铛 */
     val Bell = PxArt(
-        "....KK....",
-        "...KWGK...",
-        "..KWGGgK..",
-        "..KWGGgK..",
-        "..KWGGgK..",
-        ".KWGGGGgK.",
-        "KWGGGGGGgK",
-        "KKKKKKKKKK",
-        "...KGgK...",
-        "....KK....",
+        "........KKK........",
+        "........KWK........",
+        ".......KWGWK.......",
+        ".....KKWGGGgKK.....",
+        "....KWWGGGGGGgK....",
+        "....KWGGGGGGGgK....",
+        "...KWGGGGGGGGGgK...",
+        "...KWGGGGGGGGGgK...",
+        "...KWGGGGGGGGGgK...",
+        "...KWGGGGGGGGGgK...",
+        "...KWGGGGGGGGGgK...",
+        "..KWGGGGGGGGGGGgK..",
+        "..KGGGGGGGGGGGGgK..",
+        ".KGGGGGGGGGGGGGGgK.",
+        ".KgggggggggggggggK.",
+        ".KKKKKKKKKKKKKKKKK.",
+        "......KgGGGgK......",
+        ".......KgggK.......",
+        "........KKK........",
+    )
+    /** 今日心情：爱心 */
+    val Mood = PxArt(
+        "..KKKKKK.KKKKKK..",
+        ".KqqqqqqKqqqqqPK.",
+        "KqqqqqqqqqqqqqqPK",
+        "KqqqqqqqqqqqqqqPK",
+        "KqqqqqqqqqqqqqqPK",
+        "KqqqqqqqqqqqqqqPK",
+        "KqqqqqqqqqqqqqqPK",
+        "KqqqqqqqqqqqqqqPK",
+        ".KqqqqqqqqqqqqPK.",
+        ".KqqqqqqqqqqqqPK.",
+        "..KqqqqqqqqqqPK..",
+        "...KPqqqqqqqPK...",
+        "....KPPqqqPPK....",
+        ".....KKPqPKK.....",
+        ".......KPK.......",
+        "........K........",
+    )
+    /** 陪你专注：星星 */
+    val Focus = PxArt(
+        "........K........",
+        "........K........",
+        ".......KWK.......",
+        ".......KWK.......",
+        "......KWGWK......",
+        "......KWGgK......",
+        "..KKKKWGGGgKKKK..",
+        "KKWWWWGGGGGGGGgKK",
+        ".KWGGGGGGGGGGGgK.",
+        "..KWGGGGGGGGGgK..",
+        "...KWGGGGGGGgK...",
+        "....KWGGGGGgK....",
+        "....KGGGGGGgK....",
+        "...KGGGgggGGgK...",
+        "...KGggKKKgggK...",
+        "...KgKK...KKgK...",
+        "...KK.......KK...",
+    )
+    /** 图鉴：放大镜 */
+    val Dex = PxArt(
+        ".....KKKKK........",
+        "...KKFFFFFKK......",
+        "..KFFVVVVVFuK.....",
+        ".KFVVVVVVVVVuK....",
+        ".KFVVVVVVVVVuK....",
+        "KFVVVVVVVVVVVuK...",
+        "KFVVVVVVVVVVVuK...",
+        "KFVVVVVVVVVVVuK...",
+        "KFVVVVVVVVVVVuK...",
+        "KFVVVVVVVVVVVuK...",
+        ".KFVVVVVVVVVuK....",
+        ".KFVVVVVVVVVuK....",
+        "..KuuVVVVVuuKbK...",
+        "...KKuuuuuKKKLbK..",
+        ".....KKKKK..KbLbK.",
+        ".............KbLbK",
+        "..............KbbK",
+        "...............KKK",
+    )
+    /** 睡前陪伴：月亮和音符 */
+    val Soothe = PxArt(
+        ".....KKK......KKKKKK",
+        "...KKwK.......KGGggK",
+        "..KwwxK.......KGgKKK",
+        ".KwvxK........KgK...",
+        ".KwvxK........KgK...",
+        "KwvvxK........KgK...",
+        "KwvvxK........KgK...",
+        "KwvvvwK.....KKGgK...",
+        "KwvvvxK....KGGGgK...",
+        "KwvvvvwK...KGGGgK...",
+        "KxvvvvvxK..KgggK....",
+        ".KvvvvvvxKKKKKKK....",
+        ".KxvvvvvvvvxKKxK....",
+        "..KxxvvvvvvvxxK.....",
+        "...KKxxxxxxxKK......",
+        ".....KKKKKKK........",
     )
     /** 相框里的小喇叭（开） */
     val Sound = PxArt(

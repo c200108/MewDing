@@ -75,8 +75,6 @@ fun RoomScreen() {
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("我的宠物（{0}）", cfg.pets.size), Modifier.weight(1f), fontSize = 14.sp, color = P.sub, fontWeight = FontWeight.SemiBold)
-            GhostButton(tr("换装商店"), icon = Ic.Gift) { Nav.go("shop") }
-            Spacer(Modifier.width(8.dp))
             GhostButton(tr("领养"), icon = Ic.Heart) { Nav.go("adopt") }
         }
         Gap(6.dp)

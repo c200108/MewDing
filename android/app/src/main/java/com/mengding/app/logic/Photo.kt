@@ -14,11 +14,23 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import java.io.File
 
+/** 场景里的位置：离西南角往东 x 米、往北 y 米（Unity 的 PwScene.Coord 算好发来） */
+data class Coord(val x: Int, val y: Int) {
+    override fun toString() = "($x, $y)"
+    companion object {
+        /** "72,37" → 坐标；格式不对是 null */
+        fun parse(s: String?): Coord? = s?.split(',')?.takeIf { it.size == 2 }?.map { it.trim().toIntOrNull() ?: return null }?.let { Coord(it[0], it[1]) }
+    }
+}
+
 /** 首页场景拍照：四种相框，写上日期和地点。照片里只有场景和宠物，不带任何健康记录 */
 object Photo {
     enum class Frame { WHITE, FILM, NOTE, PIXEL }
 
     fun nameOf(f: Frame) = when (f) { Frame.WHITE -> tr("拍立得"); Frame.FILM -> tr("胶片"); Frame.NOTE -> tr("手账"); Frame.PIXEL -> tr("像素") }
+
+    /** 照片下面那行字。at = 要写上的坐标，不写是 null */
+    fun caption(base: String, at: Coord?): String = if (at == null) base else "$base $at"
 
     /** 照片在画布上的位置和画布大小：边宽都按照片宽度算，横图竖图都合适 */
     class Layout(val w: Int, val h: Int, val x: Int, val y: Int, val text: Float, val baseline: Float)
@@ -68,7 +80,7 @@ object Photo {
         }
         p.isAntiAlias = true
         p.color = when (f) { Frame.FILM -> 0xFFF2B75A.toInt(); Frame.PIXEL -> 0xFFFFF3DC.toInt(); else -> 0xFF5B4A44.toInt() }
-        p.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); p.textAlign = Paint.Align.CENTER; p.textSize = l.text
+        p.typeface = Typeface.create(com.mengding.app.ui.AppFonts.typeface ?: Typeface.DEFAULT, Typeface.BOLD); p.textAlign = Paint.Align.CENTER; p.textSize = l.text
         val max = l.w * .9f
         if (p.measureText(caption) > max) p.textSize *= max / p.measureText(caption)
         // 胶片的字写在下面齿孔和照片之间

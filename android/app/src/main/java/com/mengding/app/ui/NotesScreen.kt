@@ -90,15 +90,10 @@ fun NotesScreen() {
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) Text(tr("搜索便签"), color = P.sub, fontSize = 15.sp)
                     BasicTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        textStyle = TextStyle(fontSize = 15.sp, color = P.ink), cursorBrush = SolidColor(P.mint))
+                        textStyle = appText(TextStyle(fontSize = 15.sp, color = P.ink)), cursorBrush = SolidColor(P.mint))
                 }
             }
             Gap(10.dp)
-            // 关心 TA：在「我的 → 提醒设置」里打开后才出现
-            if (com.mengding.app.logic.Period.careEnabled(Store.config.collectAsState().value)) {
-                CareEntry()
-                Gap(10.dp)
-            }
             if (list.isEmpty()) {
                 MdEmpty(if (query.isBlank()) tr("还没有便签，点右下角写一条") else tr("没有找到"), Modifier.padding(top = 48.dp))
             }
@@ -253,31 +248,4 @@ fun newNote(): Note {
         blocks = listOf(com.mengding.app.data.Block(UUID.randomUUID().toString())))
     Store.updateNotes { it.copy(notes = it.notes + n) }
     return n
-}
-
-/** 便签页顶上固定的「关心 TA」入口：显示最近要来的那位，点进去管理 */
-@Composable
-private fun CareEntry() {
-    val priv by Store.private.collectAsState()
-    val soon = priv.care.mapNotNull { c -> com.mengding.app.logic.Period.careNext(c)?.let { c to it } }.minByOrNull { it.second }
-    val inPeriod = priv.care.firstOrNull { com.mengding.app.logic.Period.careInPeriod(it) }
-    Row(
-        Modifier.fillMaxWidth().padding(end = 2.dp, bottom = 2.dp).mdBlock(P.pink).clickable { Nav.go("care") }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Ic.Heart, null, Modifier.size(22.dp), tint = P.pink)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(tr("关心 TA"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
-            Text(
-                when {
-                    inPeriod != null -> tr("{0} 正在经期，多照顾 TA 一点", inPeriod.name)
-                    soon != null -> tr("{0} 大约 {1} 天后", soon.first.name, com.mengding.app.logic.Period.daysUntil(soon.second))
-                    else -> tr("帮伴侣、家人、朋友记经期，到时提醒你多照顾 TA")
-                }, fontSize = 12.sp, color = P.sub, maxLines = 1,
-            )
-        }
-        Icon(Ic.Next, null, Modifier.size(18.dp), tint = P.sub)
-    }
 }

@@ -81,8 +81,12 @@ data class Settings(
     val speechOn: Boolean = true,
     val speechIntervalMin: Int = 30,
     val phrases: List<String> = DEFAULT_PHRASES,
-    /** 界面主题，见 ui/Themes.kt */
+    /** 1.3.1 以前的界面主题，现在只读：某种风格没单独选过配色时用它（ui/StyleLook.kt） */
     val uiTheme: String = "classic",
+    /** 界面风格 → 配色代号（ui/Themes.kt），各风格分开记；没选过的不在里面 */
+    val styleColor: Map<String, String> = emptyMap(),
+    /** 界面风格 → 欢迎页代号（ui/StyleLook.kt 的 Welcomes） */
+    val styleWelcome: Map<String, String> = emptyMap(),
     /** 弹窗、提示、按钮、开关等控件的画风：cream 奶油气泡 / comic 漫画贴纸 / line 清新线条 / pixel 像素游戏（ui/Md.kt）。存的一定是买过的（logic/StyleShop.kt），正在试用的看 ui/StyleTrial */
     val uiStyle: String = "line",
     /** 饭点时桌面宠物冒气泡提醒（点气泡就记这一餐） */
@@ -97,6 +101,8 @@ data class Settings(
     val petRandomMove: Boolean = false,
     /** 随机动一动的间隔（分钟），用户自己选 */
     val petRandomEveryMin: Int = 10,
+    /** 桌面宠物多少分钟没人碰就自己躲到屏幕边上；0 = 不躲 */
+    val petHideMin: Int = 3,
     /** 小游戏的音效和背景音乐 */
     val gameSound: Boolean = true,
     /** 首页 HD-2D 小镇的背景音乐（场景右下角小喇叭开关） */
@@ -113,6 +119,8 @@ data class Settings(
     val homeScene: String = "auto",
     /** 首页用 3D 小屋（Unity）；关掉或手机不支持时用上面的 2D 场景。老存档没有这个字段的当作打开（以前默认就是开的）；1.2.0 起新装的默认关，见 Store.fresh */
     val home3d: Boolean = true,
+    /** 首页「我的组件」放哪几样、什么顺序（logic/HomeWidgets.kt）；null = 1.3.2 以前的存档，先用默认的，首页说一次再写上 */
+    val homeWidgets: List<String>? = null,
     /** 立体场景资源包问到第几版了（ScenePackInfo.VERSION）：每一版只在首页问一次要不要下载 */
     val sceneAsked: Int = 0,
     /** 特殊场景（Unity 首页）的风格：只剩 hd2d（4.0.13 删了 voxel 微体素，老设置读入时由 Store.migrateConfig 换成 hd2d） */
@@ -123,6 +131,8 @@ data class Settings(
     val sceneFps: Int = 30,
     /** 4.0.24：特殊场景左上角显示小地图（整张场景缩略图 + 宠物位置 + 光圈 / 主要建筑 + 当前镜头框；我的 → 界面主题 → 特殊场景下的开关；默认关） */
     val minimap: Boolean = false,
+    /** 拍照的说明文字带上宠物所在的坐标（logic/Photo.kt；默认关） */
+    val photoCoord: Boolean = false,
     /** 首页 2D 场景说话气泡的样式：cream 奶油可爱 / comic 卡通漫画 / line 简约线条 / ink 国漫水墨 / pixel 像素复古（ui/SceneBubble.kt） */
     val bubbleStyle: String = "cream",
     /** 已经看过的新手轻提示（按页面记：home / notes / shop / games / room / floating） */
@@ -284,6 +294,11 @@ data class ConfigState(
     val alarmAt: Long = 0,
     /** 最近一次排闹钟是什么时候（判断「应响未响」时，这之前改过的提醒不算漏） */
     val scheduledAt: Long = 0,
+    /** 排闹钟那一刻手机已经开机多久：和 [scheduledAt] 对着看，就知道中间有没有关过机、改过时间 */
+    val scheduledUp: Long = 0,
+    /** 「提醒晚了没响」上次是什么时候提示的；点掉后到什么时候之前不再提示 */
+    val missedToldAt: Long = 0,
+    val missedMuteUntil: Long = 0,
     /** 最近一次导出（或导入）备份的时间；首页的备份提示上次点掉的时间 */
     val lastBackupAt: Long = 0,
     val backupAskAt: Long = 0,
@@ -445,6 +460,10 @@ data class Note(
     val updatedAt: Long = 0,
     val pinned: Boolean = false,
     val reminder: NoteReminder? = null,
+    /** 这条便签用哪款字体（AppFonts 的 key）；空 = 跟随界面字体 */
+    val font: String = "",
+    /** 行间距：0 紧凑、1 标准、2 宽松、3 很宽，见 NoteGap */
+    val lineGap: Int = 1,
 )
 
 /** 回收站里的便签（logic/NoteTrash.kt） */

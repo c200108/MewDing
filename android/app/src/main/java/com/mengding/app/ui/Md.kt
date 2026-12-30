@@ -239,7 +239,7 @@ fun MdButton(
     val ink = mdOutline()
     val dark = isSystemInDarkTheme()
     // 深色模式的主色很亮，白字看不清：前三种风格的实心按钮改用深一档的主色
-    val solid = if (dark && k != MdKind.PIXEL) LocalUiTheme.current.primaryDeep else p.mint
+    val solid = if (dark && k != MdKind.PIXEL) LocalUiTheme.current.primaryDeep else if (dark) p.mint else LocalUiTheme.current.solid
     val bgOn = when (role) {
         MdRole.PLAIN -> Color.Transparent
         MdRole.SECONDARY -> when (k) {
@@ -620,10 +620,17 @@ object MdArt {
     }
 }
 
+/** 线条风的小猫是绿线白底的图：白的留白，绿线换成配色 */
+private fun lineFace(c: Color): androidx.compose.ui.graphics.ColorFilter {
+    val lo = 30 / 255f
+    fun row(v: Float) = floatArrayOf((1 - v) / (1 - lo), 0f, 0f, 0f, (v - (1 - v) / (1 - lo) * lo) * 255f)
+    return androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(row(c.red) + row(c.green) + row(c.blue) + floatArrayOf(0f, 0f, 0f, 1f, 0f)))
+}
+
 @Composable
-private fun MdArtImage(id: Int, modifier: Modifier) {
+private fun MdArtImage(id: Int, modifier: Modifier, tint: androidx.compose.ui.graphics.ColorFilter? = null) {
     val bmp = androidx.compose.ui.graphics.ImageBitmap.imageResource(id)
-    androidx.compose.foundation.Image(bmp, null, modifier,
+    androidx.compose.foundation.Image(bmp, null, modifier, colorFilter = tint,
         filterQuality = if (Md.kind == MdKind.PIXEL) androidx.compose.ui.graphics.FilterQuality.None else androidx.compose.ui.graphics.FilterQuality.Medium)
 }
 
@@ -735,7 +742,7 @@ fun MdToastBubble(text: String, action: String? = null, onAction: () -> Unit = {
             .padding(start = 8.dp, end = 18.dp, top = 6.dp, bottom = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MdArtImage(MdArt.face(k), Modifier.size(28.dp).then(if (k == MdKind.PIXEL) Modifier else Modifier.clip(CircleShape)))
+            MdArtImage(MdArt.face(k), Modifier.size(28.dp).then(if (k == MdKind.PIXEL) Modifier else Modifier.clip(CircleShape)), if (k == MdKind.LINE) lineFace(p.mint) else null)
             Spacer(Modifier.width(8.dp))
             Text(text, Modifier.weight(1f, fill = false), color = fg, fontSize = 14.sp, textAlign = TextAlign.Start,
                 fontWeight = if (k == MdKind.COMIC) FontWeight.Bold else FontWeight.Medium)
@@ -812,7 +819,7 @@ fun OutlinedTextField(
     val ink = mdOutline()
     Column(modifier.defaultMinSize(minWidth = 240.dp)) {
         label?.let {
-            CompositionLocalProvider(LocalTextStyle provides TextStyle(fontSize = 12.sp, color = if (!focused) p.sub else when (k) { MdKind.PIXEL -> p.mintDeep; else -> p.ink })) { it() }
+            CompositionLocalProvider(LocalTextStyle provides appText(TextStyle(fontSize = 12.sp, color = if (!focused) p.sub else when (k) { MdKind.PIXEL -> p.mintDeep; else -> p.ink }))) { it() }
             Spacer(Modifier.height(4.dp))
         }
         val fieldBg = when (k) { MdKind.CREAM -> if (isSystemInDarkTheme()) p.cream else Color(0xFFFBF3E7); MdKind.LINE -> Color.Transparent; MdKind.PIXEL -> if (isSystemInDarkTheme()) NightBlue else Color(0xFFFBF1DC); else -> if (focused && !isSystemInDarkTheme()) Color(0xFFFFF8DC) else p.card }
@@ -830,11 +837,11 @@ fun OutlinedTextField(
                 .padding(horizontal = if (k == MdKind.LINE) 2.dp else 12.dp, vertical = 11.dp),
         ) {
             if (value.isEmpty()) placeholder?.let {
-                CompositionLocalProvider(LocalTextStyle provides TextStyle(fontSize = 15.sp, color = p.sub.copy(alpha = 0.7f))) { it() }
+                CompositionLocalProvider(LocalTextStyle provides appText(TextStyle(fontSize = 15.sp, color = p.sub.copy(alpha = 0.7f)))) { it() }
             }
             BasicTextField(
                 value, onValueChange, Modifier.fillMaxWidth(), enabled = enabled,
-                textStyle = TextStyle(fontSize = 15.sp, color = p.ink, fontFamily = MaterialTheme.typography.bodyMedium.fontFamily),
+                textStyle = appText(TextStyle(fontSize = 15.sp, color = p.ink)),
                 singleLine = singleLine, maxLines = maxLines, visualTransformation = visualTransformation,
                 keyboardOptions = keyboardOptions, interactionSource = src, cursorBrush = SolidColor(p.mint),
             )

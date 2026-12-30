@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,8 +27,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mengding.app.data.Store
 import com.mengding.app.logic.Photo
 import com.mengding.app.logic.tr
+import com.mengding.app.unity.UnityHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,23 +44,39 @@ fun PhotoDialog(shot: Bitmap, caption: String, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var frame by remember { mutableStateOf(Photo.Frame.WHITE) }
     var out by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(shot, frame, caption) { out = withContext(Dispatchers.Default) { runCatching { Photo.render(shot, frame, caption) }.getOrNull() } }
+    val at = remember(shot) { UnityHost.photoAt }
+    val coord = Store.config.collectAsState().value.settings.photoCoord
+    val line = Photo.caption(caption, at.takeIf { coord })
+    LaunchedEffect(shot, frame, line) { out = withContext(Dispatchers.Default) { runCatching { Photo.render(shot, frame, line) }.getOrNull() } }
     MdDialog(
         onDismissRequest = onClose,
         title = { Text(tr("拍好了")) },
         text = {
             val high = LocalConfiguration.current.screenHeightDp
             val picks = @Composable { Photo.Frame.entries.forEach { f -> Pill(Photo.nameOf(f), frame == f) { frame = f } } }
+            // 没带宠物时没有坐标，开关也不出现
+            val coordRow = @Composable {
+                if (at != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("显示位置坐标"), Modifier.weight(1f), fontSize = 14.sp, color = P.ink)
+                    MdSwitch(coord, onChange = { on -> Store.update { it.copy(settings = it.settings.copy(photoCoord = on)) } })
+                }
+            }
             // 横屏很矮：照片在左，相框排在右边，不然挤成一条
             if (high < 480) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     out?.let { Image(it.asImageBitmap(), tr("照片预览"), Modifier.fillMaxWidth().heightIn(max = (high * .44f).dp), contentScale = ContentScale.Fit) }
                 }
-                FlowRow(Modifier.width(176.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { picks() }
+                Column(Modifier.width(176.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { picks() }
+                    Gap(8.dp)
+                    coordRow()
+                }
             } else Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 out?.let { Image(it.asImageBitmap(), tr("照片预览"), Modifier.fillMaxWidth().heightIn(max = (high * .42f).dp), contentScale = ContentScale.Fit) }
                 Gap(10.dp)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { picks() }
+                Gap(8.dp)
+                coordRow()
             }
         },
         confirmButton = {

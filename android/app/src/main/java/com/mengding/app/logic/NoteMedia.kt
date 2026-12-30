@@ -97,6 +97,30 @@ object NoteMedia {
         BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
     }.getOrNull()
 
+    /** 存一张画好的图，返回文件名；存不下返回 null */
+    fun savePng(b: Bitmap): String? = runCatching {
+        val name = "${java.util.UUID.randomUUID()}.png"; val f = file(name)
+        val ok = f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        if (ok && f.length() > 0) name else { f.delete(); null }
+    }.getOrNull()
+
+    private fun gone(ctx: Context) = ctx.getSharedPreferences("note_gone", Context.MODE_PRIVATE)
+
+    /** 编辑时删掉的图片、录音先记下名字，离开编辑页才真的删，这样「撤销」能找回来 */
+    fun later(ctx: Context, name: String?) {
+        name ?: return
+        gone(ctx).edit().putBoolean(name, true).apply()
+    }
+
+    /** 离开编辑页、下次启动时调：记下的文件里，没有任何便签（含回收站）还在用的才删 */
+    fun flushGone(ctx: Context) {
+        val p = gone(ctx); val names = p.all.keys.toList()
+        if (names.isEmpty()) return
+        val used = Store.notesNow.let { s -> s.notes + s.trash.map { it.note } }.flatMap { n -> n.blocks.mapNotNull { it.file } }.toSet()
+        names.forEach { if (it !in used) delete(it) }
+        p.edit().also { e -> names.forEach { n -> e.remove(n) } }.apply()
+    }
+
     fun delete(name: String?) {
         name ?: return
         if (NoteVideoFiles.isVideo(name)) { runCatching { NoteVideo.files.delete(name) }; return }

@@ -144,7 +144,7 @@ class RemindersTest {
 
     // ---------------- 应响未响 ----------------
 
-    @Test fun missedOnlyCountsDueMoreThan15MinutesAgo() {
+    @Test fun missedOnlyCountsDueMoreThan30MinutesAgo() {
         val st = base { it.copy(lastAlarmCheck = at(today, "07:00"), scheduledAt = at(today, "07:00")) }
         val noon = at(today, "12:10")
         val missed = Reminders.missed(st, PrivateState(), noon)
@@ -154,6 +154,33 @@ class RemindersTest {
         val later = st.copy(scheduledAt = at(today, "11:00"))
         assertTrue(Reminders.missed(later, PrivateState(), noon).none { it.at < at(today, "11:00") })
         assertTrue("没排过就不判断", Reminders.missed(ConfigState(), PrivateState(), noon).isEmpty())
+    }
+
+    @Test fun missedIsToldRarelyAndOnlyWhenReal() {
+        val min = 60_000L; val up0 = 1000 * min
+        val seven = at(today, "07:00"); val nine = at(today, "09:00")
+        val st = base { it.copy(settings = it.settings.copy(sleepOn = false), lastAlarmCheck = seven, scheduledAt = seven, scheduledUp = up0) }
+        val up = up0 + (nine - seven)
+        fun tell(s: ConfigState, now: Long = nine, u: Long = up, p: PrivateState = PrivateState()) = Reminders.missedToTell(s, p, now, u)
+        assertEquals("说的是早餐，不是喝水", "早餐", tell(st)?.extra)
+        assertEquals("只漏了喝水不说", null, tell(st.copy(settings = st.settings.copy(mealOn = false))))
+        assertEquals("关过机", null, tell(st, u = 5 * min))
+        assertEquals("关机后又开了很久", null, tell(st, u = up0 + 30 * min))
+        assertEquals("时间往后调过", null, tell(st, u = up0 + min))
+        assertEquals("旧版没记开机时长", null, tell(st.copy(scheduledUp = 0)))
+        assertEquals("一天一次", null, tell(st.copy(missedToldAt = nine - 60 * min)))
+        assertTrue("过了一天可以再说", tell(st.copy(missedToldAt = nine - 25 * 60 * min)) != null)
+        assertEquals("点掉后 7 天不说", null, tell(st.copy(missedMuteUntil = nine + 60 * min)))
+        assertTrue("时间往回拨过，不会一直不说", tell(st.copy(missedToldAt = nine + 9000 * min, missedMuteUntil = nine + 90_000 * min)) != null)
+    }
+
+    @Test fun mealsLoggedYesterdayAreNotMissed() {
+        val y = today.minusDays(1); val noon = at(y, "17:00")
+        val st = base { it.copy(settings = it.settings.copy(sleepOn = false, waterOn = false), lastAlarmCheck = noon, scheduledAt = noon) }
+        val eaten = PrivateState(meals = listOf(com.mengding.app.data.MealLog(y.toString(), "晚餐", noon)))
+        val now = at(today, "07:00")
+        assertTrue(Reminders.missed(st, PrivateState(), now).any { it.extra == "晚餐" })
+        assertTrue("昨天提前记过的晚饭不算漏", Reminders.missed(st, eaten, now).none { it.extra == "晚餐" })
     }
 
     @Test fun remindersStillRingAfterTheClockIsSetBack() {

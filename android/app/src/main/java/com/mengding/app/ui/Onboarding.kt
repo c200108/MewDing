@@ -176,7 +176,7 @@ fun Onboarding() {
                 }
                 6 -> {
                     StepTitle(tr("最后一步：让提醒准时"), tr("下面这些权限都是为了提醒能按时弹出来。不开也能用，只是可能不准时"))
-                    PermissionList(includeOptional = false)
+                    PermissionList()
                 }
             }
         }
@@ -228,23 +228,21 @@ fun BirthdayRow(value: String?, onChange: (String?) -> Unit) {
         extra = tr("不填") to { onChange(null); open = false }) { d -> onChange(d); open = false }
 }
 
-/** 权限列表：引导页和"权限与提醒保障"页共用 */
+/** 权限列表：more = false 是引导页用的必需几项；true 是提醒体检最下面的其他权限 */
 @Composable
-fun PermissionList(includeOptional: Boolean) {
+fun PermissionList(more: Boolean = false) {
     val ctx = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val activityLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
-    androidx.compose.runtime.key(tick) { PermCard(ctx, includeOptional, notifLauncher, activityLauncher) }
+    androidx.compose.runtime.key(tick) { if (more) MorePermCard(ctx, activityLauncher) else PermCard(ctx, notifLauncher) }
 }
 
 @Composable
 private fun PermCard(
     ctx: android.content.Context,
-    includeOptional: Boolean,
     notifLauncher: androidx.activity.result.ActivityResultLauncher<String>,
-    activityLauncher: androidx.activity.result.ActivityResultLauncher<String>,
 ) {
     MCard {
         PermRow(tr("通知"), tr("所有提醒和通知栏宠物都靠它（必需）"), Perms.notifications(ctx)) {
@@ -271,19 +269,28 @@ private fun PermCard(
                 runCatching { ctx.startActivity(intent) }
             }
         }
-        if (includeOptional) {
-            Divider()
-            PermRow(tr("悬浮窗（可选）"), tr("打开「桌面悬浮宠物」时需要"), Perms.overlay(ctx)) {
-                runCatching { ctx.startActivity(Perms.overlayIntent(ctx)) }
+    }
+}
+
+@Composable
+private fun MorePermCard(ctx: android.content.Context, activityLauncher: androidx.activity.result.ActivityResultLauncher<String>) {
+    MCard {
+        Perms.miuiPermEditor(ctx)?.let { intent ->
+            PermRow(tr("小米：后台弹出界面、锁屏显示、悬浮窗"), tr("小米 / 红米默认关着，桌面宠物和提醒气泡出不来。点进去把这三项都打开"), null) {
+                runCatching { ctx.startActivity(intent) }
             }
             Divider()
-            PermRow(tr("身体活动（可选）"), tr("打开「陪我走路」时需要：你走路它也跟着走"), Perms.activity(ctx)) {
-                activityLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-            }
-            Divider()
-            PermRow(tr("麦克风（可选）"), tr("在便签里录音时需要"), Perms.mic(ctx)) {
-                activityLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
+        }
+        PermRow(tr("悬浮窗（可选）"), tr("打开「桌面悬浮宠物」时需要"), Perms.overlay(ctx)) {
+            runCatching { ctx.startActivity(Perms.overlayIntent(ctx)) }
+        }
+        Divider()
+        PermRow(tr("身体活动（可选）"), tr("打开「陪我走路」时需要：你走路它也跟着走"), Perms.activity(ctx)) {
+            activityLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+        }
+        Divider()
+        PermRow(tr("麦克风（可选）"), tr("在便签里录音时需要"), Perms.mic(ctx)) {
+            activityLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 }

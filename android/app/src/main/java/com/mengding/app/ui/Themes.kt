@@ -1,83 +1,36 @@
 package com.mengding.app.ui
 
-import com.mengding.app.logic.tr
-
 import androidx.compose.ui.graphics.Color
 import com.mengding.app.R
+import com.mengding.app.logic.tr
 
 /**
- * 界面主题：由 美术/插画素材/ 里 5 张 AI 设计稿拆出来的素材组成，外加原来的"经典"线条风。
- * 每套主题换：主色（按钮、选中态、进度条）、底部标签和首页功能按钮的图标、Logo、字标、启动页。
- * 素材由 美术/插画素材/export_theme_assets.py 导出到 res/drawable-nodpi/theme_<代号>_<用途>.png。
+ * 配色：按钮、选中态、进度条、图标里的主题色都跟着换，另外「我的」「关于」的头像用 logo。
+ * 每种界面风格各记各的（ui/StyleLook.kt）。前五个代号就是 1.3.1 以前「界面主题」的代号，老用户的颜色直接带过来，不能改。
  */
 data class UiTheme(
     val key: String,
     val name: String,
-    val desc: String,
     val primary: Color,
     val primaryDeep: Color,
     val primarySoft: Color,
     /** 深色模式下的主色 */
     val darkPrimary: Color,
     val logo: Int,
-    val wordmark: Int? = null,
-    val slogan: Int? = null,
-    /** 底部标签和首页功能按钮用的彩色图标；null = 用线条图标 */
-    val today: Int? = null,
-    val pet: Int? = null,
-    val notes: Int? = null,
-    val games: Int? = null,
-    /** 首页「提醒设置」按钮的图标；null = 用 today */
-    val remind: Int? = null,
-    val splash: List<Int> = emptyList(),
+    /** 白字按钮的底色：主色太浅、白字看不清的用深一点的 */
+    val solid: Color = primary,
 )
 
 object Themes {
-    val classic = UiTheme(
-        "classic", tr("经典薄荷"), tr("白猫铃铛，薄荷绿主色"),
-        Color(0xFF2FB38C), Color(0xFF1E8C6C), Color(0xFFD6F7EA), Color(0xFF6FDDB8),
-        // 主题 2.0（Muse-X）：Logo 和 5 个图标换成高清卡通素材，见 美术/界面主题2.0_MuseX/export_to_app.py
-        logo = R.drawable.theme_classic_logo,
-        today = R.drawable.theme_classic_today, pet = R.drawable.theme_classic_pet,
-        notes = R.drawable.theme_classic_notes, games = R.drawable.theme_classic_games,
-        remind = R.drawable.theme_classic_remind,
-    )
+    val classic = UiTheme("classic", tr("薄荷绿"), Color(0xFF2FB38C), Color(0xFF1E8C6C), Color(0xFFD6F7EA), Color(0xFF6FDDB8), R.drawable.theme_classic_logo)
 
     val all = listOf(
         classic,
-        UiTheme(
-            "a", tr("蓝天铃铛猫"), tr("奶牛猫抱着铃铛金币，天空蓝"),
-            Color(0xFF3F9DE0), Color(0xFF2A7BBE), Color(0xFFDDEFFC), Color(0xFF7DC0F2),
-            logo = R.drawable.theme_a_logo, wordmark = R.drawable.theme_a_wordmark, slogan = R.drawable.theme_a_slogan,
-            today = R.drawable.theme_a_today, pet = R.drawable.theme_a_pet,
-            notes = R.drawable.theme_a_notes, games = R.drawable.theme_a_games,
-            remind = R.drawable.theme_a_remind,
-        ),
-        UiTheme(
-            "b", tr("便签猫"), tr("橘白猫举着小便签，圆润的糖果色图标"),
-            Color(0xFFEE8A3C), Color(0xFFC96A22), Color(0xFFFFE9D6), Color(0xFFF5AE72),
-            logo = R.drawable.theme_b_logo, wordmark = R.drawable.theme_b_wordmark, slogan = R.drawable.theme_b_slogan,
-            today = R.drawable.theme_b_today, pet = R.drawable.theme_b_pet,
-            notes = R.drawable.theme_b_notes, games = R.drawable.theme_b_games,
-            remind = R.drawable.theme_b_remind,
-        ),
-        UiTheme(
-            "d", tr("星星芽芽"), tr("芽芽猫抱着星星，蜂蜜黄，带三张启动页插画"),
-            Color(0xFFE3962A), Color(0xFFB8741A), Color(0xFFFFF0D2), Color(0xFFF2BE6A),
-            logo = R.drawable.theme_d_logo, wordmark = R.drawable.theme_d_wordmark, slogan = R.drawable.theme_d_slogan,
-            today = R.drawable.theme_d_today, pet = R.drawable.theme_d_pet,
-            notes = R.drawable.theme_d_notes, games = R.drawable.theme_d_games,
-            remind = R.drawable.theme_d_remind,
-            splash = listOf(R.drawable.theme_d_splash_1, R.drawable.theme_d_splash_2, R.drawable.theme_d_splash_3),
-        ),
-        UiTheme(
-            "e", tr("软萌"), tr("三花猫抱星星，薰衣草紫"),
-            Color(0xFF8270E8), Color(0xFF6352C8), Color(0xFFECE8FD), Color(0xFFAFA2F5),
-            logo = R.drawable.theme_e_logo, wordmark = R.drawable.theme_e_wordmark, slogan = R.drawable.theme_e_slogan,
-            today = R.drawable.theme_e_today, pet = R.drawable.theme_e_pet,
-            notes = R.drawable.theme_e_notes, games = R.drawable.theme_e_games,
-            remind = R.drawable.theme_e_remind,
-        ),
+        UiTheme("a", tr("天空蓝"), Color(0xFF3F9DE0), Color(0xFF2A7BBE), Color(0xFFDDEFFC), Color(0xFF7DC0F2), R.drawable.theme_a_logo),
+        UiTheme("b", tr("暖橘"), Color(0xFFEE8A3C), Color(0xFFC96A22), Color(0xFFFFE9D6), Color(0xFFF5AE72), R.drawable.theme_b_logo, solid = Color(0xFFE27C2B)),
+        UiTheme("d", tr("蜂蜜黄"), Color(0xFFDBA712), Color(0xFF9C7404), Color(0xFFFFF3CC), Color(0xFFF0CB5C), R.drawable.theme_d_logo, solid = Color(0xFFBE8C06)),
+        UiTheme("e", tr("薰衣草"), Color(0xFF8270E8), Color(0xFF6352C8), Color(0xFFECE8FD), Color(0xFFAFA2F5), R.drawable.theme_e_logo),
+        UiTheme("pink", tr("樱花粉"), Color(0xFFE87795), Color(0xFFBD4D6C), Color(0xFFFFE1E8), Color(0xFFF7A9BE), R.drawable.theme_classic_logo),
     )
 
     fun of(key: String): UiTheme = all.firstOrNull { it.key == key } ?: classic

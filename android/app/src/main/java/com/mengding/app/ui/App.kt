@@ -60,15 +60,12 @@ object Nav {
 /** px：像素风的图标；icon：奶油、漫画、线条三种风格的图标 */
 private data class Tab(val key: String, val label: String, val px: PxArt, val icon: StyleIcon)
 
-/** 冷启动时只放一次启动页 */
-private var splashDone = false
-
 @Composable
 fun AppRoot(act: MainActivity) {
     val cfg by Store.config.collectAsState()
     val consent by com.mengding.app.logic.Consent.accepted.collectAsState()
     val needConsent = com.mengding.app.logic.Consent.needsPrompt(consent)
-    var splash by remember { mutableStateOf(!splashDone) }
+    val splash = com.mengding.app.unity.SceneStart.welcoming   // 冷启动时只放一次启动页
     Box(Modifier.fillMaxSize().background(P.cream)) {
         when {
             // 合规：首次启动 / 协议更新先弹协议，同意之前什么都不做
@@ -90,7 +87,7 @@ fun AppRoot(act: MainActivity) {
             if (m?.top == true && m.action != null) MdToasts.current.value = m.copy(text = SAVE_FAILED) else MdToasts.show(SAVE_FAILED)
         }
         MdToastHost()
-        if (splash) SplashScreen { splashDone = true; splash = false }
+        if (splash) SplashScreen { com.mengding.app.unity.SceneStart.welcoming = false }
     }
 }
 
@@ -201,7 +198,6 @@ private fun SubPage(page: String) {
         page == "report" -> ReportPage()
         page == "note_trash" -> NoteTrashPage()
         page == "privacy" -> PrivacyPage()
-        page == "perms" -> PermissionsPage()
         page == "about" -> AboutPage()
         page == "changelog" -> ChangelogPage()
         page == "licenses" -> LicensesPage()

@@ -29,6 +29,16 @@ class MiniMapMathTest {
         assertNull(MiniMapMath.toCanvas(Float.NaN, .5f, 200f, 100f))
     }
 
+    /** 展开后点哪看哪：画上去的点再点回来还是它；点在图外面算边上 */
+    @Test fun tapGoesBackToTheSameSpot() {
+        for (pane in listOf(MiniMapMath.pane(720, 500, 277f, 193f, 1f, .5f, .5f), MiniMapMath.pane(720, 210, 132f, 92f, 2.4f, .8f, .3f)))
+            for ((u, v) in listOf(.1f to .9f, .5f to .5f, .83f to .27f)) {
+                val (a, b) = pane.uv(pane.at(u, v)!!)
+                assertEquals(u, a, eps); assertEquals(v, b, eps)
+            }
+        assertEquals(1f to 1f, MiniMapMath.pane(100, 100, 50f, 50f, 1f, .5f, .5f).uv(androidx.compose.ui.geometry.Offset(90f, -5f)))
+    }
+
     @Test fun viewQuadNeedsTenNumbersAndIsNotClamped() {
         assertNull(MiniMapMath.viewQuad(FloatArray(6), 100f, 100f))
         val s = floatArrayOf(.5f, .5f, -.1f, 0f, 1.1f, 0f, 1.1f, 1f, -.1f, 1f)

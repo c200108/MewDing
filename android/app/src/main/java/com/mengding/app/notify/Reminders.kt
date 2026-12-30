@@ -45,7 +45,7 @@ object Reminders {
             }
             if (s.mealOn) {
                 for (m in st.profile.meals) {
-                    if (isToday && p.meals.any { it.day == day.toString() && it.label == m.label }) continue
+                    if (p.meals.any { it.day == day.toString() && it.label == m.label }) continue
                     out += Due(Kind.MEAL, Time.at(day, m.time), m.label)
                 }
             }
@@ -152,22 +152,46 @@ object Reminders {
         val at = minOf(next ?: Long.MAX_VALUE, now + 12 * 3_600_000L)
         if (canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        Store.update { it.copy(alarmAt = at, scheduledAt = now) }
+        Store.update { it.copy(alarmAt = at, scheduledAt = now, scheduledUp = android.os.SystemClock.elapsedRealtime()) }
     }
 
-    /** 首页顶部「刚才有提醒没响」：打开 App 时 [checkMissed] 发现了就亮，点进体检或关掉后熄 */
-    val missedNotice = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** 首页顶部「哪条提醒晚了没响」：打开 App 时 [checkMissed] 发现了就亮，点进体检或关掉后熄 */
+    val missedNotice = kotlinx.coroutines.flow.MutableStateFlow<Due?>(null)
+
+    private const val DAY = 24 * 3_600_000L
+
+    /** 首页真的显示出来了才记：一天最多提示一次 */
+    fun missedShown() = Store.update { it.copy(missedToldAt = Time.now()) }
+
+    /** 点掉：7 天内不再提示 */
+    fun missedDismiss() { missedNotice.value = null; Store.update { it.copy(missedMuteUntil = Time.now() + 7 * DAY) } }
 
     /**
      * 打开 App 时先查有没有漏响（要在 reschedule 之前调，reschedule 会把「排过的时间」更新到现在，下次就不会重复提示），有就亮提示并重排。
      * 不动 lastAlarmCheck：进程如果是被晚到的闹钟拉起来的，fire 还要靠它补发最近 10 分钟的提醒。
      */
     fun checkMissed(ctx: Context) {
-        if (missed(Store.cfg, Store.priv, Time.now()).isNotEmpty()) {
-            missedNotice.value = true
-            reschedule(ctx)
-        }
+        val now = Time.now()
+        if (missed(Store.cfg, Store.priv, now).isEmpty()) return
+        missedToTell(Store.cfg, Store.priv, now, android.os.SystemClock.elapsedRealtime())?.let { missedNotice.value = it }
+        reschedule(ctx)
     }
+
+    /**
+     * 漏响的里面值得跟用户说的那一条（最近的），没有就是 null。手机关过机、改过时间、刚从旧版升级上来（没记过开机时长）都不说；
+     * 喝水、睡前预告过了就过了，也不说。一天最多一次，点掉后 7 天不说
+     */
+    fun missedToTell(st: ConfigState, p: PrivateState, now: Long, up: Long): Due? {
+        if (now - st.missedToldAt in 0 until DAY || st.missedMuteUntil - now in 1..7 * DAY) return null
+        // 按开机时长推算现在该是几点：对不上就是中间关过机或者改过时间
+        val expect = st.scheduledAt + (up - st.scheduledUp)
+        if (st.scheduledUp <= 0 || up < st.scheduledUp || kotlin.math.abs(expect - now) > 5 * 60_000L) return null
+        return missed(st, p, now).lastOrNull { it.kind != Kind.WATER && it.kind != Kind.SLEEP_PRE }
+    }
+
+    /** 能查的几项都正常、自启动也确认过：不用再叫人去体检 */
+    fun allGood(ctx: Context) = com.mengding.app.logic.Perms.let { it.notifications(ctx) && it.exactAlarm(ctx) && it.battery(ctx) } &&
+        Store.cfg.settings.autostartChecked && Notifier.ringProblem(ctx) == null
 
     /** 闹钟还挂在系统里吗（被清理、强停后会没了） */
     fun alarmPending(ctx: Context): Boolean = PendingIntent.getBroadcast(
@@ -181,14 +205,14 @@ object Reminders {
     }
 
     /**
-     * 应该响却没响的提醒：上次闹钟检查之后、到现在 15 分钟之前就该响的（手机把闹钟清掉、App 被强停时会这样）。
+     * 应该响却没响的提醒：上次闹钟检查之后、到现在 30 分钟之前就该响的（手机把闹钟清掉、App 被强停时会这样）。
      * 打开 App 时检查，有就在首页顶部提示去体检。
      */
     fun missed(st: ConfigState, p: PrivateState, now: Long): List<Due> {
         // 从「最后一次闹钟响过」和「最后一次排闹钟」里较晚的那个往后看：期间新加的、改过时间的提醒不算漏响
         val from = maxOf(st.lastAlarmCheck, st.scheduledAt)
         if (from <= 0) return emptyList()
-        return upcoming(st, p, from, hours = 48).filter { it.at <= now - 15 * 60_000L && it.kind != Kind.TEST }
+        return upcoming(st, p, from, hours = 48).filter { it.at <= now - 30 * 60_000L && it.kind != Kind.TEST }
     }
 
     fun nextTime(): Long? = upcoming(Store.cfg, Store.priv, Time.now()).firstOrNull()?.at

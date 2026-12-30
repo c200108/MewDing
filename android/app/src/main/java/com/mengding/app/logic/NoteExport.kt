@@ -266,13 +266,17 @@ object NoteExport {
     fun toImage(ctx: Context, note: Note): Bitmap {
         val W = 1080; val pad = 64; val inner = W - pad * 2 - 64
         val ink = 0xFF3A3247.toInt(); val sub = 0xFF8C8496.toInt(); val mint = 0xFF2FB38C.toInt()
-        val font = com.mengding.app.ui.AppFonts.typeface ?: Typeface.DEFAULT
+        // 便签单独选了字体就用它；没选或字体删掉了跟界面字体
+        val font = com.mengding.app.ui.AppFonts.let { a ->
+            when { note.font == "system" -> Typeface.DEFAULT; note.font.isNotEmpty() && a.has(ctx, note.font) -> runCatching { Typeface.createFromFile(a.file(ctx, note.font)) }.getOrNull(); else -> null } ?: a.typeface ?: Typeface.DEFAULT
+        }
+        val gap = NoteGap.scale(note.lineGap)
         fun paint(size: Float, color: Int = ink, bold: Boolean = false, italic: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size; this.color = color
             typeface = Typeface.create(font, when { bold && italic -> Typeface.BOLD_ITALIC; bold -> Typeface.BOLD; italic -> Typeface.ITALIC; else -> Typeface.NORMAL })
         }
-        fun layout(text: String, p: TextPaint, w: Int, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL) =
-            StaticLayout.Builder.obtain(text, 0, text.length, p, w).setAlignment(align).setLineSpacing(0f, 1.25f).build()
+        fun layout(text: String, p: TextPaint, w: Int, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL, gap: Float = 1f) =
+            StaticLayout.Builder.obtain(text, 0, text.length, p, w).setAlignment(align).setLineSpacing(0f, 1.25f * gap).build()
 
         // 先排一遍算总高度，再画
         data class Item(val h: Int, val draw: (Canvas, Float) -> Unit)
@@ -291,7 +295,7 @@ object NoteExport {
                     val p = paint(size, color, sp.bold || sp.size == 3, sp.italic).apply { isUnderlineText = sp.underline; isStrikeThruText = sp.strike || b.checked }
                     val quoteInset = if (sp.quote) 36 else 0
                     val align = when (sp.align) { 1 -> Layout.Alignment.ALIGN_CENTER; 2 -> Layout.Alignment.ALIGN_OPPOSITE; else -> Layout.Alignment.ALIGN_NORMAL }
-                    val l = layout(pre[i] + b.text.ifEmpty { " " }, p, inner - quoteInset, align)
+                    val l = layout(pre[i] + b.text.ifEmpty { " " }, p, inner - quoteInset, align, gap)
                     items += Item(l.height + 14) { c, y ->
                         if (sp.quote) c.drawRoundRect(RectF(0f, y + 4, 10f, y + l.height - 4), 5f, 5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = mint })
                         c.save(); c.translate(quoteInset.toFloat(), y); l.draw(c); c.restore()

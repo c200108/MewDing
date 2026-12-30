@@ -6,7 +6,7 @@ import com.mengding.app.BuildConfig
 
 /**
  * 手机上开着的第三方无障碍程序。开了无障碍的程序能看屏幕内容、替人点击，冒充客服的骗子常骗人开这个。
- * 只读系统设置里公开的名单（不需要权限、不联网），在「权限与提醒保障」里说一声；不拦、不判断好坏。
+ * 只读系统设置里公开的名单（不需要权限、不联网），在「提醒体检」里说一声；不拦、不判断好坏。
  */
 object A11yWatch {
     private val readers = listOf("com.google.android.marvin.talkback", "com.samsung.android.accessibility", "com.android.talkback", "com.dianming.phoneapp", "com.bjbyhd.")
