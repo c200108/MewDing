@@ -1,16 +1,16 @@
 [
  {
-  "tag_name": "v1.4.1",
-  "name": "萌叮 1.4.1",
+  "tag_name": "v1.4.2",
+  "name": "萌叮 1.4.2",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-12-31T08:49:52Z",
-  "body": "- 萌叮小镇换新布局，动物会自己走动。立体场景要重新下载，约 24 MB\n- 漫画贴纸和奶油气泡各多两张欢迎页\n- 被房子挡住的路也能点\n- 桌面宠物自动躲起来的时间改短，最快 5 秒\n\n<!-- versionCode: 72 -->\n<!-- sha256: aa6aed04f7a3853cd9aaf93a13818d611e6f7e902e389ba3e23cf486e7c28146 -->\n",
+  "published_at": "2026-12-31T14:08:24Z",
+  "body": "- 世界地图标出建筑名字，点名字能飞近看\n- 小镇里的宠物缩小，和房子更协调\n- 首页小画框里的户外场景拉近，看得更清楚\n- 修复场景偶尔先黑几秒\n\n<!-- versionCode: 74 -->\n<!-- sha256: e4f1677c88d1070134fe928a70a95d8b584e9e09b0e7af0ec6af1101a199f4a9 -->\n",
   "assets": [
    {
-    "name": "MewDing-1.4.1.apk",
-    "size": 50243358,
-    "browser_download_url": "https://github.com/c200108/MewDing/releases/download/v1.4.1/MewDing-1.4.1.apk"
+    "name": "MewDing-1.4.2.apk",
+    "size": 50277554,
+    "browser_download_url": "https://github.com/c200108/MewDing/releases/download/v1.4.2/MewDing-1.4.2.apk"
    }
   ]
  }
