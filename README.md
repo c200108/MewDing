@@ -24,6 +24,7 @@
   <a href="CHANGELOG.md">更新日志</a> ·
   <a href="docs/faq.md">常见问题</a> ·
   <a href="https://github.com/c200108/MewDing/issues/new/choose">问题反馈</a> ·
+  <a href="#赞助萌叮">赞助</a> ·
   <b>简体中文</b> | <a href="README_EN.md">English</a>
 </p>
 
@@ -268,6 +269,19 @@
 - **有好点子**：[提交功能建议](https://github.com/c200108/MewDing/issues/new?template=feature_request.yml)
 - **安全问题**：请不要公开发布，按[安全说明](SECURITY.md)私下联系
 - **其他事情**：[mewding2026@gmail.com](mailto:mewding2026@gmail.com)
+
+## 赞助萌叮
+
+萌叮免费使用，没有内购，也没有广告。如果它陪你好好喝水、好好吃饭了，你也愿意支持它继续更新，可以请小家伙吃条小鱼干。
+
+<p align="center">
+  <img src="docs/assets/sponsor/reward-code.webp" alt="萌叮的微信赞赏码" width="320"><br>
+  <sub>微信扫一扫，金额随意，一条小鱼干也很开心</sub>
+</p>
+
+不方便用微信的话，也可以到[爱发电主页](https://ifdian.net/a/mewding)支持。
+
+赞助完全自愿，不换萌点，也不解锁功能，没有赞助也能用到全部内容。未满 18 岁的朋友，请先和家长商量。
 
 ## 源码与版权
 

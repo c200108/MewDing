@@ -24,6 +24,7 @@
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="docs/faq.md">FAQ</a> ·
   <a href="https://github.com/c200108/MewDing/issues/new/choose">Feedback</a> ·
+  <a href="#support-mewding">Support</a> ·
   <a href="README.md">简体中文</a> | <b>English</b>
 </p>
 
@@ -222,6 +223,19 @@ Plans may change with feedback, and we do not commit to dates.
 - **Bugs and ideas**: [open an issue](https://github.com/c200108/MewDing/issues/new/choose). English is welcome.
 - **Security problems**: please report them privately, as described in [SECURITY.md](SECURITY.md).
 - **Anything else**: [mewding2026@gmail.com](mailto:mewding2026@gmail.com)
+
+## Support MewDing
+
+MewDing is free to use, with no in-app purchases and no ads. If it has helped you drink water and eat on time, and you would like to support future updates, you can treat the little one to a dried fish.
+
+<p align="center">
+  <img src="docs/assets/sponsor/reward-code.webp" alt="MewDing WeChat reward code" width="320"><br>
+  <sub>Scan with WeChat. Any amount is welcome.</sub>
+</p>
+
+If you do not use WeChat, you can also support MewDing on [Afdian (爱发电)](https://ifdian.net/a/mewding).
+
+Support is entirely voluntary. It does not buy points or unlock features, and everything in the app works without it. If you are under 18, please ask a parent first.
 
 ## Source code and copyright
 
