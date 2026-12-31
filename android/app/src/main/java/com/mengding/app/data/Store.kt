@@ -63,7 +63,11 @@ object Store {
         }
         load("private.bin", tr("喝水、吃饭、睡觉、经期和自定义提醒")) {
             json.decodeFromString(PrivateState.serializer(), String(Crypto.decrypt(it), Charsets.UTF_8))
-        }?.let { _private.value = it }
+        }?.let { loaded ->
+            val p = com.mengding.app.logic.PeriodLog.upgrade(loaded)   // 心情、症状换成代号（1.4.0）
+            _private.value = p
+            if (p != loaded) write("private.bin")
+        }
         load("notes.bin", tr("便签")) {
             json.decodeFromString(NotesState.serializer(), String(Crypto.decrypt(it), Charsets.UTF_8))
         }?.let { _notes.value = it }
@@ -100,7 +104,7 @@ object Store {
     fun replaceAll(c0: ConfigState, p: PrivateState) {
         val c = migrateConfig(c0)
         _config.value = c
-        _private.value = p
+        _private.value = com.mengding.app.logic.PeriodLog.upgrade(p)
         write("config.json")
         write("private.bin")
     }

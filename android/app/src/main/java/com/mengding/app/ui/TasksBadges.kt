@@ -201,10 +201,10 @@ private fun SecretRow() {
     if (key == "night" && !done) HealthSleepHint()
 }
 
-/** 我的 → 成就徽章：铃铛奖章一组（累计签到），收藏徽章一组；没解锁灰色 + 还差多少，下面 1–4 颗星是等级 */
+/** 统计页里的成就徽章（不分月，所以放在切月上面）：铃铛奖章一组（累计签到），收藏徽章一组；没解锁灰色 + 还差多少，下面 1–4 颗星是等级 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun BadgesPage() {
+internal fun BadgesSection() {
     val cfg by Store.config.collectAsState()
     val priv by Store.private.collectAsState()
     val notes by Store.notes.collectAsState()
@@ -212,7 +212,10 @@ fun BadgesPage() {
     // 进来时顺手结算一次（补算老记录）
     LaunchedEffect(Unit) { BadgeFx.queue += Actions.settleBadges(ctx) }
     val v = remember(cfg, priv, notes) { Badges.values(Badges.seed(cfg), priv, notes.notes.size) }
-    PageScaffold(tr("成就徽章")) {
+    SectionTitle(tr("成就徽章"))
+    Column {
+        Text(tr("已点亮 {0} / {1} 个", cfg.economy.badges.count { it.value > 0 }, Badges.all.size), fontSize = 14.sp, color = P.ink)
+        Gap(4.dp)
         Text(tr("坚持打卡、照顾宠物就能点亮徽章，每升一级送萌点。摸摸次数和小游戏领奖次数从这个版本开始记。"), fontSize = 13.sp, color = P.sub)
         SectionTitle(tr("铃铛奖章 · 累计签到"))
         MCard(padding = 12.dp) { BadgeCell(Badges.bell, v["checkin"] ?: 0, Modifier.fillMaxWidth(), big = true) }

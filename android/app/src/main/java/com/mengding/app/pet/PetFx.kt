@@ -71,7 +71,7 @@ object PetFx {
         if (!woken && (pet.stamina < 10 || (pet.sleeping && pet.stamina < 30 && !pet.lulled))) return "exhausted"
         if (!woken && pet.sleeping) return "sleep"
         if (isOuting) {
-            if (Period.enabled(st) && Period.forecast(Store.priv).current != null) return "period"
+            if (Period.enabled(st) && com.mengding.app.logic.PeriodLog.forecast(Store.priv).current != null) return "period"
             if (charging) return "charge"
         }
         if (pet.hydration < 30) return "thirsty"

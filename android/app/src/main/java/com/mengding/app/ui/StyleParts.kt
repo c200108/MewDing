@@ -341,7 +341,7 @@ internal fun RowScope.StyleNavItem(selected: Boolean, label: String, icon: Style
 
 /** 功能入口的底：奶油是四种口味的马卡龙，漫画是四色贴纸格，线条没有底、只有图标 */
 @Composable
-internal fun StyleTile(icon: StyleIcon, desc: String, flavor: Int) {
+internal fun StyleTile(icon: StyleIcon, desc: String, flavor: Int, art: @Composable (Dp) -> Unit = { StyleIconView(icon, null, it) }) {
     val dark = isSystemInDarkTheme()
     val p = P
     Box(Modifier.size(54.dp).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
@@ -351,16 +351,16 @@ internal fun StyleTile(icon: StyleIcon, desc: String, flavor: Int) {
                 val c = listOf(Color(0xFFFFE27A), Color(0xFFA9DDFB), Color(0xFFBFE8A6), Color(0xFFFFB0A6))[flavor % 4]
                 val d = listOf(Color(0xFFF5BE3A), Color(0xFF5FB4EC), Color(0xFF84C766), Color(0xFFF0776A))[flavor % 4]
                 Box(Modifier.size(51.dp).offset(x = (-1).dp, y = (-1).dp).hardShadow(shape, ink, 3.dp, 3.dp).clip(shape).background(c).halftone(d, 56.dp, 4.6.dp, 1.9.dp).border(2.4.dp, ink, shape))
-                StyleIconView(icon, null, 37.dp, Modifier.offset(x = (-1).dp, y = (-1).dp))
+                Box(Modifier.offset(x = (-1).dp, y = (-1).dp)) { art(37.dp) }
             }
-            MdKind.LINE -> StyleIconView(icon, null, 44.dp)
+            MdKind.LINE -> art(44.dp)
             else -> {
                 val c = if (dark) listOf(Color(0xFF6B5636), p.mintSoft, Color(0xFF6A424C), Color(0xFF3C5568))[flavor % 4]
                     else listOf(Color(0xFFFFE9B8), p.mintSoft, Color(0xFFFFD9E0), Color(0xFFD9ECFC))[flavor % 4]
                 val l = if (dark) lerp(c, Color.Black, .35f) else listOf(Color(0xFFF2C877), lerp(p.mintSoft, p.mint, .45f), Color(0xFFF5AFBE), Color(0xFFA6CFF0))[flavor % 4]
                 Box(Modifier.size(54.dp).creamPuff(RoundedCornerShape(19.dp), CreamTone(c, l, Color.Transparent), lip = 4.dp, elevation = 2.dp)
                     .drawBehind { candyShine(19.dp.toPx(), 5.dp.toPx(), 2.4.dp.toPx(), if (dark) .25f else .9f) })
-                StyleIconView(icon, null, 37.dp, Modifier.offset(y = (-1.5).dp))
+                Box(Modifier.offset(y = (-1.5).dp)) { art(37.dp) }
             }
         }
     }

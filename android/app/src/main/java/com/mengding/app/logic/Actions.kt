@@ -542,11 +542,14 @@ object Actions {
         return tr("改名成功（-{0} 萌点）", cost)
     }
 
+    /** 经期记录整体改一下（补齐、撤销、暂停预测），提醒和小组件跟着变 */
+    fun period(ctx: Context, f: (com.mengding.app.data.PrivateState) -> com.mengding.app.data.PrivateState) { Store.updatePrivate(f); after(ctx) }
+
     fun togglePeriodDay(ctx: Context, day: String): String {
         var added = false
         Store.updatePrivate { p ->
             added = day !in p.periodDays
-            p.copy(periodDays = if (added) p.periodDays + day else p.periodDays - day)
+            java.time.LocalDate.parse(day).let { if (added) PeriodLog.mark(p, it) else PeriodLog.unmark(p, it) }
         }
         var gained = 0
         if (added) Store.update { st -> Economy.record(st).also { gained = it.second }.first }

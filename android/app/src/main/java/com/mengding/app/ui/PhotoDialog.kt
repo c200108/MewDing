@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mengding.app.data.Store
+import com.mengding.app.logic.AlbumPhotos
 import com.mengding.app.logic.Photo
 import com.mengding.app.logic.tr
 import com.mengding.app.unity.UnityHost
@@ -44,12 +45,13 @@ fun PhotoDialog(shot: Bitmap, caption: String, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var frame by remember { mutableStateOf(Photo.Frame.WHITE) }
     var out by remember { mutableStateOf<Bitmap?>(null) }
+    var saving by remember { mutableStateOf(false) }   // 存的时候再点一下不会存两张
     val at = remember(shot) { UnityHost.photoAt }
     val coord = Store.config.collectAsState().value.settings.photoCoord
     val line = Photo.caption(caption, at.takeIf { coord })
     LaunchedEffect(shot, frame, line) { out = withContext(Dispatchers.Default) { runCatching { Photo.render(shot, frame, line) }.getOrNull() } }
     MdDialog(
-        onDismissRequest = onClose,
+        onDismissRequest = { if (!saving) onClose() },
         title = { Text(tr("拍好了")) },
         text = {
             val high = LocalConfiguration.current.screenHeightDp
@@ -80,11 +82,19 @@ fun PhotoDialog(shot: Bitmap, caption: String, onClose: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton({ val b = out ?: return@TextButton; scope.launch {
+            TextButton({ val b = out ?: return@TextButton; saving = true; val title = tr("在{0}拍的照片", UnityHost.sceneTitle()); scope.launch {
+                // 系统相册存好了，再给回忆相册留一份；后一步没成不影响前面那张
                 val ok = withContext(Dispatchers.IO) { Photo.save(ctx, b) }
-                MdToasts.show(if (ok) tr("存到相册的「MewDing」里了") else tr("没存成，看看手机存储是不是满了"))
+                val kept = if (ok) withContext(Dispatchers.IO) { AlbumPhotos.save(ctx, b, title) } else null
+                MdToasts.show(when (kept) {
+                    null -> tr("没存成，看看手机存储是不是满了")
+                    AlbumPhotos.Saved.OK -> tr("存好了，系统相册和回忆相册里都有")
+                    AlbumPhotos.Saved.FULL -> tr("系统相册存好了。回忆相册满 {0} 张了，先去删几张", AlbumPhotos.MAX)
+                    AlbumPhotos.Saved.FAILED -> tr("系统相册存好了，回忆相册没放进去")
+                })
+                saving = false
                 if (ok) onClose()
-            } }, enabled = out != null) { Text(tr("存到相册")) }
+            } }, enabled = out != null && !saving) { Text(tr("存到相册")) }
         },
         dismissButton = {
             TextButton({ val b = out ?: return@TextButton; scope.launch {

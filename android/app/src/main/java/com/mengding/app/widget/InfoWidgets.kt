@@ -83,7 +83,7 @@ object InfoWidgets {
             !Consent.allowsBackground(ctx) || !st.profile.onboarded -> locked
             next -> WidgetText.next(Reminders.upcoming(st, Store.priv, Time.now()).firstOrNull(), Time.today(),
                 { id -> Store.priv.customs.firstOrNull { it.id == id }?.name }, hide)
-            else -> Period.enabled(st).let { on -> WidgetText.countdown(on, if (on) Period.forecast(Store.priv) else null, Time.today(), hide) }
+            else -> Period.enabled(st).let { on -> WidgetText.countdown(on, if (on) com.mengding.app.logic.PeriodLog.forecast(Store.priv) else null, Time.today(), hide || st.settings.periodLock) }
         }
         val rv = views(ctx, info, if (next) "home" else "period")
         ids.forEach { mgr.updateAppWidget(it, rv) }

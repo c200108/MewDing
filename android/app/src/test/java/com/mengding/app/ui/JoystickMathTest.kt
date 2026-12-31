@@ -34,6 +34,14 @@ class JoystickMathTest {
         }
     }
 
+    @Test fun arrowsLightTowardsThePush() {
+        fun lit(x: Float, y: Float) = (0 until 4).filter { JoystickMath.lit(Offset(x, y), it) }
+        assertEquals(listOf(0), lit(0f, 1f)); assertEquals(listOf(1), lit(.6f, .1f))
+        assertEquals(listOf(2), lit(0f, -1f)); assertEquals(listOf(3), lit(-1f, 0f))
+        assertEquals("斜着推亮两个", listOf(0, 1), lit(.7f, .7f))
+        assertEquals("轻轻碰一下不亮", emptyList<Int>(), lit(.2f, 0f)); assertEquals(emptyList<Int>(), lit(0f, 0f))
+    }
+
     @Test fun badInputIsZero() {
         assertEquals(Offset.Zero, JoystickMath.knobAndVector(Offset(Float.NaN, 1f), 50f).second)
         assertEquals(Offset.Zero, JoystickMath.knobAndVector(Offset(10f, 1f), 0f).second)

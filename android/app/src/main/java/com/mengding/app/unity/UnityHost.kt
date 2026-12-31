@@ -35,6 +35,7 @@ import org.json.JSONObject
  *
  * Kotlin 管数据，Unity 管场景。两边只传 JSON，协议见 unity/Assets/Scripts/AndroidBridge.cs：
  *   发过去：pet / stats / env / feed / drink / wardrobe_open / wardrobe_close / goto / coins / spin / sleep / pet_tap / say / expand / collapse / goto_scene / travel_go / portal_denied
+ *   农场：发 farm / farm_goto / farm_focus / farm_act，收 farm_tap
  *   收回来：ready / ack / done / petted / prop_tap / wardrobe_opened / woken / expanded / collapsed / coins_landed / scene_change / travel_begin / portal_request …
  * 带操作编号（id）的指令 Unity 只演一次；扣金币、记打卡都在 Kotlin 这边先做完，所以重发也不会重复扣。
  */
@@ -249,6 +250,43 @@ object UnityHost {
         if (frame.parent === from) from.removeView(frame)
     }
 
+    // ---------- 农场（1.4.0，规则在 logic/Farm.kt，界面在 ui/Farm*.kt） ----------
+
+    /** 场景资源包里有没有农场：ready 里带 "farm":1。在松果林地也是 1，不代表现在这个场景有田。没有时下面几条都不发 */
+    var farmOn by mutableStateOf(false)
+        private set
+    private var lastFarm: String? = null
+
+    private var farmHas = false
+
+    private fun farmReady(has: Boolean) {
+        farmHas = has
+        if (com.mengding.app.BuildConfig.DEV_TOOLS) DevScene.load(com.mengding.app.MengDingApp.app)
+        farmOn = has || (com.mengding.app.BuildConfig.DEV_TOOLS && DevScene.farm)
+        val on = farmOn
+        com.mengding.app.data.Store.update { if (it.settings.farmScene == on) it else it.copy(settings = it.settings.copy(farmScene = on)) }
+    }
+    /** 开发菜单里开关「假装有农场」 */
+    fun farmDev() = farmReady(farmHas)
+
+    /** 照着画的快照（Farm.snapshot）；和上次一样就不发，场景重载时会补发 */
+    fun farm(json: String) { if (json != lastFarm) { lastFarm = json; if (farmOn) send(JSONObject(json)) } }
+
+    /** 地点编号这边叫 target（id 是操作编号）；场景发来的 farm_tap 里叫 id */
+    private fun spot(name: String, s: com.mengding.app.logic.FarmSpot) = op(name).put("kind", s.kind).put("target", s.id).put("index", s.index)
+    /** 带宠物走到这一处；要先到那个场景（FarmText.sceneOf）。没带宠物时场景马上回 done；半路被叫去别处就不回，所以不等它 */
+    fun farmGo(s: com.mengding.app.logic.FarmSpot) { if (farmOn) send(spot("farm_goto", s).put("id", nextId("farm"))) }
+    /** 数据算好了，让宠物演一下。先发新样子再发动作；只在展开着看得见时发，不等回话 */
+    fun farmAct(f: com.mengding.app.data.FarmState, a: com.mengding.app.logic.Farm.Act) {
+        if (!farmOn || !ready || !expanded || trip != null) return
+        farm(com.mengding.app.logic.Farm.snapshot(f))
+        send(JSONObject(com.mengding.app.logic.Farm.actJson(a, nextId("farm"))))
+    }
+    /** 屏幕下面弹了面板，盖住了从下往上 cover（0～1）那么高：把这一处挪到露出来的地方。null = 面板关了（kind 是空的） */
+    fun farmFocus(s: com.mengding.app.logic.FarmSpot?, cover: Float = 0f) {
+        if (farmOn) send(if (s == null) op("farm_focus").put("kind", "") else spot("farm_focus", s).put("cover", cover.toDouble()))
+    }
+
     /** 首页的 3D 区域出现 / 消失（相框和全屏可能短暂同时存在，所以计数） */
     fun setVisible(v: Boolean) {
         visibleCount = (visibleCount + if (v) 1 else -1).coerceAtLeast(0)
@@ -425,10 +463,11 @@ object UnityHost {
             "say" -> if (evt.optString("source") == "res") resSay = evt.optString("text") to System.currentTimeMillis()
             "ready" -> {
                 ready = true
+                farmReady(evt.optInt("farm") == 1)
                 if (evt.has("prop")) applyScene(evt.optString("prop"))
                 arriveTrip()
                 // Unity 刚起来（或场景重载）：把缓存的常态、数值、天气补发一遍；展开状态也同步过去
-                listOf(lastPet, lastStats, lastEnv, lastFps).forEach { s -> s?.let { UnityPlayer.UnitySendMessage(BRIDGE, "OnMessage", it) } }
+                listOf(lastPet, lastStats, lastEnv, lastFps, lastFarm.takeIf { farmOn }).forEach { s -> s?.let { UnityPlayer.UnitySendMessage(BRIDGE, "OnMessage", it) } }
                 if (expanded) send(op("expand").put("source", "resume"))
                 // 小地图：新场景重新拍一张（旧图先清掉）
                 miniMap = null; miniMapState = null; look = null

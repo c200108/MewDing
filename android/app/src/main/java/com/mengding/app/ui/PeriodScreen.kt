@@ -17,15 +17,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +44,8 @@ import com.mengding.app.data.Store
 import com.mengding.app.logic.Actions
 import com.mengding.app.logic.Economy
 import com.mengding.app.logic.Period
+import com.mengding.app.logic.PeriodLog
+import com.mengding.app.logic.PeriodReport
 import com.mengding.app.logic.Time
 import com.mengding.app.notify.Reminders
 import java.time.LocalDate
@@ -50,8 +55,14 @@ import java.util.UUID
 @Composable
 fun PeriodScreen() {
     val cfg by Store.config.collectAsState()
-    PageScaffold(tr("经期")) {
+    PageScaffold(tr("经期"), actions = { MdTopIcon(Ic.Gear, tr("经期设置"), P.mintDeep) { Nav.go("period_set") } }) {
         MyPeriod(cfg.settings.ovulationShown)
+        Gap()
+        MCard(padding = 12.dp) {
+            NavRow(Ic.Chart, tr("看统计"), tr("最近 12 次周期、体温曲线")) { Nav.go("period_stats") }
+            Divider()
+            NavRow(Ic.Note, tr("给医生看的记录"), tr("把最近几个月的记录做成 PDF")) { Nav.go("period_doctor") }
+        }
         Gap(10.dp)
         Text(tr("想帮伴侣、家人或朋友记经期，可以用「我的」里的「关心 TA」。"), fontSize = 12.sp, color = P.sub)
         Gap()
@@ -61,26 +72,39 @@ fun PeriodScreen() {
 
 @Composable
 private fun MyPeriod(showOvulation: Boolean) {
+    val ctx = LocalContext.current
     val priv by Store.private.collectAsState()
-    val f = Period.forecast(priv)
-    var month by remember { mutableStateOf(YearMonth.now(Time.zone())) }
-    var day by remember { mutableStateOf<LocalDate?>(null) }
     val today = Time.today()
+    val f = remember(priv, today) { PeriodLog.forecast(priv, today) }
+    val coming = remember(priv, today) { PeriodLog.coming(priv, today) }
+    var monthKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(YearMonth.now(Time.zone()).toString()) }
+    val month = YearMonth.parse(monthKey)
+    var day by remember { mutableStateOf<LocalDate?>(null) }
+    /** 刚标上的那天：是第一天的话，日历下面问要不要补齐 */
+    var fresh by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
 
     MCard {
+        val paused = !PeriodLog.active(priv)
+        val last = PeriodLog.lastStart(priv, today)
+        val n = PeriodLog.cycleDay(priv, today)
         Text(
             when {
+                priv.periodState == PeriodLog.PREGNANT -> tr("孕期中，已暂停预测")
+                paused -> tr("调理中，已暂停预测")
                 f.current != null -> tr("经期第 {0} 天", java.time.temporal.ChronoUnit.DAYS.between(f.current.start, today) + 1)
-                f.nextStart == null -> tr("还没有记录")
-                else -> tr("距离下次经期约 {0} 天", Period.daysUntil(f.nextStart))
+                n != null -> tr("周期第 {0} 天", n)
+                last == null -> tr("还没有记录")
+                else -> tr("很久没记了")
             }, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = P.ink,
         )
         Gap(4.dp)
-        Text(
-            if (f.nextStart == null) tr("在下面的日历上点一下经期开始的那天，标记为经期。")
-            else tr("预计 {0} 月 {1} 日开始 · 周期约 {2} 天 · 经期约 {3} 天", f.nextStart.monthValue, f.nextStart.dayOfMonth, f.cycleLen, f.periodLen),
-            fontSize = 13.sp, color = P.sub,
-        )
+        if (f.nextStart != null) {
+            val left = Period.daysUntil(f.nextStart, today) ?: 0
+            Text(if (left > 0) tr("距下次约 {0} 天 · 预计 {1} 月 {2} 日", left, f.nextStart.monthValue, f.nextStart.dayOfMonth)
+                else tr("预计 {0} 月 {1} 日，就这几天", f.nextStart.monthValue, f.nextStart.dayOfMonth), fontSize = 14.sp, color = P.ink)
+        }
+        if (last != null) Text(tr("末次月经 {0} 月 {1} 日", last.monthValue, last.dayOfMonth), fontSize = 13.sp, color = P.sub)
+        else if (!paused) Text(tr("在下面的日历上点一下经期开始的那天，标记为经期。"), fontSize = 13.sp, color = P.sub)
         if (f.nextStart != null) Text(f.confidence, fontSize = 12.sp, color = P.sub)
         if (showOvulation && f.ovulation != null) {
             Text(tr("预计排卵日 {0} 月 {1} 日，易孕期 {2} 日到 {3} 日", f.ovulation.monthValue, f.ovulation.dayOfMonth, f.fertileFrom?.dayOfMonth, f.fertileTo?.dayOfMonth),
@@ -94,10 +118,10 @@ private fun MyPeriod(showOvulation: Boolean) {
     Gap()
     MCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundIcon(Ic.Back, desc = tr("上个月")) { month = month.minusMonths(1) }
+            RoundIcon(Ic.Back, desc = tr("上个月")) { monthKey = month.minusMonths(1).toString() }
             Text(tr("{0} 年 {1} 月", month.year, month.monthValue), Modifier.weight(1f), fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold, color = P.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            RoundIcon(Ic.Next, desc = tr("下个月")) { month = month.plusMonths(1) }
+            RoundIcon(Ic.Next, desc = tr("下个月")) { monthKey = month.plusMonths(1).toString() }
         }
         Gap(10.dp)
         Row(Modifier.fillMaxWidth()) {
@@ -109,12 +133,9 @@ private fun MyPeriod(showOvulation: Boolean) {
         val lead = first.dayOfWeek.value - 1
         val cells = lead + month.lengthOfMonth()
         val predicted = mutableSetOf<LocalDate>()
-        f.nextStart?.let { s -> repeat(f.periodLen) { predicted += s.plusDays(it.toLong()) } }
+        coming.forEach { c -> repeat(f.periodLen) { predicted += c.start.plusDays(it.toLong()) } }
         val fertile = mutableSetOf<LocalDate>()
-        if (showOvulation && f.fertileFrom != null && f.fertileTo != null) {
-            var d: LocalDate = f.fertileFrom
-            while (!d.isAfter(f.fertileTo)) { fertile += d; d = d.plusDays(1) }
-        }
+        if (showOvulation) coming.forEach { c -> repeat(7) { fertile += c.fertileFrom.plusDays(it.toLong()) } }
         val marked = priv.periodDays.toSet()
         val noted = priv.notes.map { it.day }.toSet()
         for (row in 0 until (cells + 6) / 7) {
@@ -151,8 +172,24 @@ private fun MyPeriod(showOvulation: Boolean) {
             Legend(P.pink, tr("经期")); Legend(P.pinkSoft, tr("预测"))
             if (showOvulation) Legend(P.purple.copy(alpha = 0.25f), tr("易孕期"))
         }
+        // 刚标了第一天：可以一下补齐，补错了能撤
+        fresh?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { first ->
+            val more = remember(priv, first) { PeriodLog.missing(priv, first) }
+            if (more.isNotEmpty()) FillBar(tr("按平时 {0} 天补齐", more.size + 1), tr("补齐")) { Actions.period(ctx) { PeriodLog.fill(it, first) } }
+            else if (priv.periodAuto.isNotEmpty()) FillBar(tr("已经补齐 {0} 天", priv.periodAuto.size + 1), tr("撤销")) { Actions.period(ctx) { PeriodLog.undoFill(it) } }
+        }
     }
-    day?.let { DaySheet(it) { day = null } }
+    day?.let { DaySheet(it, onMark = { on -> fresh = if (on) it.toString() else null }) { day = null } }
+}
+
+/** 日历下面的一条：左边说明，右边一个动作 */
+@Composable
+private fun FillBar(text: String, act: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp).mdBlock(P.pink).clickable(onClickLabel = act, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), fontSize = 14.sp, color = P.ink)
+        Text(act, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = P.mintDeep)
+    }
 }
 
 @Composable
@@ -164,48 +201,66 @@ private fun Legend(c: Color, label: String) {
     }
 }
 
+private const val MEMO_MAX = 200
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DaySheet(d: LocalDate, onClose: () -> Unit) {
+private fun DaySheet(d: LocalDate, onMark: (Boolean) -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val toast = toaster()
     val priv by Store.private.collectAsState()
     val key = d.toString()
     val note = priv.notes.firstOrNull { it.day == key } ?: DayNote(key)
     val marked = key in priv.periodDays
-    fun save(n: DayNote) {
-        Store.updatePrivate { p -> p.copy(notes = p.notes.filterNot { it.day == key } + n) }
+    fun save(change: (DayNote) -> DayNote) {
+        Store.updatePrivate { p -> p.copy(notes = p.notes.filterNot { it.day == key } + change(p.notes.firstOrNull { it.day == key } ?: DayNote(key))) }
         Store.update { Economy.record(it).first }
+    }
+    // 体温要连着点、备注要慢慢打：先放在这里，弹层关掉时一起存
+    var temp by remember { mutableStateOf(note.temp) }
+    var memo by remember { mutableStateOf(note.memo) }
+    val nowTemp by rememberUpdatedState(temp); val nowMemo by rememberUpdatedState(memo)
+    DisposableEffect(Unit) {
+        val t0 = temp; val m0 = memo
+        onDispose { val m = nowMemo.trim(); if (nowTemp != t0 || m != m0) save { it.copy(temp = nowTemp, memo = m) } }
     }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(tr("{0} 月 {1} 日", d.monthValue, d.dayOfMonth)) },
         text = {
-            Column {
-                ToggleRow(tr("这天是经期"), checked = marked) { toast(Actions.togglePeriodDay(ctx, key)) }
-                if (marked) {
-                    Text(tr("流量"), fontSize = 13.sp, color = P.sub)
-                    HRow { listOf(tr("少"), tr("中"), tr("多")).forEachIndexed { i, s -> Pill(s, note.flow == i + 1) { save(note.copy(flow = i + 1)) } } }
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ToggleRow(tr("这天是经期"), checked = marked) { toast(Actions.togglePeriodDay(ctx, key)); onMark(!marked) }
+                @Composable fun pick(title: String, names: List<String>, on: (Int) -> Boolean, tap: (Int) -> Unit) {
+                    Text(title, fontSize = 13.sp, color = P.sub)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        names.forEachIndexed { i, s -> Pill(s, on(i)) { tap(i) } }
+                    }
                     Gap(8.dp)
-                    Text(tr("痛感"), fontSize = 13.sp, color = P.sub)
-                    HRow { listOf(tr("不痛"), tr("轻微"), tr("明显"), tr("很痛")).forEachIndexed { i, s -> Pill(s, note.pain == i) { save(note.copy(pain = i)) } } }
+                }
+                // 再点一次已经选的就是取消
+                if (marked) {
+                    pick(tr("流量"), PeriodReport.flows, { note.flow == it + 1 }) { i -> save { it.copy(flow = if (it.flow == i + 1) 0 else i + 1) } }
+                    pick(tr("痛感"), PeriodReport.pains, { PeriodLog.pain(note) == it }) { i -> save { PeriodLog.setPain(it, if (PeriodLog.pain(it) == i) null else i) } }
+                }
+                pick(tr("身体"), PeriodLog.symptoms.map { it.name }, { PeriodLog.symptoms[it].key in note.symptoms }) { i ->
+                    val k = PeriodLog.symptoms[i].key; save { it.copy(symptoms = if (k in it.symptoms) it.symptoms - k else it.symptoms + k) }
+                }
+                pick(tr("心情"), PeriodLog.moods.map { it.name }, { PeriodLog.moods[it].key in note.moods }) { i ->
+                    val k = PeriodLog.moods[i].key; save { it.copy(moods = if (k in it.moods) it.moods - k else it.moods + k) }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("基础体温"), fontSize = 13.sp, color = P.sub)
+                        if (temp != null) Text(tr("清空"), Modifier.clickable { temp = null }.padding(vertical = 4.dp), fontSize = 13.sp, color = P.mintDeep)
+                    }
+                    RoundIcon(Ic.Minus, desc = tr("{0}减少", tr("基础体温"))) { temp = PeriodLog.stepTemp(temp, false) }
+                    Text(temp?.let { PeriodLog.tempText(it) } ?: tr("没量"), Modifier.width(82.dp), fontSize = 15.sp, color = if (temp == null) P.sub else P.mintDeep,
+                        fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    RoundIcon(Ic.Plus, desc = tr("{0}增加", tr("基础体温"))) { temp = PeriodLog.stepTemp(temp, true) }
                 }
                 Gap(8.dp)
-                Text(tr("心情"), fontSize = 13.sp, color = P.sub)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(tr("开心"), tr("平静"), tr("烦躁"), tr("低落"), tr("敏感")).forEach { m ->
-                        Pill(m, m in note.moods) { save(note.copy(moods = if (m in note.moods) note.moods - m else note.moods + m)) }
-                    }
-                }
-                Gap(8.dp)
-                Text(tr("身体"), fontSize = 13.sp, color = P.sub)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(tr("腹痛"), tr("腰酸"), tr("头痛"), tr("乳房胀痛"), tr("长痘"), tr("疲惫"), tr("失眠"), tr("食欲大")).forEach { m ->
-                        Pill(m, m in note.symptoms) {
-                            save(note.copy(symptoms = if (m in note.symptoms) note.symptoms - m else note.symptoms + m))
-                        }
-                    }
-                }
+                OutlinedTextField(memo, { memo = it.take(MEMO_MAX) }, Modifier.fillMaxWidth(), label = { Text(tr("备注")) }, maxLines = 5)
+                Text("${memo.length} / $MEMO_MAX", Modifier.align(Alignment.End), fontSize = 11.sp, color = P.sub)
             }
         },
         confirmButton = { TextButton(onClose) { Text(tr("完成")) } },

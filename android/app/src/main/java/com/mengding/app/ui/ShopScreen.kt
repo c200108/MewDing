@@ -57,9 +57,13 @@ fun ShopScreen() {
     val cfg by Store.config.collectAsState()
     var cat by rememberSaveable { mutableStateOf(Nav.shopCategory) }
     // 从首页"食物 / 饮料 / 服装"按钮进来时切到对应分类
-    androidx.compose.runtime.LaunchedEffect(Nav.shopCategory) { cat = Nav.shopCategory }
+    val scroll = rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(Nav.shopCategory) {
+        // 换了分类，上次停的位置就不算数了
+        if (cat != Nav.shopCategory) { cat = Nav.shopCategory; scroll.scrollTo(0) }
+    }
     CoachFor("shop", listOf(Coach.Tip("shop_bulk", tr("一次买 5 个打八折，买了放进库存，喂宠物时先用库存"))))
-    PageScaffold(tr("商店")) {
+    PageScaffold(tr("商店"), state = scroll) {
         HRow {
             Text(tr("我的萌点"), fontSize = 14.sp, color = P.sub)
             PointsIcon(20.dp)

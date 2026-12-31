@@ -13,7 +13,7 @@ class AccountEraserTest {
         fun put(path: String, text: String = "x") = File(root, path).apply { parentFile.mkdirs(); writeText(text) }
         put("files/config.json"); put("files/private.bin"); put("files/notes.bin")
         put("files/notes_media/a.jpg"); put("files/notes_media/b.m4a"); put("files/note_video/v/1.mp4")
-        put("files/fonts/kuaile.ttf")
+        put("files/fonts/kuaile.ttf"); put("files/album_photos/1.jpg"); put("cache/share/doc/a.pdf")
         put("cache/update/new.apk"); put("cache/share/n.png")
         put("shared_prefs/mengding_consent.xml"); put("shared_prefs/com.mengding.app.v2.playerprefs.xml")
         put("databases/x.db"); put("no_backup/y"); put("app_textures/t")

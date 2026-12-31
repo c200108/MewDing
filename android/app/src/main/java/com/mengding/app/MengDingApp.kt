@@ -50,6 +50,7 @@ class MengDingApp : Application() {
                 val used = Store.notesNow.let { s -> s.notes + s.trash.map { it.note } }.flatMap { n -> n.blocks.mapNotNull { it.file } }.toSet()
                 com.mengding.app.logic.NoteVideo.files.cleanOrphans(used)
             }
+            runCatching { com.mengding.app.logic.PeriodPdf.clean(ctx) }
             // 便签分享生成的网页 / 网页包可能有几个 GB：放了一小时以上的删掉（对方 App 早就读完了）
             runCatching {
                 val cutoff = System.currentTimeMillis() - 60 * 60_000L

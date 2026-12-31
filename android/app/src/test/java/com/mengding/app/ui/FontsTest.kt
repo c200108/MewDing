@@ -33,9 +33,9 @@ class FontsTest {
         assertTrue(s == s.sorted() && s.all { it in FontSizes.MIN..FontSizes.MAX } && 1f in s)
     }
 
-    /** 直接写 TextStyle(...) 会退回系统字体：都要套 appText；画布上的字要用 AppFonts.typeface */
+    /** 直接写 TextStyle(...) 会退回系统字体：都要套 appText；画布上的字要用 AppFonts.typeface。给医生看的 PDF 例外：一直用系统字体，好认、每个字都有 */
     @Test fun everyTextFollowsTheChosenFont() {
-        val bad = File("src/main/java/com/mengding/app").walk().filter { it.extension == "kt" && it.name != "Theme.kt" }.flatMap { f ->
+        val bad = File("src/main/java/com/mengding/app").walk().filter { it.extension == "kt" && it.name !in setOf("Theme.kt", "PeriodPdf.kt") }.flatMap { f ->
             val lines = f.readLines(); val all = f.readText()
             lines.mapIndexedNotNull { i, l ->
                 val style = Regex("""(?<![A-Za-z])TextStyle\(""").findAll(l).any { m -> !l.substring(0, m.range.first).let { p -> p.endsWith("appText(") || p.endsWith("inkText(") } } && "FmtToggle(" !in l

@@ -3,6 +3,7 @@ package com.mengding.app.ui
 import com.mengding.app.logic.tr
 
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -157,13 +158,22 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
     }
 }
 
+/** 一行放不下就整行等比缩小，不切字：小屏大字号下价格 16 会被切成 1 */
+private fun Modifier.shrinkToFit() = layout { m, c ->
+    val p = m.measure(c.copy(minWidth = 0, maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+    val k = if (c.hasBoundedWidth && p.width > c.maxWidth) c.maxWidth.toFloat() / p.width else 1f
+    layout((p.width * k).toInt(), p.height) {
+        p.placeWithLayer(0, 0) { scaleX = k; scaleY = k; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f) }
+    }
+}
+
 /** 商店价格按钮：前面可加一小段字（例如"5个 八折"），后面是萌点图标和价格；永远一行显示 */
 @Composable
 fun PriceButton(price: Int, modifier: Modifier = Modifier, label: String? = null, primary: Boolean = true, onClick: () -> Unit) {
     // 漫画风的次要按钮一直是黄底，深色模式也用深色字
     val fg = if (primary) onMdSolid() else if (Md.kind == MdKind.COMIC) MdInk else P.ink
     val content: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.shrinkToFit(), verticalAlignment = Alignment.CenterVertically) {
             label?.let {
                 Text(it, color = fg, fontSize = 13.sp, maxLines = 1, softWrap = false)
                 Spacer(Modifier.width(4.dp))

@@ -95,12 +95,19 @@ import kotlin.math.roundToInt
 
 private fun widgetName(key: String) = tr(when (key) {
     "notes" -> "便签"; "room" -> "宠物部屋"; "reminders" -> "提醒设置"; "water" -> "喝水"; "games" -> "解压游戏"; "meal" -> "吃饭"
-    "sleep" -> "睡觉"; "tasks" -> "今日小任务"; "mood" -> "今日心情"; "focus" -> "陪你专注"; "dex" -> "图鉴"; "period" -> "经期"; else -> "睡前陪伴"
+    "sleep" -> "睡觉"; "tasks" -> "今日小任务"; "mood" -> "今日心情"; "focus" -> "陪你专注"; "dex" -> "图鉴"; "period" -> "经期"; "farm" -> "农场"; else -> "睡前陪伴"
 })
 
 /** 组件的图标：和首页入口同一套底和画法 */
 @Composable
 private fun WidgetIcon(key: String) {
+    if (key == "farm") {
+        Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+            if (Md.kind == MdKind.PIXEL) Box(Modifier.size(pxCells(36)).pxShadow(1, 0.2f).drawBehind { drawPxFrame(PxFrames.panel, MdParchment) }, contentAlignment = Alignment.Center) { FarmIcon("wheat", "", 36.dp) }
+            else StyleTile(StyleIcons.Dex, "", 0) { FarmIcon("wheat", "", it) }
+        }
+        return
+    }
     fun art(px: PxArt, icon: StyleIcon, flavor: Int) = Triple(px, icon, flavor)
     val a = when (key) {
         "notes" -> art(PxArts.Notes, StyleIcons.Notes, 0); "games" -> art(PxArts.Games, StyleIcons.Games, 1)
@@ -186,8 +193,12 @@ private fun cellHeight(): Dp {
 
 private fun openPage(key: String) { if (key == "period") { Nav.stack.clear(); Nav.tab = "period" } else Nav.go(key) }
 
-/** 没开经期功能的人看不到「经期」这一格 */
-private fun usable(st: com.mengding.app.data.ConfigState, key: String) = key != "period" || com.mengding.app.logic.Period.enabled(st)
+/** 没开经期功能的人看不到「经期」这一格；没用立体场景、场景里没有农场的看不到「农场」 */
+private fun usable(st: com.mengding.app.data.ConfigState, key: String) = when (key) {
+    "period" -> com.mengding.app.logic.Period.enabled(st)
+    "farm" -> FarmUi.shown(st)
+    else -> true
+}
 
 /**
  * 首页「我的组件」：小图标一行四个，最后一格是「添加组件」，下面是整张的卡片。

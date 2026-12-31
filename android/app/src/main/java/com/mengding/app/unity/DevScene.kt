@@ -20,6 +20,9 @@ object DevScene {
     var time by mutableStateOf<Pair<Int, Int>?>(null); private set
     var weather by mutableStateOf<String?>(null); private set
 
+    /** 假装场景有农场：场景还没做好时，先看农场的界面 */
+    var farm by mutableStateOf(false); private set
+
     private const val PREFS = "dev_scene"
     private var loaded = false
 
@@ -31,11 +34,12 @@ object DevScene {
         val h = p.getInt("hour", -1); val m = p.getInt("minute", 0)
         time = if (h >= 0) h to m else null
         weather = p.getString("weather", null)
+        farm = p.getBoolean("farm", false)
     }
 
     private fun save(ctx: Context) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean("unlocked", unlocked).putInt("hour", time?.first ?: -1).putInt("minute", time?.second ?: 0)
+            .putBoolean("unlocked", unlocked).putBoolean("farm", farm).putInt("hour", time?.first ?: -1).putInt("minute", time?.second ?: 0)
             .apply { if (weather == null) remove("weather") else putString("weather", weather) }.apply()
     }
 
@@ -44,8 +48,10 @@ object DevScene {
     fun setTime(ctx: Context, t: Pair<Int, Int>?) { load(ctx); time = t; save(ctx); UnityHost.reapplyEnv() }
     fun setWeather(ctx: Context, w: String?) { load(ctx); weather = w; save(ctx); UnityHost.reapplyEnv() }
 
+    fun setFarm(ctx: Context, on: Boolean) { load(ctx); farm = on; save(ctx); UnityHost.farmDev() }
+
     /** 关掉开发菜单：两个强制项都恢复跟随 */
-    fun lock(ctx: Context) { load(ctx); unlocked = false; time = null; weather = null; save(ctx); UnityHost.reapplyEnv() }
+    fun lock(ctx: Context) { load(ctx); unlocked = false; time = null; weather = null; if (farm) { farm = false; UnityHost.farmDev() }; save(ctx); UnityHost.reapplyEnv() }
 
     /** 真实环境 → 实际发给 Unity 的环境（强制项覆盖；雨雪标记按强制的天气文字重新算） */
     data class Env(val hour: Int, val minute: Int, val night: Boolean, val weather: String, val rain: Boolean, val snow: Boolean)

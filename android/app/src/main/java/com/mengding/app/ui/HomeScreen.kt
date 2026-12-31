@@ -111,6 +111,7 @@ fun HomeScreen() {
     var mealTalk by remember { mutableStateOf<Pair<String, String>?>(null) }   // 吃完那句话 to 食物，气泡里带上它的图
     var inventory by remember { mutableStateOf<String?>(null) }
     val homeScroll = rememberScrollState()
+    BackToTop(homeScroll)
     LaunchedEffect(inventory) { homeScroll.animateScrollTo(0) }
     // 本地天气：用户没同意之前不读位置，只显示一个"看本地天气"的入口
     var weather by remember { mutableStateOf<String?>(null) }
@@ -422,6 +423,7 @@ fun HomeScreen() {
             onCategory = { if (it == "outfit" && inventory != "outfit") { inventory = null; openPanel(it) } else inventory = it }, onClose = { inventory = null },
             onFeedback = { bubble = it })
     }
+    if (use3d && UnityHost.farmOn) FarmScene(expanded)
     }
 
     if (deskChooser) {
@@ -594,7 +596,8 @@ fun PetStage(
                 .windowInsetsPadding(WindowInsets.displayCutout).padding(start = 4.dp, top = 4.dp),
                 maxW = 132.dp, maxH = 92.dp)
             // 遥控杆（我的 → 界面主题 → 特殊场景 → 开启遥控杆）：左下角小喇叭上面；没带宠物出门时灰掉，按下提示
-            if (cfg.settings.joystick && expanded) {
+            // 农场面板弹着时先收起来，免得压在一起
+            if (cfg.settings.joystick && expanded && FarmUi.target == null) {
                 val toast = toaster()
                 Joystick(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = 14.dp),
                     size = 120.dp, enabled = showPet,

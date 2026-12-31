@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,8 +29,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +56,8 @@ object Nav {
     /** 便签页停在「待办」还是「便签」 */
     var todo by mutableStateOf(false)
     val stack = mutableStateListOf<String>()
+    /** 又点了一次当前的底部标签就加 1，页面看到它变了就滚回顶部（见 [BackToTop]） */
+    var topTick by mutableIntStateOf(0)
     fun go(page: String) { stack.add(page) }
     fun back() { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
 }
@@ -137,40 +142,63 @@ private fun Main() {
     }
     if (tabs.none { it.key == Nav.tab }) Nav.tab = "home"
     BackHandler(Nav.stack.isNotEmpty()) { Nav.back() }
+    // 进子页面、切标签时原来那页会整个拿掉；滚到哪、选了什么由它替页面记着，回来时还在原位
+    val kept = rememberSaveableStateHolder()
+    val opened = remember { mutableSetOf<String>() }
+    val open = Nav.stack.mapIndexed { i, p -> "$i:$p" }   // 带上第几层：同一个页面开了两次也不串
+    LaunchedEffect(open) {
+        // 退出去的子页面不再记，下次重新点进去从顶上开始
+        (opened - open.toSet()).forEach { kept.removeState(it) }
+        opened.clear(); opened += open
+    }
 
+    PeriodGuard(if (Nav.stack.isEmpty()) Nav.tab == "period" else Nav.stack.last() in PeriodLock.PAGES)
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val page = Nav.stack.lastOrNull()
-            if (page != null) { if (sensitivePage(page)) Sensitive { SubPage(page) } else SubPage(page) }
-            else when (Nav.tab) {
-                "home" -> HomeScreen()
-                "room" -> RoomScreen()
-                "period" -> Sensitive { PeriodScreen() }
-                "notes" -> NotesScreen()
-                "games" -> GamesScreen()
-                "shop" -> ShopScreen()
-                else -> MeScreen()
+            if (page != null) kept.SaveableStateProvider(open.last()) {
+                if (page in PeriodLock.PAGES) Sensitive { PeriodGate { SubPage(page) } } else if (sensitivePage(page)) Sensitive { SubPage(page) } else SubPage(page)
+            }
+            else if (Nav.tab == "home") HomeScreen()   // 首页每次进来都从顶上开始，不记
+            else kept.SaveableStateProvider("tab:" + Nav.tab) {
+                when (Nav.tab) {
+                    "room" -> RoomScreen()
+                    "period" -> Sensitive { PeriodGate { PeriodScreen() } }
+                    "notes" -> NotesScreen()
+                    "games" -> GamesScreen()
+                    "shop" -> ShopScreen()
+                    else -> MeScreen()
+                }
             }
         }
         // 全屋展开（横屏）时把底部标签栏让给场景
         if (Nav.stack.isEmpty() && !(Nav.tab == "home" && com.mengding.app.unity.UnityHost.expanded)) {
             MdNavBar {
-                tabs.forEach { t -> MdNavItem(Nav.tab == t.key, t.label, t.px, t.icon) { Nav.tab = t.key } }
+                tabs.forEach { t -> MdNavItem(Nav.tab == t.key, t.label, t.px, t.icon) { if (Nav.tab == t.key) Nav.topTick++ else Nav.tab = t.key } }
             }
         }
     }
 }
 
 /** 里面有健康记录、密码或者删了找不回来的操作（见 Guard.kt） */
-private fun sensitivePage(page: String) = page in setOf("privacy", "erase", "care", "records", "report", "stats", "profile", "mood", "healthdata")
+private fun sensitivePage(page: String) = page in setOf("privacy", "erase", "care", "records", "report", "stats", "profile", "mood", "healthdata") || page in PeriodLock.PAGES
+
+/** 再点一次当前的底部标签，这一页滚回顶部 */
+@Composable
+internal fun BackToTop(state: ScrollState) {
+    val start = remember { Nav.topTick }
+    LaunchedEffect(Nav.topTick) { if (Nav.topTick != start) state.animateScrollTo(0) }
+}
 
 /** 子页面统一的标题栏 + 可滚动内容 */
 @Composable
-fun PageScaffold(title: String, scroll: Boolean = true, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+fun PageScaffold(title: String, scroll: Boolean = true, state: ScrollState = rememberScrollState(),
+                 actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    BackToTop(state)
     Column(Modifier.fillMaxSize().statusBarsPadding().then(if (Nav.stack.isNotEmpty()) Modifier.navigationBarsPadding() else Modifier)) {
-        MdTopBar(title, if (Nav.stack.isNotEmpty()) ({ Nav.back() }) else null)
+        MdTopBar(title, if (Nav.stack.isNotEmpty()) ({ Nav.back() }) else null, actions)
         val m = Modifier.fillMaxSize().padding(horizontal = 16.dp)
-        Column(if (scroll) m.verticalScroll(rememberScrollState()) else m) {
+        Column(if (scroll) m.verticalScroll(state) else m) {
             content()
             Gap(28.dp)
         }
@@ -210,6 +238,12 @@ private fun SubPage(page: String) {
         page == "room" -> RoomScreen()
         page == "notes" -> NotesScreen()
         page == "games" -> GamesScreen()
+        page == "period_stats" -> PeriodStatsPage()
+        page == "period_doctor" -> PeriodDoctorPage()
+        page == "period_set" -> PeriodSetPage()
+        page == "farm" -> FarmPage()
+        page == "farm_barn" -> FarmBarnPage()
+        page.startsWith("farm_shop:") -> FarmShopPage(page.removePrefix("farm_shop:"))
         page == "care" -> CarePage()
         page == "game_pac" -> PacGamePage()
         page == "game_adv" -> AdvGamePage()
@@ -228,7 +262,6 @@ private fun SubPage(page: String) {
         page.startsWith("customlog:") -> CustomHistoryPage(page.removePrefix("customlog:"))
         page.startsWith("album:") -> AlbumPage(page.removePrefix("album:"))
         page.startsWith("custom:") -> CustomEditPage(page.removePrefix("custom:"))
-        page == "badges" -> BadgesPage()
         page == "theme" -> ThemePage()
         page == "shop" -> ShopPage()
         page.startsWith("note:") -> NoteEditorPage(page.removePrefix("note:"))

@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
             Refresh.all(this)
         }
         if (Store.cfg.settings.privacyLock && unlocked && Time.now() - pausedAt > 60_000 && pausedAt > 0) unlocked = false
+        if (Time.now() - pausedAt > 60_000) com.mengding.app.ui.PeriodLock.open = false
         UnityHost.onActivityResume(this)
         com.mengding.app.ui.MdToasts.front = true
     }
@@ -108,23 +109,31 @@ class MainActivity : ComponentActivity() {
 
     /** 隐私锁：指纹/面容，或者手机锁屏密码 */
     fun authenticate() {
-        val bm = getSystemService(BiometricManager::class.java)
-        val can = if (Build.VERSION.SDK_INT >= 30)
-            bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-        else @Suppress("DEPRECATION") bm.canAuthenticate()
-        if (can != BiometricManager.BIOMETRIC_SUCCESS) {
+        if (!canVerify()) {
             com.mengding.app.ui.MdToasts.show(tr("手机没有设置锁屏密码，隐私锁暂时不起作用"))
             unlocked = true
             return
         }
-        val b = BiometricPrompt.Builder(this).setTitle(tr("解锁萌叮")).setSubtitle(tr("验证身份后查看你的记录"))
+        verify(tr("解锁萌叮")) { unlocked = true }
+    }
+
+    /** 手机上有没有能用的指纹、面容或锁屏密码 */
+    fun canVerify(): Boolean {
+        val bm = getSystemService(BiometricManager::class.java)
+        return BiometricManager.BIOMETRIC_SUCCESS == if (Build.VERSION.SDK_INT >= 30)
+            bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+        else @Suppress("DEPRECATION") bm.canAuthenticate()
+    }
+
+    fun verify(title: String, onOk: () -> Unit) {
+        val b = BiometricPrompt.Builder(this).setTitle(title).setSubtitle(tr("验证身份后查看你的记录"))
         if (Build.VERSION.SDK_INT >= 30) {
             b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
         } else {
             @Suppress("DEPRECATION") b.setDeviceCredentialAllowed(true)
         }
         b.build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) { unlocked = true }
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = onOk()
         })
     }
 }

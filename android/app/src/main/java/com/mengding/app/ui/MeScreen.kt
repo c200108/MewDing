@@ -106,9 +106,7 @@ fun MeScreen() {
             Divider()
             NavRow(Ic.Image, tr("换桌面图标"), tr("默认白猫，或 {0} 种像素宠物", IconSwitcher.options.size - 1)) { Nav.go("icon") }
             Divider()
-            NavRow(Ic.Chart, tr("统计"), tr("趋势和周报、喝水日历、吃饭和睡觉")) { Nav.go("stats") }
-            Divider()
-            NavRow(Ic.Medal, tr("成就徽章"), tr("已点亮 {0} / {1} 个", cfg.economy.badges.count { it.value > 0 }, com.mengding.app.logic.Badges.all.size)) { Nav.go("badges") }
+            NavRow(Ic.Chart, tr("统计"), tr("趋势和周报、成就徽章、喝水日历、吃饭和睡觉")) { Nav.go("stats") }
             Divider()
             NavRow(Ic.Speech, tr("重新显示新手提示"), tr("首页、便签、商店等页面的小提示再看一遍")) {
                 Store.update { it.copy(settings = it.settings.copy(tipsSeen = emptyList())) }
@@ -398,7 +396,8 @@ fun StatsPage() {
     val thisMonth = java.time.YearMonth.from(today)
     val days = (6 downTo 0).map { today.minusDays(it.toLong()) }
     // 喝水日历和吃饭清单共用一个月份，左右切换；最早能翻到有记录的那个月
-    var month by remember { mutableStateOf(thisMonth) }
+    var monthKey by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(thisMonth.toString()) }
+    val month = java.time.YearMonth.parse(monthKey)
     val firstDay = listOfNotNull(
         priv.water.minOfOrNull { it.t }?.let { Time.dateOf(it) },
         priv.meals.mapNotNull { runCatching { java.time.LocalDate.parse(it.day) }.getOrNull() }.minOrNull(),
@@ -410,7 +409,8 @@ fun StatsPage() {
             Divider()
             NavRow(Ic.Edit, tr("改记录"), tr("今天和昨天记错的、忘记的，在这里改")) { Nav.go("records") }
         }
-        MonthSwitcher(month, canPrev = month > first, canNext = month < thisMonth) { month = it }
+        BadgesSection()
+        MonthSwitcher(month, canPrev = month > first, canNext = month < thisMonth) { monthKey = it.toString() }
         SectionTitle(tr("喝水日历"))
         WaterCalendar(month, cfg.settings.waterGoalMl)
         SectionTitle(tr("吃饭记录"))
@@ -573,7 +573,7 @@ fun PrivacyPage() {
         }
         SectionTitle(tr("本地备份（换手机用）"))
         MCard {
-            Text(tr("导出一个用你自己设的密码加密的备份文件，换手机后导入。忘了密码就打不开。便签里的图片、录音和视频不在备份里。"), fontSize = 13.sp, color = P.sub)
+            Text(tr("导出一个用你自己设的密码加密的备份文件，换手机后导入。忘了密码就打不开。便签里的图片、录音、视频和回忆相册里的照片不在备份里。"), fontSize = 13.sp, color = P.sub)
             Text(if (cfg.lastBackupAt > 0) tr("上次备份：{0}", Time.dateOf(cfg.lastBackupAt)) else tr("还没有备份过"), Modifier.padding(top = 4.dp), fontSize = 13.sp, color = P.ink)
             Gap(10.dp)
             HRow {
@@ -663,6 +663,7 @@ private fun DevSceneCard() {
     MCard {
         Text(tr("开发菜单（测试用）"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
         Text(tr("强制首页小镇的时间和天气，看不同光照；不改任何数据。"), fontSize = 12.sp, color = P.sub)
+        ToggleRow(tr("假装场景有农场"), checked = dev.farm) { dev.setFarm(ctx, it) }
         Gap(8.dp)
         Text(tr("时间"), fontSize = 13.sp, color = P.ink)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),

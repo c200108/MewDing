@@ -53,7 +53,7 @@ internal fun kindName(k: Kind, extra: String): String = when (k) {
     Kind.SLEEP_PRE -> tr("睡前 30 分钟")
     Kind.SLEEP -> tr("睡觉")
     Kind.MORNING -> tr("早上补记睡眠")
-    Kind.PERIOD_SOON, Kind.PERIOD_CARE -> tr("经期")
+    Kind.PERIOD_SOON, Kind.PERIOD_CARE -> if (Store.cfg.settings.periodLock) tr("日程提醒") else tr("经期")
     Kind.CARE_SOON, Kind.CARE_TIP -> tr("关心 TA")
     Kind.NOTE -> tr("便签")
     Kind.TODO -> tr("待办")

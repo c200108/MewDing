@@ -19,6 +19,9 @@ object Travel {
 
     fun cost(byMap: Boolean, target: String): Int = if (isFree(target)) 0 else if (byMap) MAP_COST else PORTAL_COST
 
+    /** 从 here 直接去 target（农场总览点了别处的东西）：同一张大地图里进屋出屋不收，去别的大地图按世界地图收，直接进那边的屋子也一样 */
+    fun direct(here: String, target: String): Int = if (Places.region(here) == Places.region(target)) 0 else MAP_COST
+
     /** 萌点够不够（只看不扣） */
     fun canAfford(points: Int, cost: Int): Boolean = points >= cost
 

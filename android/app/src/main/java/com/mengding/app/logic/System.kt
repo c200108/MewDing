@@ -132,7 +132,7 @@ object Backup {
         val version: Int = 1,
         val config: ConfigState,
         val private: PrivateState,
-        /** 便签只备份文字，图片和录音不在备份里，回收站也不备份 */
+        /** 便签只备份文字，图片和录音、回忆相册的照片都不在备份里，回收站也不备份 */
         val notes: com.mengding.app.data.NotesState = com.mengding.app.data.NotesState(),
     )
 
@@ -144,7 +144,7 @@ object Backup {
     )
 
     fun export(pw: String): ByteArray {
-        val plain = Store.json.encodeToString(Payload.serializer(), Payload(config = Store.cfg, private = Store.priv, notes = com.mengding.app.data.NotesState(Store.notesNow.notes, todos = Store.notesNow.todos))).toByteArray()
+        val plain = Store.json.encodeToString(Payload.serializer(), Payload(config = AlbumPhotos.without(Store.cfg), private = Store.priv, notes = com.mengding.app.data.NotesState(Store.notesNow.notes, todos = Store.notesNow.todos))).toByteArray()
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
@@ -174,9 +174,9 @@ object Backup {
         tr("{0} 只宠物、{1} 萌点、{2} 条健康记录、{3} 条便签", p.config.pets.size, p.config.economy.points, p.private.water.size + p.private.meals.size + p.private.sleeps.size + p.private.moods.size, p.notes.notes.size) +
             if (p.notes.todos.isEmpty()) "" else tr("、{0} 条待办", p.notes.todos.size)
 
-    /** 换成备份里的数据。宠物、萌点、设置、健康记录整个换掉；便签和待办只补上手机里没有的 */
+    /** 换成备份里的数据。宠物、萌点、设置、健康记录整个换掉（手机里的相册照片留着）；便签和待办只补上手机里没有的 */
     fun apply(p: Payload) {
-        Store.replaceAll(p.config.copy(focus = null, lastAlarmCheck = 0, snoozes = emptyList(), lastBackupAt = Time.now(), seenVersion = Store.cfg.seenVersion), p.private)
+        Store.replaceAll(AlbumPhotos.afterImport(p.config, Store.cfg).copy(focus = null, lastAlarmCheck = 0, snoozes = emptyList(), lastBackupAt = Time.now(), seenVersion = Store.cfg.seenVersion), p.private)
         if (p.notes.notes.isNotEmpty() || p.notes.todos.isNotEmpty()) Store.updateNotes { s ->
             val have = s.todos.map { it.id }.toSet()
             merge(s, p.notes.notes).copy(todos = s.todos + p.notes.todos.filter { it.id !in have })

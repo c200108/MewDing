@@ -133,6 +133,12 @@ data class Settings(
     val minimap: Boolean = false,
     /** 拍照的说明文字带上宠物所在的坐标（logic/Photo.kt；默认关） */
     val photoCoord: Boolean = false,
+    /** 只锁经期页（ui/PeriodPages.kt 的 PeriodLock） */
+    val periodLock: Boolean = false,
+    /** 经期提醒直说；默认只写「日程提醒」。开着「通知伪装」时一律按伪装的说法 */
+    val periodPlain: Boolean = false,
+    /** 立体场景报过它有农场（ready 里的 farm = 1）；没有的话农场的入口全都不出现 */
+    val farmScene: Boolean = false,
     /** 首页 2D 场景说话气泡的样式：cream 奶油可爱 / comic 卡通漫画 / line 简约线条 / ink 国漫水墨 / pixel 像素复古（ui/SceneBubble.kt） */
     val bubbleStyle: String = "cream",
     /** 已经看过的新手轻提示（按页面记：home / notes / shop / games / room / floating） */
@@ -264,6 +270,8 @@ data class Snooze(val kind: String, val at: Long, val extra: String = "")
 data class PetMemory(
     val key: String, val t: Long, val petId: String, val name: String, val species: String,
     val title: String = "", val worn: List<String> = emptyList(),
+    /** 场景照片的文件名（logic/AlbumPhotos.kt）；空的是文字回忆。没带宠物拍的，petId、name、species 是空的 */
+    val photo: String = "",
 )
 
 /** 一次专注：从 startAt 到 endAt，共 minutes 分钟 */
@@ -314,6 +322,8 @@ data class ConfigState(
     val styleShop: StyleOwn? = null,
     /** 宠物哪一天说过节日祝福（一天只说一次） */
     val festiveSaid: String = "",
+    /** 农场，规则在 logic/Farm.kt */
+    val farm: FarmState = FarmState(),
 )
 
 // ---------------- 个人敏感数据 ----------------
@@ -335,6 +345,11 @@ data class DayNote(
     val pain: Int = 0,
     val moods: List<String> = emptyList(),
     val symptoms: List<String> = emptyList(),
+    /** 体温，摄氏度；null = 没量 */
+    val temp: Double? = null,
+    val memo: String = "",
+    /** 选过痛感了。以前 pain = 0 分不清「不痛」和「没填」；moods、symptoms 存代号，见 logic/PeriodLog.kt */
+    val painSet: Boolean = false,
 )
 
 @Serializable
@@ -364,6 +379,10 @@ data class PrivateState(
     val customLog: List<CustomLog> = emptyList(),
     /** 每日心情 */
     val moods: List<MoodLog> = emptyList(),
+    /** 经期状态：normal / pregnant / rest，后两种不预测、不提醒 */
+    val periodState: String = "normal",
+    /** 上一次「补齐」补上的日子，用来撤销 */
+    val periodAuto: List<String> = emptyList(),
 )
 
 /**

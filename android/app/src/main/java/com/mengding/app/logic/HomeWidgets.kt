@@ -7,8 +7,8 @@ import com.mengding.app.data.Settings
  * null = 1.3.2 以前的存档，还没看过这一版首页：先用默认这几样，提示一次后写成默认值。
  */
 object HomeWidgets {
-    /** 组件库里的顺序。period 只给开了经期功能的人看（HomeWidgetsUi 的 usable） */
-    val ALL = listOf("notes", "room", "reminders", "water", "games", "meal", "sleep", "tasks", "mood", "focus", "dex", "soothe", "period")
+    /** 组件库里的顺序。period 只给开了经期功能的人看，farm 只在立体场景有农场时出现（HomeWidgetsUi 的 usable） */
+    val ALL = listOf("notes", "room", "reminders", "water", "games", "meal", "sleep", "tasks", "mood", "focus", "dex", "soothe", "period", "farm")
     /** 整张卡片的；其他的是小图标，点了打开一页 */
     val CARDS = setOf("water", "meal", "sleep", "tasks")
     val DEFAULT = listOf("notes", "room", "reminders", "water")

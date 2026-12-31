@@ -33,7 +33,7 @@ object Reminders {
         val until = from + hours * 3_600_000L
         val wake = Time.parse(st.profile.wake)
         val sleep = Time.parse(st.profile.sleep)
-        val forecast = if (Period.enabled(st)) Period.forecast(p) else null
+        val forecast = if (Period.enabled(st)) com.mengding.app.logic.PeriodLog.forecast(p) else null
 
         for (offset in -1..1) {
             val day = today.plusDays(offset.toLong())

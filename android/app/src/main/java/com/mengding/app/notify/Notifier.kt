@@ -246,6 +246,8 @@ object Notifier {
         val pet = PetSim.outing(st)
         val petName = pet?.name ?: tr("萌叮")
         val disguise = st.settings.disguise
+        // 经期提醒默认只写「日程提醒」；选了直说，手机正锁着时发的也不直说
+        val plain = st.settings.periodPlain && !disguise && ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked != true
         val quiet = st.settings.quietOn && Time.inWindow(due.at, st.settings.quietStart, st.settings.quietEnd)
         val id = idFor(due.kind, due.extra)
         val cup = st.settings.cupMl.coerceIn(100, 400)
@@ -306,15 +308,17 @@ object Notifier {
                     .addAction(0, tr("没睡好"), action(ctx, ActionReceiver.WAKE, id, "1"))
             }
             Kind.PERIOD_SOON -> {
-                petAction = "period"
                 val days = st.settings.periodAdvanceDays
-                if (disguise) b.setContentTitle(tr("叮～该照顾自己啦")).setContentText(tr("最近几天注意休息"))
+                if (plain) petAction = "period"
+                if (!disguise && !plain) b.setContentTitle(tr("叮～日程提醒")).setContentText(tr("最近几天注意休息"))
+                else if (disguise) b.setContentTitle(tr("叮～该照顾自己啦")).setContentText(tr("最近几天注意休息"))
                 else b.setContentTitle(tr("叮～大姨妈大概还有 {0} 天", days)).setContentText(tr("提前备好用品，少吃生冷"))
             }
             Kind.PERIOD_CARE -> {
-                petAction = "period"
+                if (plain) petAction = "period"
                 val tip = Period.tipOfDay(Period.careTips)
-                b.setContentTitle(if (disguise) tr("叮～该照顾自己啦") else tr("叮～经期关怀")).setContentText(tip)
+                if (!disguise && !plain) b.setContentTitle(tr("叮～日程提醒")).setContentText(tr("今天也照顾好自己"))
+                else b.setContentTitle(if (disguise) tr("叮～该照顾自己啦") else tr("叮～经期关怀")).setContentText(tip)
             }
             Kind.NOTE, Kind.TODO -> return
             Kind.CUSTOM -> {
@@ -346,6 +350,12 @@ object Notifier {
         }
         if (disguise && due.kind in setOf(Kind.PERIOD_SOON, Kind.PERIOD_CARE, Kind.CARE_SOON, Kind.CARE_TIP)) {
             b.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+        }
+        // 解锁时发的、后来又锁上：锁屏上换成这一条
+        if (due.kind == Kind.PERIOD_SOON || due.kind == Kind.PERIOD_CARE) {
+            b.setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(
+                NotificationCompat.Builder(ctx, ch).setSmallIcon(R.drawable.ic_stat_pet).setColor(0xFF2FB38C.toInt())
+                    .setContentTitle(if (disguise) tr("叮～该照顾自己啦") else tr("叮～日程提醒")).build())
         }
         pet?.let { runCatching { b.setLargeIcon(Sprites.frame(ctx, it.species, petAction, 0, 2, it.worn)) } }
         runCatching { NotificationManagerCompat.from(ctx).notify(id, b.build()) }

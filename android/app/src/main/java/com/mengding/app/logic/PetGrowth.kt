@@ -35,8 +35,14 @@ object PetGrowth {
         return when (daysTogether(p, today)) { 7 -> tr("7 天"); 30 -> tr("30 天"); 100 -> tr("100 天"); else -> null }
     }
 
-    /** 相册最多留多少条（15 只宠物每只都全记满也够） */
-    private const val KEEP = 400
+    /** 文字回忆最多留多少条（15 只宠物每只都全记满也够）；照片另算，见 AlbumPhotos.MAX */
+    internal const val KEEP = 400
+
+    /** 文字回忆超了就去掉最早的几条，照片一张都不动 */
+    internal fun trim(list: List<PetMemory>): List<PetMemory> {
+        var over = list.count { it.photo.isEmpty() } - KEEP
+        return if (over <= 0) list else list.filterNot { it.photo.isEmpty() && over-- > 0 }
+    }
 
     /**
      * 把新发生的事记进相册：领养、升到有新动作的等级、亲密度升档、第一次穿衣服、纪念日。每件事只记一次（key 不重复）。
@@ -68,10 +74,10 @@ object PetGrowth {
             if (p.worn.isNotEmpty()) put("wear", if (known) tr("第一次打扮自己") else tr("穿着喜欢的衣服"))
             anniversary(p, today)?.let { put("day$it", tr("在一起 {0}", it)) }
         }
-        return if (add.isEmpty()) st else st.copy(album = (st.album + add).takeLast(KEEP))
+        return if (add.isEmpty()) st else st.copy(album = trim(st.album + add))
     }
 
-    /** 相册里要显示的，新的在前；petId = null 是全部宠物 */
+    /** 相册里要显示的，新的在前；petId = null 是全部宠物。没带宠物时拍的照片，每只的相册里都有 */
     fun shown(st: ConfigState, petId: String?): List<PetMemory> =
-        st.album.filter { it.title.isNotEmpty() && (petId == null || it.petId == petId) }.sortedByDescending { it.t }
+        st.album.filter { it.title.isNotEmpty() && (petId == null || it.petId == petId || it.petId.isEmpty()) }.sortedByDescending { it.t }
 }
