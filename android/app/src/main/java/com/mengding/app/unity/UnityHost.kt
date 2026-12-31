@@ -146,12 +146,16 @@ object UnityHost {
     /** 把 Unity 现在的画面原样拍下来，换场景时定在屏幕上；拍不到返回 null */
     suspend fun freeze(waitMs: Long = 200): android.graphics.Bitmap? = grab(waitMs)
 
-    /** 取一张很小的样（系统会缩好），看画面出来没有；还没有画面时返回 null */
-    suspend fun sample(): IntArray? = grab(500, 24)?.let { b -> IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height); b.recycle() } }
+    /** 取一张很小的样（系统会缩好），看画面出来没有；画面还没送到是 NOT_YET，手机取不了样是 null */
+    suspend fun sample(): IntArray? = grab(500, 24).let { b -> if (b == null) (if (grabBroken) null else SceneStart.NOT_YET) else IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height); b.recycle() } }
+
+    /** 上一次没拍到，是手机拍不了（不是画面还没来、也不是等超时） */
+    private var grabBroken = false
 
     /** side = 0 按原大小拍 */
     private suspend fun grab(waitMs: Long, side: Int = 0): android.graphics.Bitmap? = kotlinx.coroutines.withTimeoutOrNull(waitMs) {
         kotlinx.coroutines.suspendCancellableCoroutine { k ->
+            grabBroken = false
             fun done(b: android.graphics.Bitmap?) { if (k.isActive) k.resumeWith(Result.success(b)) }
             val sv = player?.frameLayout?.let(::surface)
             if (sv == null || sv.width <= 0 || sv.height <= 0 || !sv.holder.surface.isValid) { done(null); return@suspendCancellableCoroutine }
@@ -159,9 +163,10 @@ object UnityHost {
                 val bmp = android.graphics.Bitmap.createBitmap(if (side > 0) side else sv.width, if (side > 0) side else sv.height, android.graphics.Bitmap.Config.ARGB_8888)
                 android.view.PixelCopy.request(sv, bmp, { r ->
                     bmp.setHasAlpha(false)   // Unity 画面里的透明度没有意义，当成不透明的画
+                    grabBroken = r != android.view.PixelCopy.SUCCESS && r != android.view.PixelCopy.ERROR_SOURCE_NO_DATA && r != android.view.PixelCopy.ERROR_TIMEOUT
                     done(if (r == android.view.PixelCopy.SUCCESS) bmp else null)
                 }, main)
-            }.onFailure { done(null) }
+            }.onFailure { grabBroken = true; done(null) }
         }
     }
 

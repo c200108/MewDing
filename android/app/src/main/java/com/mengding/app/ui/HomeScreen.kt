@@ -812,15 +812,38 @@ fun UnityStage(modifier: Modifier) {
     }
     // Unity 画面是独立的 SurfaceView：刚挂上时第一帧还没画出来会是黑的，先用房间底色盖住，画出来后再揭开
     var cover by remember { mutableStateOf(true) }
-    LaunchedEffect(UnityHost.ready) { if (UnityHost.ready) { com.mengding.app.unity.SceneStart.awaitPicture { UnityHost.sample() }; cover = false; start.shown = true } }
+    // 等得太久就给一句话和「重新加载」（把画面摘下来重新挂上），画面来了照样自己揭开。退到后台画面会被系统收走，回来重新盖上、重新等
+    var slow by remember { mutableStateOf(false) }
+    var round by remember { mutableStateOf(0) }
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(go, round) {
+        if (!go) return@LaunchedEffect
+        var least = 350L
+        life.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            val hint = launch { delay(start.SLOW); slow = true }
+            try {
+                snapshotFlow { UnityHost.ready }.first { it }
+                start.awaitPicture(least) { UnityHost.sample() }
+                hint.cancel(); least = 0; cover = false; slow = false; start.shown = true
+                kotlinx.coroutines.awaitCancellation()
+            } finally { cover = true; slow = false }
+        }
+    }
     Box(modifier) {
         // 包一层自己的容器：视口在相框和全屏之间搬家时，旧容器释放只会摘自己身上的画面
-        if (go) AndroidView(
-            factory = { c -> PinchFrame(c).also { it.addView(UnityHost.view(c), android.widget.FrameLayout.LayoutParams(-1, -1)) } },
-            modifier = Modifier.fillMaxSize(),
-            onRelease = { UnityHost.detach(it) },
-        )
-        if (cover) Box(Modifier.fillMaxSize().background(Color(0xFFBFDDF2)))
+        if (go) androidx.compose.runtime.key(round) {
+            AndroidView(
+                factory = { c -> PinchFrame(c).also { it.addView(UnityHost.view(c), android.widget.FrameLayout.LayoutParams(-1, -1)) } },
+                modifier = Modifier.fillMaxSize(),
+                onRelease = { UnityHost.detach(it) },
+            )
+        }
+        if (cover) Box(Modifier.fillMaxSize().background(Color(0xFFBFDDF2)), contentAlignment = Alignment.Center) {
+            if (slow) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("场景加载得有点慢，再等等"), Modifier.stagePlate(10.dp).padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 13.sp, color = plateInk())
+                Text(tr("重新加载"), Modifier.stagePlate(12.dp, accent = true).clickable { round++ }.padding(horizontal = 16.dp, vertical = 9.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = plateInk())
+            }
+        }
         // 换场景的画面（定住、铃铛、猫头波纹）、传送扣萌点提示
         TravelOverlay(Modifier.fillMaxSize())
         TravelNotice(Modifier.fillMaxSize())

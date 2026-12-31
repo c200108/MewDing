@@ -43,15 +43,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
@@ -61,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.mengding.app.logic.MapNames
+import com.mengding.app.logic.MapPlace
 import com.mengding.app.unity.DioramaPack
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,9 +88,11 @@ import kotlin.math.roundToInt
 /**
  * 世界地图上的一个地标（坐标是地图格子，原点左上）。x、y 是这个地方的中心（飞过去时对准它），labelX、labelY 是名牌上沿的中点。
  * scene = 能去的地标对应的 HD-2D 场景 id（rikatown → 小镇 RikaTown，pineforest → 松果林地）；不能去的为空
+ * nearLabelY：放大到写建筑名字时名牌挪到哪；viewX、viewY、viewSpan：打开时对准哪、横着至少看得到多少格（0 = 照平时的近景）
  */
 data class WorldLandmark(val id: String, val kind: String, val name: String, val x: Float, val y: Float, val playable: Boolean, val scene: String = "",
-                         val labelX: Float = x, val labelY: Float = y) {
+                         val labelX: Float = x, val labelY: Float = y, val nearLabelY: Float = labelY,
+                         val viewX: Float = x, val viewY: Float = y, val viewSpan: Float = 0f) {
     /** Unity 里的场景 id（landmarks.json 里小镇写的是小写 rikatown） */
     val unityScene: String get() = if (scene.equals("rikatown", ignoreCase = true)) "RikaTown" else scene
     /** 现在是不是在这里（在屋子里的，算在屋子所在的大地图） */
@@ -146,7 +159,7 @@ data class MapView(val scale: Float, val offset: Offset) {
 }
 
 /** 解好的地图：画面、缩小一半的画面（看全图时用，不闪）、地标、留给以后新场景的空位、名牌用的像素字体 */
-private class WorldArt(val image: ImageBitmap, val half: ImageBitmap, val size: IntSize, val marks: List<WorldLandmark>, val slots: List<Offset>, val font: FontFamily?)
+private class WorldArt(val image: ImageBitmap, val half: ImageBitmap, val size: IntSize, val marks: List<WorldLandmark>, val places: List<MapPlace>, val slots: List<Offset>, val font: FontFamily?)
 
 private fun loadWorld(ctx: Context): WorldArt {
     DioramaPack.ensure(ctx.applicationContext, DioramaPack.WORLD)
@@ -158,8 +171,14 @@ private fun loadWorld(ctx: Context): WorldArt {
     val marks = (0 until arr.length()).map { i ->
         val o = arr.getJSONObject(i)
         val x = o.getDouble("x").toFloat(); val y = o.getDouble("y").toFloat()
+        fun f(k: String, or: Float) = o.optDouble(k, or.toDouble()).toFloat()
         WorldLandmark(o.getString("id"), o.getString("kind"), tr(o.getString("name")), x, y, o.optBoolean("playable"),
-            if (o.isNull("scene")) "" else o.optString("scene"), o.optDouble("labelX", x.toDouble()).toFloat(), o.optDouble("labelY", y.toDouble()).toFloat())
+            if (o.isNull("scene")) "" else o.optString("scene"), f("labelX", x), f("labelY", y), f("nearLabelY", f("labelY", y)), f("viewX", x), f("viewY", y), f("viewSpan", 0f))
+    }
+    val pl = json.optJSONArray("places")
+    val places = (0 until (pl?.length() ?: 0)).map { i ->
+        val o = pl!!.getJSONObject(i)
+        MapPlace(o.getString("area"), tr(o.getString("name")), o.getDouble("x").toFloat(), o.getDouble("y").toFloat(), o.optString("kind") == "building", o.optDouble("w", .0).toFloat(), o.optDouble("h", .0).toFloat())
     }
     val sl = json.getJSONArray("slots")
     val slots = (0 until sl.length()).map { i -> sl.getJSONObject(i).let { Offset(it.getDouble("x").toFloat(), it.getDouble("y").toFloat()) } }
@@ -168,7 +187,7 @@ private fun loadWorld(ctx: Context): WorldArt {
     // 小的那张从大的缩出来，不再解码第二遍
     val half = if (full.width < w) full else runCatching { android.graphics.Bitmap.createScaledBitmap(full, w / 2, h / 2, true) }.getOrDefault(full)
     val font = File(dir, "label.ttf").takeIf { it.exists() }?.let { f -> runCatching { FontFamily(Typeface.createFromFile(f)) }.getOrNull() }
-    return WorldArt(full.asImageBitmap(), half.asImageBitmap(), IntSize(w, h), marks, slots, font)
+    return WorldArt(full.asImageBitmap(), half.asImageBitmap(), IntSize(w, h), marks, places, slots, font)
 }
 
 private val SEA = Color(0xFF4088AF)          // 地图四边渐隐成的海色，地图外面接着是它
@@ -179,6 +198,7 @@ private val PAPER = Color(0xFFFAF3E2)
 /**
  * 世界地图（HD-2D 首页左下角的「地图」）：代码画的像素世界，打在 assets/hd2d/worldmap.pak 里（map.img（WebP）+ landmarks.json + label.ttf），
  * 第一次打开时解到私有目录。打开先对准宠物所在的地方；双指缩放、拖动、双击放大；底下一排地名点了就飞过去看，右上「看全图」。
+ * 放大到一定程度就写出每栋建筑的名字，挤不下的是小金点，点名字或小点飞近看。
  * 点地图上能去的地标就传送，已经在那里就关地图；没开放的地标和留给以后的空位先「敬请期待」。
  */
 @Composable
@@ -314,24 +334,40 @@ private fun MapCanvas(art: WorldArt, current: String, look: Look?, onPick: (Worl
     val fly = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
     fun near() = MapView.nearScale(density.density, viewSize, mapSize)
+    fun fill() = max(viewSize.width / mapSize.width.toFloat(), viewSize.height / mapSize.height.toFloat())
+    fun focus(m: WorldLandmark) = MapView.at(viewSize, mapSize, Offset(m.viewX, m.viewY), MapNames.openScale(viewSize.width, m.viewSpan, near(), fill()), bottom)
     fun zoomed(p: Offset, pan: Offset, zoom: Float) {
         scope.launch { fly.stop() }
         view = view?.transform(p, pan, zoom, MapView.wholeScale(viewSize, mapSize, bottom), max(near(), density.density * 5f), viewSize, mapSize, bottom)
     }
-    LaunchedEffect(look) {
-        val from = view ?: return@LaunchedEffect
-        val to = when (val id = (look ?: return@LaunchedEffect).id) {
-            null -> MapView.at(viewSize, mapSize, Offset(mapSize.width / 2f, mapSize.height / 2f), MapView.wholeScale(viewSize, mapSize, bottom), bottom)
-            else -> art.marks.first { it.id == id }.let { MapView.at(viewSize, mapSize, Offset(it.x, it.y), near(), bottom) }
-        }
+    suspend fun flyTo(to: MapView) {
+        val from = view ?: return
         fly.snapTo(0f)
         fly.animateTo(1f, tween(750, easing = FastOutSlowInEasing)) { view = MapView.between(from, to, value, viewSize, mapSize, bottom) }
     }
+    LaunchedEffect(look) {
+        flyTo(when (val id = (look ?: return@LaunchedEffect).id) {
+            null -> MapView.at(viewSize, mapSize, Offset(mapSize.width / 2f, mapSize.height / 2f), MapView.wholeScale(viewSize, mapSize, bottom), bottom)
+            else -> focus(art.marks.first { it.id == id })
+        })
+    }
+    // 建筑名字：每帧现摆，点哪个字、哪个小点记在 taps 里
+    val ruler = rememberTextMeasurer(64)
+    val nameStyle = appText(TextStyle(fontSize = 14.sp, fontFamily = art.font))
+    val titleStyle = appText(TextStyle(fontSize = 16.sp, fontFamily = art.font))
+    val words = remember(art, density, nameStyle) {
+        art.places.map { ruler.measure(it.name, nameStyle, maxLines = 1, softWrap = false) }
+    }
+    val titles = remember(art, density, current, titleStyle) {
+        art.marks.map { m -> ruler.measure(if (m.isHere(current)) tr("{0} · 你在这里", m.name) else m.name, titleStyle, maxLines = 1, softWrap = false).size }
+    }
+    val taps = remember { mutableListOf<Pair<MapNames.Box, MapPlace>>() }
+    fun close(v: MapView) = v.scale >= MapNames.SHOW_DP * density.density
     Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged { sz ->
         val old = view
         val mid = old?.toMap(Offset(viewSize.width / 2f, viewSize.height / 2f))
         viewSize = sz
-        view = if (old == null || mid == null) MapView.at(sz, mapSize, here?.let { Offset(it.x, it.y) } ?: Offset(mapSize.width / 2f, mapSize.height / 2f), near(), bottom)
+        view = if (old == null || mid == null) here?.let { focus(it) } ?: MapView.at(sz, mapSize, Offset(mapSize.width / 2f, mapSize.height / 2f), near(), bottom)
             else MapView.at(sz, mapSize, mid, max(old.scale, MapView.wholeScale(sz, mapSize, bottom)), bottom)       // 转屏：还看着原来的地方
     }.pointerInput(art) {
         detectTransformGestures { centroid, pan, zoom, _ -> zoomed(centroid, pan, zoom) }
@@ -339,7 +375,11 @@ private fun MapCanvas(art: WorldArt, current: String, look: Look?, onPick: (Worl
         detectTapGestures(onDoubleTap = { zoomed(it, Offset.Zero, 2f) }) { p ->
             val v = view ?: return@detectTapGestures
             val r = with(density) { 30.dp.toPx() }
-            val m = MapView.hit(art.marks, v, p, r)
+            if (close(v)) taps.firstOrNull { it.first.has(p.x, p.y) }?.let { (_, place) ->
+                scope.launch { flyTo(MapView.at(viewSize, mapSize, Offset(place.x, place.y - place.h / 2), max(v.scale, max(near(), (density.density * 3f).roundToInt().toFloat())), bottom)) }
+                return@detectTapGestures
+            }
+            val m = MapView.hit(if (close(v)) art.marks.map { it.copy(labelY = it.nearLabelY) } else art.marks, v, p, r)
             if (m == null) { if (art.slots.any { (v.toScreen(it) - p).getDistance() <= r }) onSlot() }
             else if (m.playable && m.unityScene.isNotEmpty()) onPick(m) else onSoon(m)
         }
@@ -349,6 +389,15 @@ private fun MapCanvas(art: WorldArt, current: String, look: Look?, onPick: (Worl
             val w = (mapSize.width * v.scale).roundToInt(); val h = (mapSize.height * v.scale).roundToInt()
             drawImage(if (v.scale < .7f) art.half else art.image, dstOffset = IntOffset(v.offset.x.roundToInt(), v.offset.y.roundToInt()), dstSize = IntSize(w, h),
                 filterQuality = if (v.scale >= 2f) FilterQuality.None else FilterQuality.Medium)       // 放大时像素边要整齐，缩小时要平滑
+            taps.clear()
+            if (close(v)) {
+                val plates = art.marks.mapIndexed { i, m ->
+                    val c = v.toScreen(Offset(m.labelX, m.nearLabelY)); val pw = titles[i].width + 22.dp.toPx(); val top = c.y + 5.dp.toPx()
+                    val left = MapView.plateLeft(c.x, pw.roundToInt(), viewSize.width, 8.dp.toPx())
+                    MapNames.Box(left, top, left + pw, top + titles[i].height + 14.dp.toPx())
+                }
+                drawNames(art.places, words, v, plates, taps)
+            }
         }
         // 名牌：大小不跟着地图缩放；整张图都在屏幕里时小一号，免得挤在一起
         // 还没算好看哪里（第一帧）就先不放，不然会在错的地方闪一下
@@ -361,12 +410,40 @@ private fun MapCanvas(art: WorldArt, current: String, look: Look?, onPick: (Worl
             Text(if (on && !far) tr("{0} · 你在这里", m.name) else m.name,
                 Modifier.layout { it, _ ->
                     val p = it.measure(Constraints())
-                    val c = (view ?: MapView(1f, Offset.Zero)).toScreen(Offset(m.labelX, m.labelY))
+                    val c = (view ?: MapView(1f, Offset.Zero)).let { it.toScreen(Offset(m.labelX, if (close(it)) m.nearLabelY else m.labelY)) }
                     layout(0, 0) { p.place(MapView.plateLeft(c.x, p.width, viewSize.width, 8.dp.toPx()).roundToInt(), c.y.roundToInt() + 5.dp.roundToPx()) }
                 }.background(Color(0xFF2C2436)).padding(1.5.dp).background(if (m.playable) GOLD else Color(0xFF96807A)).padding(1.5.dp)
                     .background(if (on) GOLD else if (m.playable) PLATE else PAPER).padding(horizontal = if (small) 4.dp else 8.dp, vertical = if (small) 1.dp else 4.dp),
                 color = if (on) Color(0xFF2A2233) else if (m.playable) Color(0xFFFFF6E0) else Color(0xFF4A3C4A),
                 fontSize = if (!small) 16.sp else if (m.name.length > 8) 10.sp else 11.sp, fontFamily = art.font, maxLines = 1, softWrap = false)
         }
+    }
+}
+
+private val INK = Color(0xFF2C2436)
+
+/** 画建筑名字：描了深色边的字，不加框；房子是米白字，一片田、广场是浅绿字；挤不下的画小金点 */
+private fun DrawScope.drawNames(places: List<MapPlace>, words: List<TextLayoutResult>, v: MapView, plates: List<MapNames.Box>, taps: MutableList<Pair<MapNames.Box, MapPlace>>) {
+    val u = 1.dp.toPx(); val px = u.roundToInt().coerceAtLeast(1).toFloat()
+    val seen = places.indices.filter { i -> v.toScreen(Offset(places[i].x, places[i].y)).let { it.x > -60 * u && it.x < size.width + 60 * u && it.y > -40 * u && it.y < size.height + 70 * u } }
+    val at = seen.map { v.toScreen(Offset(places[it].x, places[it].y)) }
+    val spots = MapNames.layout(seen.mapIndexed { k, i ->
+        val p = places[i]; val t = words[i].size
+        MapNames.Item(at[k].x, at[k].y, t.width + 4 * u, t.height.toFloat(), p.building, p.w * v.scale, p.h * v.scale, p.w > 19)
+    }, size.width, 2 * u, plates.map { it.grow(3 * u) })
+    val boxes = spots.filterNotNull() + plates
+    seen.forEachIndexed { k, i ->
+        if (spots[k] != null || !MapNames.dotVisible(at[k].x, at[k].y, boxes)) return@forEachIndexed
+        val c = Offset(at[k].x.roundToInt().toFloat(), at[k].y.roundToInt().toFloat())
+        drawRect(INK, c - Offset(4 * px, 4 * px), Size(8 * px, 8 * px)); drawRect(GOLD, c - Offset(3 * px, 3 * px), Size(6 * px, 6 * px))
+        taps += MapNames.Box(c.x, c.y, c.x, c.y).grow(16 * u) to places[i]
+    }
+    seen.forEachIndexed { k, i ->
+        val b = spots[k] ?: return@forEachIndexed
+        val t = words[i]; val o = Offset((b.l + 2 * u).roundToInt().toFloat(), b.t.roundToInt().toFloat())
+        drawText(t, INK, o, drawStyle = Stroke(2.2f * u, miter = 2f, join = StrokeJoin.Miter))
+        drawText(t, INK.copy(alpha = .55f), o + Offset(u, 1.6f * u), drawStyle = Fill)
+        drawText(t, if (places[i].building) Color(0xFFFFF6E0) else Color(0xFFD6EEBC), o, drawStyle = Fill)
+        taps.add(0, b.grow(4 * u) to places[i])
     }
 }

@@ -233,6 +233,7 @@ Plans may change with feedback, and we do not commit to dates.
 
 Select a version to open its release page. Release notes are in Chinese.
 
+- **[1.4.2](https://github.com/c200108/MewDing/releases/tag/v1.4.2)** (2026-12-31): Building names on the world map, a pet that fits the size of the town, and a closer view of the home scene.
 - **[1.4.1](https://github.com/c200108/MewDing/releases/tag/v1.4.1)** (2026-12-31): MewDing Town rebuilt, animals that move around on their own, and four new welcome screens.
 - **[1.4.0](https://github.com/c200108/MewDing/releases/tag/v1.4.0)** (2026-12-31): Temperature, notes, statistics and PDF export for period tracking, scene photos kept in the memory album, and a redrawn joystick.
 - **[1.3.2](https://github.com/c200108/MewDing/releases/tag/v1.3.2)** (2026-12-30): Rearrangeable home components, doodles in notes, welcome screens, a new desktop pet wheel, and real recordings for bedtime sounds.

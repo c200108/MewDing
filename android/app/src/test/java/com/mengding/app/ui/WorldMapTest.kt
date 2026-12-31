@@ -126,6 +126,39 @@ class WorldMapTest {
         assertTrue(entry("label.ttf").size in 5_000..60_000)
     }
 
+    /** 字库里有哪些字：读 cmap 里的格式 4 */
+    private fun glyphs(b: ByteArray): Set<Int> {
+        fun u16(i: Int) = (b[i].toInt() and 0xFF shl 8) or (b[i + 1].toInt() and 0xFF)
+        fun u32(i: Int) = (u16(i) shl 16) or u16(i + 2)
+        val cmap = (0 until u16(4)).map { 12 + it * 16 }.first { String(b, it, 4, Charsets.US_ASCII) == "cmap" }.let { u32(it + 8) }
+        val t = (0 until u16(cmap + 2)).map { cmap + u32(cmap + 4 + it * 8 + 4) }.first { u16(it) == 4 }
+        val n = u16(t + 6) / 2; val end = t + 14; val start = end + n * 2 + 2; val delta = start + n * 2; val range = delta + n * 2
+        return (0 until n).flatMap { s ->
+            (u16(start + s * 2)..u16(end + s * 2)).filter { c ->
+                val r = u16(range + s * 2)
+                c != 0xFFFF && (if (r == 0) (c + u16(delta + s * 2)) and 0xFFFF else u16(range + s * 2 + r + (c - u16(start + s * 2)) * 2)) != 0
+            }
+        }.toSet()
+    }
+
+    /** 建筑名字：能进的屋子都标了，不重名，都在自己那片地方附近；字库里每个字都有（没有的会变成方框） */
+    @Test fun placeNames() {
+        val o = Json.parseToJsonElement(String(entry("landmarks.json"), Charsets.UTF_8)).jsonObject
+        val marks = pack().first.associateBy { it.id }
+        val ps = o["places"]!!.jsonArray.map { it.jsonObject }
+        val names = ps.map { it["name"]!!.jsonPrimitive.content }
+        assertEquals(names.size, names.toSet().size)
+        for (n in listOf("农场", "谷仓", "农舍")) assertTrue(n, n in names)
+        val rooms = com.mengding.app.logic.Places.ALL.values.filter { !it.outdoor && it.id != "captain" }.map { it.title }       // 船长室在大帆船里
+        assertEquals(emptyList<String>(), rooms.filter { it !in names })
+        ps.forEach { p ->
+            val m = marks[p["area"]!!.jsonPrimitive.content]!!
+            assertTrue("$p", m.playable && kotlin.math.hypot(p["x"]!!.jsonPrimitive.float - m.x, p["y"]!!.jsonPrimitive.float - m.y) < 300f)
+        }
+        val font = glyphs(entry("label.ttf"))
+        (names + marks.values.map { it.name } + "你在这里").forEach { n -> assertEquals(n, "", n.filter { it.code !in font }) }
+    }
+
     /** 名牌伸出屏幕左右边就挪回来；地方本身不在屏幕里的不管 */
     @Test fun plateStaysOnScreen() {
         assertEquals(440f, MapView.plateLeft(540f, 200, 1080, 20f), .01f)

@@ -66,14 +66,25 @@ class SceneStartTest {
 
     @Test fun coverWaitsForPicture() = runBlocking {
         var n = 0
-        withTimeout(2000) { SceneStart.awaitPicture(least = 1, most = 60_000, every = 1) { n++; when { n < 3 -> null; n < 6 -> px(9, 0, 0); else -> px(9, 9, -1) } } }
+        withTimeout(2000) { SceneStart.awaitPicture(least = 1, every = 1) { n++; when { n < 3 -> SceneStart.NOT_YET; n < 6 -> px(9, 0, 0); else -> px(9, 9, -1) } } }
         assertEquals(6, n)
     }
 
-    @Test fun coverLiftsAnywayInTheEnd() = runBlocking {
-        withTimeout(2000) { SceneStart.awaitPicture(least = 1, most = 50, every = 5) { px(9, 0, 0) } }
-        withTimeout(2000) { SceneStart.awaitPicture(least = 1, most = 60_000) { error("取不到") } }
-        assertTrue(SceneStart.COVER in 2000..8000)
+    /** 画面来得再晚也不露黑底；很暗的画面等一会儿也认 */
+    @Test fun coverNeverLiftsOnBlack() = runBlocking {
+        val black = launch { SceneStart.awaitPicture(least = 1, every = 1, eager = 5) { px(9, 0, 0) } }
+        val none = launch { SceneStart.awaitPicture(least = 1, every = 1, eager = 5) { SceneStart.NOT_YET } }
+        delay(200)
+        assertTrue("一直是黑的就不揭开", black.isActive); assertTrue("一直没画面就不揭开", none.isActive)
+        black.cancelAndJoin(); none.cancelAndJoin()
+        withTimeout(2000) { SceneStart.awaitPicture(least = 1, every = 1, eager = 5) { px(9, 9, 0xFF060504.toInt()) } }
+    }
+
+    /** 手机取不了样：没法判断，过一会儿照旧揭开，别一直盖着好好的画面 */
+    @Test fun coverLiftsWhenSamplingIsImpossible() = runBlocking {
+        withTimeout(2000) { SceneStart.awaitPicture(least = 1, every = 1, eager = 20) { null } }
+        withTimeout(2000) { SceneStart.awaitPicture(least = 1, every = 1, eager = 20) { error("取不到") } }
+        assertTrue(SceneStart.SLOW in 30_000..60_000)
     }
 
     @Test fun alreadyStartedDoesNotWait() = runBlocking {

@@ -36,20 +36,32 @@ object SceneStart {
         catch (_: Exception) {}                        // 信号本身出错：不等了，照常启动
     }
 
-    /** 场景就绪后最多再等这么久就揭开底色 */
-    const val COVER = 5000L
+    /** 等画面等了这么久还没来：在底色上写一句，给个「重新加载」。照样接着等，画面来了自己揭开 */
+    const val SLOW = 45_000L
+
+    /** 头 5 秒看得勤；一直取不到样（不是黑，是手机不让取）也只等这么久 */
+    const val EAGER = 5000L
+
+    /** 取样时画面还没送到屏幕上 */
+    val NOT_YET = IntArray(0)
 
     /**
-     * 什么时候揭开盖在场景上的底色：先等 [least]，再等到取的小样里真有画面，最多等 [most]。
-     * 就绪只说明 Unity 那边画好了；切走又切回时画面是新挂的，第一帧送到之前是黑的。peek 返回小样，取不到返回 null
+     * 等到能揭开盖在场景上的底色：先等 [least]，再等到取的小样里真有画面。没有画面就一直等，不露黑底；离开首页时由外面取消。
+     * 就绪只说明 Unity 那一帧算完了，手机忙的时候要过好几秒才送到屏幕上；切走又切回时画面是新挂的，第一帧送到之前也是黑的。
+     * peek 返回小样，画面没到返回 [NOT_YET]，手机取不了样返回 null。5 秒后看得慢一些、也不那么挑：没画过的是纯黑，很暗的画面不是
      */
-    suspend fun awaitPicture(least: Long = 350, most: Long = COVER, every: Long = 80, peek: suspend () -> IntArray?) {
+    suspend fun awaitPicture(least: Long = 350, every: Long = 80, eager: Long = EAGER, peek: suspend () -> IntArray?) {
         delay(least)
-        try { withTimeoutOrNull(most) { while (!painted(peek())) delay(every) } }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) {}
+        var waited = 0L; var blind = 0L
+        while (true) {
+            val late = waited >= eager
+            val gap = if (late) every * 5 else every
+            val px = try { peek() } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            if (px == null) { blind += gap; if (blind >= eager) return } else { blind = 0; if (painted(px, if (late) 3 else 12)) return }
+            delay(gap); waited += gap
+        }
     }
 
     /** 小样里有没有画面。没画过的是纯黑；夜里的场景再暗，总有几处灯光、月光比这亮 */
-    fun painted(px: IntArray?): Boolean = px != null && px.count { maxOf(it shr 16 and 255, it shr 8 and 255, it and 255) > 12 } * 50 >= px.size.coerceAtLeast(1)
+    fun painted(px: IntArray?, dark: Int = 12): Boolean = px != null && px.count { maxOf(it shr 16 and 255, it shr 8 and 255, it and 255) > dark } * 50 >= px.size.coerceAtLeast(1)
 }
