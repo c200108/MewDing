@@ -306,12 +306,15 @@ class FloatingPet(private val ctx: Context) {
         /** 上次有人碰它是什么时候（开机时长） */
         private var touchedAt = SystemClock.elapsedRealtime()
 
-        /** 自己出来办完事，过 20 秒就躲回去，不用再等满几分钟 */
-        fun hideSoon() { if (autoHid) touchedAt = PetHide.soon(SystemClock.elapsedRealtime(), Store.cfg.settings.petHideMin) }
+        /** 自己出来办完事，最多过 20 秒就躲回去 */
+        fun hideSoon() { if (autoHid) touchedAt = PetHide.soon(SystemClock.elapsedRealtime(), PetHide.secs(Store.cfg.settings)) }
 
         private fun maybeHide() {
+            val now = SystemClock.elapsedRealtime(); val sec = PetHide.secs(Store.cfg.settings)
             val busy = menu || dragging || peek != 0 || moveTask != null || localAction != null || bubble.showing || walking()
-            if (PetHide.due(SystemClock.elapsedRealtime(), touchedAt, Store.cfg.settings.petHideMin, busy)) hideAtEdge(auto = true)
+            // 转盘开着、正拖着时不计时，收了再从头数；说完话、走完路至少再留 3 秒
+            if (menu || dragging) touchedAt = now else if (busy && peek == 0) touchedAt = PetHide.hold(now, touchedAt, sec)
+            if (PetHide.due(now, touchedAt, sec, busy)) hideAtEdge(auto = true)
         }
 
         private var moveTask: Runnable? = null
@@ -375,7 +378,7 @@ class FloatingPet(private val ctx: Context) {
                 maybeHide()
                 // 走路时很快就接着跑；不走路就隔一会儿看一眼
                 h.postDelayed(this, when {
-                    !walking() -> 2_000L
+                    !walking() -> if (peek == 0) PetHide.every(PetHide.secs(Store.cfg.settings)) else 2_000L
                     mode == "edges" -> 1_500L
                     else -> (3_000..6_000).random().toLong()
                 })

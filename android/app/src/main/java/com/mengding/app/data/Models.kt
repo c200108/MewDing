@@ -101,8 +101,10 @@ data class Settings(
     val petRandomMove: Boolean = false,
     /** 随机动一动的间隔（分钟），用户自己选 */
     val petRandomEveryMin: Int = 10,
-    /** 桌面宠物多少分钟没人碰就自己躲到屏幕边上；0 = 不躲 */
-    val petHideMin: Int = 3,
+    /** 旧版存的：桌面宠物多少分钟没人碰就自己躲到屏幕边上；0 = 不躲。-1 = 没存过。只用来换算，见 PetHide.secs */
+    val petHideMin: Int = -1,
+    /** 同上，按秒存；-1 = 还没在新版里选过 */
+    val petHideSec: Int = -1,
     /** 小游戏的音效和背景音乐 */
     val gameSound: Boolean = true,
     /** 首页 HD-2D 小镇的背景音乐（场景右下角小喇叭开关） */

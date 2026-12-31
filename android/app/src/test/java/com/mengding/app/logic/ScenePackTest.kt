@@ -28,7 +28,7 @@ class ScenePackTest {
     private var free = Long.MAX_VALUE / 2
 
     private fun zipOf(vararg f: Pair<String, Int>) = ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z -> f.forEach { (n, s) -> z.putNextEntry(ZipEntry(n)); z.write(kotlin.random.Random(s).nextBytes(s)); z.closeEntry() } } }.toByteArray()
-    private fun files(data: ByteArray = zip, hash: String = sha, count: Int = 2) = PackFiles(root, data.size.toLong(), hash, count) { free }
+    private fun files(data: ByteArray = zip, hash: String = sha, count: Int = 2) = PackFiles(root, data.size.toLong(), hash, count, "test.zip") { free }
     private fun url(p: String) = "http://127.0.0.1:${server.localPort}/$p"
 
     @Before fun up() {
@@ -128,6 +128,57 @@ class ScenePackTest {
         assertTrue(ScenePack.shouldAsk(home3d = true, ready = false, asked = 0))
         assertFalse(ScenePack.shouldAsk(true, true, 0)); assertFalse(ScenePack.shouldAsk(false, false, 0)); assertFalse(ScenePack.shouldAsk(true, false, ScenePackInfo.VERSION))
     }
+    // ---------- 测试包自带的资源包 ----------
+
+    private val newZip = zipOf("a.bytes" to 310_000, "tex.bytes" to 200_000)
+    private fun newer() = files(newZip, MessageDigest.getInstance("SHA-256").digest(newZip).joinToString("") { "%02x".format(it) })
+    private fun oldInstalled() = files().also { f -> f.installFrom { zip.inputStream() }; assertTrue(f.installed) }
+
+    @Test fun 带了用带的校验值_没带用公开的() {
+        val own = PackSpec("MewDing-scene3d-2.zip", 5, "abc", 35)
+        assertEquals(own, PackSpec.pick(own)); assertEquals(PackSpec.PUBLIC, PackSpec.pick(PackSpec("", 0, "", 0)))
+        assertEquals(ScenePackInfo.SHA256, PackSpec.PUBLIC.sha); assertEquals(ScenePackInfo.SIZE, PackSpec.PUBLIC.size)
+    }
+    @Test fun 只给用着立体场景又没装好的自动装() {
+        assertTrue(ScenePack.autoInstall(bundled = true, installed = false, home3d = true, supported = true))
+        assertFalse(ScenePack.autoInstall(false, false, true, true)); assertFalse(ScenePack.autoInstall(true, true, true, true))
+        assertFalse(ScenePack.autoInstall(true, false, false, true)); assertFalse(ScenePack.autoInstall(true, false, true, false))
+    }
+    @Test fun 旧的换成新的_装好才清掉旧的() {
+        val old = oldInstalled(); val new = newer()
+        new.tidy(keepOld = true); assertTrue(old.installed)
+        new.installFrom { assertTrue(old.installed); newZip.inputStream() }; assertTrue(new.installed); assertTrue(old.installed)
+        new.tidy(); assertFalse(old.installed); assertEquals(listOf(new.home.name), root.list()!!.toList())
+    }
+    @Test fun 换回正式包_清掉带的那份再走下载() {
+        val new = newer().also { it.installFrom { newZip.inputStream() } }; val public = files()
+        public.tidy(); assertFalse(new.installed); assertFalse(public.installed); assertTrue(root.list()!!.isEmpty())
+        public.download(listOf(url("ok")), { false }) { _, _ -> }; public.install(public.part); assertTrue(public.installed)
+    }
+    /** 装新的出错以后：新的不算装好，旧的还在，不留半截文件；重启清理也不动旧的 */
+    private fun keepsOld(why: ScenePack.Why, f: PackFiles, old: PackFiles, open: () -> java.io.InputStream) {
+        assertEquals(why, (ScenePack.outcome({ false }) { f.installFrom(open) } as ScenePack.State.Failed).why)
+        assertFalse(f.installed); assertTrue(old.installed); assertEquals(listOf(old.home.name), root.list()!!.toList())
+        f.tidy(keepOld = true); assertTrue(old.installed)
+    }
+    @Test fun 带的包内容不对_旧的还在() = keepsOld(ScenePack.Why.DAMAGED, newer(), oldInstalled()) { ByteArray(newZip.size).inputStream() }
+    @Test fun 空间不够_旧的还在() { val old = oldInstalled(); free = 1_000_000; keepsOld(ScenePack.Why.SPACE, newer(), old) { newZip.inputStream() } }
+    @Test fun 抄到一半断了_旧的还在() = keepsOld(ScenePack.Why.SAVE, newer(), oldInstalled()) {
+        object : java.io.FilterInputStream(newZip.inputStream()) {
+            var n = 0
+            override fun read(b: ByteArray, off: Int, len: Int): Int { if (n++ > 1) throw java.io.IOException("断了"); return super.read(b, off, minOf(len, 1000)) }
+        }
+    }
+    @Test fun 解到一半出错_旧的还在() {
+        // 校验值对、但里面少一个文件：解完才发现数目不对
+        val sha = MessageDigest.getInstance("SHA-256").digest(newZip).joinToString("") { "%02x".format(it) }
+        keepsOld(ScenePack.Why.SAVE, files(newZip, sha, 3), oldInstalled()) { newZip.inputStream() }
+    }
+    @Test fun 装失败了再试能装上() {
+        val old = oldInstalled(); val new = newer(); keepsOld(ScenePack.Why.DAMAGED, new, old) { ByteArray(3).inputStream() }
+        new.installFrom { newZip.inputStream() }; new.tidy(); assertTrue(new.installed); assertFalse(old.installed)
+    }
+
     @Test fun 出错变成提示_不往外抛() {
         val f = files()
         assertEquals(ScenePack.Why.NOT_PUBLISHED, (ScenePack.outcome({ false }) { f.download(listOf(url("none")), { false }) { _, _ -> } } as ScenePack.State.Failed).why)

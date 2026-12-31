@@ -1,4 +1,6 @@
+import java.security.MessageDigest
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
@@ -6,6 +8,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
+
+// 测试包自带立体场景：-PscenePack=<zip 的完整路径>。装上就用这份，不用下载；不带这个参数就和以前一样去下载（见 logic/ScenePack.kt）
+val scenePack = project.findProperty("scenePack")?.toString()?.takeIf { it.isNotBlank() }?.let { File(it) }
 
 // 正式签名：android/keystore.properties（不要外传，丢了以后的新版就装不上旧版之上）
 val keystoreProps = Properties().apply {
@@ -15,7 +20,7 @@ val keystoreProps = Properties().apply {
 
 android {
     // 音效、背景音乐要用 openFd 直接读，不能压缩
-    androidResources { noCompress += listOf("wav", "ogg", "mp3", "pak") }   // pak：HD-2D 资源包，里面已经是 WebP / PNG，不再压
+    androidResources { noCompress += listOf("wav", "ogg", "mp3", "pak", "pack") }   // pak：HD-2D 资源包，里面已经是 WebP / PNG，不再压
     namespace = "com.mengding.app"
     compileSdk = 35
 
@@ -23,8 +28,8 @@ android {
         applicationId = "com.mengding.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 71
-        versionName = "1.4.0"
+        versionCode = 72
+        versionName = "1.4.1"
         // 首页 3D 小屋的 Unity 运行库只带 64 位 ARM（真机）；调试包另外带 x86_64 方便电脑模拟器
         ndk { abiFilters += listOf("arm64-v8a") }
         // 开发版 / test 版（4.0.15 起每次都出两个包）：gradlew assembleRelease -PdevTools 出开发版（带开发菜单，只留本机）；
@@ -32,6 +37,16 @@ android {
         // 开发版允许连电脑上的测试下载服务（http），用户包一律只走 HTTPS
         manifestPlaceholders["cleartext"] = if (project.hasProperty("devTools")) "true" else "false"
         buildConfigField("boolean", "DEV_TOOLS", if (project.hasProperty("devTools")) "true" else "false")
+        if (scenePack != null) {
+            if (versionName?.contains("test") != true) throw GradleException("只有测试包能自带场景包：现在的版本名是 $versionName，去掉 -PscenePack 再打")
+            if (!scenePack.isFile) throw GradleException("找不到场景包：$scenePack")
+        }
+        val packSha = scenePack?.let { f -> MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { b -> "%02x".format(b) } } ?: ""
+        val packFiles = scenePack?.let { f -> ZipFile(f).use { z -> z.size() } } ?: 0
+        buildConfigField("String", "SCENE_PACK_NAME", "\"${scenePack?.name ?: ""}\"")
+        buildConfigField("long", "SCENE_PACK_SIZE", "${scenePack?.length() ?: 0}L")
+        buildConfigField("String", "SCENE_PACK_SHA", "\"$packSha\"")
+        buildConfigField("int", "SCENE_PACK_FILES", "$packFiles")
     }
 
     signingConfigs {
@@ -67,6 +82,17 @@ android {
     // Unity 运行库要求安装时解压 .so；场景数据文件不压缩
     packaging { jniLibs { useLegacyPackaging = true } }
     androidResources { noCompress += listOf(".unity3d", ".ress", ".resource", ".obb", ".bundle", ".unityexp") }
+}
+
+/** 把场景包放进安装包的 assets，名字固定叫 scene3d.pack */
+abstract class ScenePackAsset : DefaultTask() {
+    @get:InputFile abstract val zip: RegularFileProperty
+    @get:OutputDirectory abstract val out: DirectoryProperty
+    @TaskAction fun copy() { zip.get().asFile.copyTo(out.get().file("scene3d.pack").asFile, overwrite = true) }
+}
+if (scenePack != null) {
+    val copy = tasks.register<ScenePackAsset>("scenePackAsset") { zip.set(scenePack) }
+    androidComponents { onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(copy, ScenePackAsset::out) } }
 }
 
 dependencies {

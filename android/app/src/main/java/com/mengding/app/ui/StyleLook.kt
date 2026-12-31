@@ -93,6 +93,16 @@ object Welcomes {
             Decal(R.drawable.welcome_comic_tag_zh, R.drawable.welcome_comic_tag_en, Decal.Box(190f, 880f, 700f, 100f), Decal.Box(140f, 850f, 800f, 100f)),
             Motion.STAMP, textTop = 330f, textBottom = 980f, steps = listOf(Step(158f, 2254f, 60f), Step(258f, 2226f, 56f), Step(360f, 2196f, 52f)),
             stepLook = StepLook(60f, .62f, Color(0xFFFAF0D8), .95f), zoom = .035f),
+        Welcome("night", "巷口夜灯", Color(0xFF0D1623), R.drawable.welcome_comic_night,
+            Decal(R.drawable.welcome_comic_night_sign_zh, R.drawable.welcome_comic_night_sign_en, Decal.Box(90f, 330f, 900f, 540f), Decal.Box(20f, 370f, 1040f, 460f)),
+            Decal(R.drawable.welcome_comic_night_tag_zh, R.drawable.welcome_comic_night_tag_en, Decal.Box(190f, 880f, 700f, 100f), Decal.Box(140f, 850f, 800f, 100f)),
+            Motion.STAMP, textTop = 330f, textBottom = 980f, steps = listOf(Step(560f, 2312f, 54f), Step(632f, 2288f, 50f), Step(700f, 2262f, 46f)),
+            stepLook = StepLook(55f, .6f, Color(0xFFB8362E), .9f), zoom = .035f),
+        Welcome("harbor", "海边码头", Color(0xFF6D9C9C), R.drawable.welcome_comic_harbor,
+            Decal(R.drawable.welcome_comic_harbor_sign_zh, R.drawable.welcome_comic_harbor_sign_en, Decal.Box(90f, 330f, 900f, 540f), Decal.Box(20f, 370f, 1040f, 460f)),
+            Decal(R.drawable.welcome_comic_tag_zh, R.drawable.welcome_comic_tag_en, Decal.Box(190f, 880f, 700f, 100f), Decal.Box(140f, 850f, 800f, 100f)),
+            Motion.STAMP, textTop = 330f, textBottom = 980f, steps = listOf(Step(440f, 2262f, 66f), Step(538f, 2206f, 60f), Step(626f, 2152f, 54f)),
+            stepLook = StepLook(50f, .6f, Color(0xFFBE4032), .9f), zoom = .035f),
     )
     private val cream = listOf(
         Welcome("cottage", "桥边小屋", Color(0xFFF5ECDB), R.drawable.welcome_cream_cottage,
@@ -100,6 +110,16 @@ object Welcomes {
             Decal(R.drawable.welcome_cream_tag_zh, R.drawable.welcome_cream_tag_en, Decal.Box(104f, 860f, 640f, 100f), Decal.Box(84f, 800f, 760f, 100f)),
             Motion.BRUSH, textTop = 330f, textBottom = 960f, steps = listOf(Step(509f, 2133f, 52f), Step(592f, 2094f, 47f), Step(700f, 2068f, 43f)),
             stepLook = StepLook(40f, .6f, Color(0xFF7A563E), .8f), zoom = .035f),
+        Welcome("lake", "湖边长椅", Color(0xFFF4EEDC), R.drawable.welcome_cream_lake,
+            Decal(R.drawable.welcome_cream_sign_zh, R.drawable.welcome_cream_sign_en, Decal.Box(50f, 300f, 860f, 520f), Decal.Box(40f, 340f, 1000f, 420f)),
+            Decal(R.drawable.welcome_cream_lake_tag_zh, R.drawable.welcome_cream_lake_tag_en, Decal.Box(104f, 830f, 640f, 100f), Decal.Box(84f, 770f, 760f, 100f)),
+            Motion.BRUSH, textTop = 300f, textBottom = 930f, steps = listOf(Step(300f, 2286f, 52f), Step(388f, 2246f, 48f), Step(470f, 2206f, 44f)),
+            stepLook = StepLook(55f, .6f, Color(0xFF7A563E), .8f), zoom = .035f),
+        Welcome("florist", "花店门前", Color(0xFFF4EFE1), R.drawable.welcome_cream_florist,
+            Decal(R.drawable.welcome_cream_sign_zh, R.drawable.welcome_cream_sign_en, Decal.Box(180f, 215f, 860f, 520f), Decal.Box(40f, 270f, 1000f, 420f)),
+            Decal(R.drawable.welcome_cream_lake_tag_zh, R.drawable.welcome_cream_lake_tag_en, Decal.Box(450f, 712f, 640f, 100f), Decal.Box(290f, 650f, 760f, 100f)),
+            Motion.BRUSH, textTop = 215f, textBottom = 812f, steps = listOf(Step(655f, 1948f, 38f), Step(580f, 1976f, 41f), Step(500f, 1998f, 44f)),
+            stepLook = StepLook(-58f, .6f, Color(0xFF7A563E), .8f), zoom = .035f),
     )
 
     fun of(style: String): List<Welcome> = when (style) { "pixel" -> pixel; "line" -> line; "comic" -> comic; else -> cream }

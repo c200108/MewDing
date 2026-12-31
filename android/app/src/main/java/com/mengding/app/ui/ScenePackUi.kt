@@ -42,7 +42,7 @@ fun ScenePackDialog() {
     // 更新上来、原来在用立体场景的：前面的说明都看完了，在首页问一次
     val calm = cfg.profile.onboarded && damage == null && BadgeFx.queue.isEmpty() && cfg.styleShop?.notice != true &&
         cfg.seenVersion == com.mengding.app.BuildConfig.VERSION_NAME && Nav.stack.isEmpty() && Nav.tab == "home"
-    val ask = calm && com.mengding.app.unity.UnityHost.supported && ScenePack.shouldAsk(cfg.settings.home3d, state == State.Ready, cfg.settings.sceneAsked)
+    val ask = calm && com.mengding.app.unity.UnityHost.supported && ScenePack.shouldAsk(cfg.settings.home3d, state == State.Ready || state == State.Installing, cfg.settings.sceneAsked)
     LaunchedEffect(ask) {
         if (ask) { ScenePackPanel.open = true; Store.update { it.copy(settings = it.settings.copy(sceneAsked = ScenePackInfo.VERSION)) } }
     }
@@ -69,7 +69,7 @@ fun ScenePackDialog() {
                 when (s) {
                     is State.Downloading -> {
                         MdProgressBar(s.progress); Gap(8.dp)
-                        Text(tr("已下载 {0} / {1} MB", "%.1f".format(s.progress * ScenePackInfo.SIZE / 1e6), ScenePack.sizeMb), fontSize = 13.sp, color = P.ink)
+                        Text(tr("已下载 {0} / {1} MB", "%.1f".format(s.progress * ScenePack.spec.size / 1e6), ScenePack.sizeMb), fontSize = 13.sp, color = P.ink)
                         if (s.mirror) Text(tr("GitHub 连不上，正在用加速线路下载"), fontSize = 12.sp, color = P.sub)
                         Text(tr("可以先去做别的，下好会自动换上。"), fontSize = 12.sp, color = P.sub)
                     }
@@ -77,7 +77,7 @@ fun ScenePackDialog() {
                     else -> {
                         Text(tr("立体场景改成单独下载了，大约 {0} MB，下好以后首页自动换上。没下载之前先用像素场景，宠物、萌点和记录都不受影响。", ScenePack.sizeMb))
                         if (s is State.Failed) { Gap(8.dp); Text(s.msg, fontSize = 13.sp, color = P.danger) }
-                        else if (remember(s) { ScenePack.metered(ctx) }) { Gap(8.dp); Text(tr("现在没连 Wi-Fi，下载会用掉大约 {0} MB 流量。", ScenePack.sizeMb), fontSize = 13.sp, color = P.danger) }
+                        else if (!ScenePack.bundled && remember(s) { ScenePack.metered(ctx) }) { Gap(8.dp); Text(tr("现在没连 Wi-Fi，下载会用掉大约 {0} MB 流量。", ScenePack.sizeMb), fontSize = 13.sp, color = P.danger) }
                         Gap(6.dp)
                         if ((s as? State.Failed)?.why == Why.WRONG_FILE) TextButton({ ScenePack.download() }) { Text(tr("改成下载")) }
                         else TextButton({ choose() }) { Text(tr("从手机里选资源包")) }

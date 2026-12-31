@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class StyleLookTest {
     private val json = Json { ignoreUnknownKeys = true }
@@ -45,7 +46,23 @@ class StyleLookTest {
 
     @Test fun keysAreUnique() {
         assertEquals(6, Themes.all.map { it.key }.toSet().size)
-        styles.forEach { st -> val l = Welcomes.of(st); assertTrue(l.size in 1..3); assertEquals(l.size, l.map { it.key }.toSet().size) }
+        styles.forEach { st -> val l = Welcomes.of(st); assertEquals(st, 3, l.size); assertEquals(l.size, l.map { it.key }.toSet().size) }
+    }
+
+    /** 加了新的，默认的还是原来那张；选过的不变 */
+    @Test fun firstWelcomeStaysTheDefault() {
+        assertEquals(listOf("steps", "cottage", "ridge", "night"), styles.map { StyleLook.welcome(Settings(), it).key })
+        assertEquals(listOf("ridge", "night", "harbor"), Welcomes.of("comic").map { it.key })
+        assertEquals(listOf("cottage", "lake", "florist"), Welcomes.of("cream").map { it.key })
+    }
+
+    /** 每张欢迎页的图层文件都在，也没有用不到的图占地方 */
+    @Test fun everyLayerFileExists() {
+        val used = Regex("R\\.drawable\\.(welcome_\\w+)").findAll(File("src/main/java/com/mengding/app/ui/StyleLook.kt").readText()).map { it.groupValues[1] }.toSet()
+        val files = File("src/main/res/drawable-nodpi").listFiles()!!.filter { it.name.startsWith("welcome_") }
+        assertEquals(used.sorted(), files.map { it.nameWithoutExtension }.sorted())
+        assertTrue(files.all { it.length() > 1000 })
+        listOf("comic_night", "comic_harbor", "cream_lake", "cream_florist").forEach { assertTrue(it, "welcome_$it" in used) }
     }
 
     private fun contrast(a: Color, b: Color): Float { val x = a.luminance() + .05f; val y = b.luminance() + .05f; return maxOf(x, y) / minOf(x, y) }
@@ -63,7 +80,7 @@ class StyleLookTest {
     /** 常见手机：木牌和底图同一个变换；矮屏、三键导航栏、平板横屏时爪印都不能掉出屏幕 */
     @Test fun signStaysOnScreen() {
         val all = styles.flatMap { Welcomes.of(it) }.distinct()
-        assertEquals(8, all.size)
+        assertEquals(12, all.size)
         all.forEach { p -> assertEquals(WelcomeSpec.cover(1080f, 2340f), if (p.motion != Motion.PIXEL) WelcomeSpec.above(p, 1080f, 2340f, 90f) else WelcomeSpec.below(p, 1080f, 2340f, 0f)) }
         listOf(Triple(1080f, 2340f, 126f), Triple(1260f, 2800f, 60f), Triple(1080f, 1920f, 126f), Triple(720f, 1280f, 0f), Triple(1600f, 2560f, 80f), Triple(2560f, 1600f, 80f), Triple(2340f, 1080f, 60f)).forEach { (w, h, inset) ->
             val f = WelcomeSpec.cover(w, h)
@@ -74,9 +91,9 @@ class StyleLookTest {
                 val top = g.dy + p.textTop * g.s; val bottom = g.dy + p.textBottom * g.s
                 assertTrue("${p.key} $w×$h 顶部 $top", if (up) top >= inset else top >= h * .25f)
                 assertTrue("${p.key} $w×$h 底部 $bottom", if (up) bottom <= h * .62f else bottom <= h - inset)
-                // 标题、标语左右都在屏幕里（两种语言）
+                // 标题、标语左右都在屏幕里（两种语言）；图四周留了 70 以上的空白，框右边可以探出去 40
                 listOfNotNull(p.sign, p.tag).takeIf { up }?.flatMap { listOf(it.zhBox, it.enBox) }?.forEach { b ->
-                    assertTrue("${p.key} $w×$h 左右", g.dx + b.x * g.s >= 0f && g.dx + (b.x + b.w) * g.s <= w)
+                    assertTrue("${p.key} $w×$h 左右", g.dx + b.x * g.s >= 0f && g.dx + (b.x + b.w - 40f) * g.s <= w)
                 }
             }
         }

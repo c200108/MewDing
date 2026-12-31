@@ -333,7 +333,9 @@ fun PetDisplayPage() {
             SectionTitle(tr("没人碰时躲起来"))
             MCard(padding = 12.dp) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.mengding.app.pet.PetHide.CHOICES.forEach { m -> Pill(if (m == 0) tr("不躲") else tr("{0}分", m), s.petHideMin == m) { setS { it.copy(petHideMin = m) } } }
+                    com.mengding.app.pet.PetHide.CHOICES.forEach { n ->
+                        Pill(when { n == 0 -> tr("不躲"); n < 60 -> tr("{0}秒", n); else -> tr("{0}分钟", n / 60) }, com.mengding.app.pet.PetHide.secs(s) == n) { setS { it.copy(petHideSec = n) } }
+                    }
                 }
                 Text(tr("这么久没人碰它，它就躲到屏幕边上只露出耳朵；有提醒时会自己出来，说完再躲回去。"),
                     Modifier.padding(top = 8.dp), fontSize = 12.sp, color = P.sub)
