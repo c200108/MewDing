@@ -66,6 +66,8 @@ Screenshots show the Chinese interface. The app itself can be switched to Englis
 
 Log water, meals and sleep with one tap, and see how far you are from today's goal. Each day brings three small tasks and one mystery task, and finishing them earns points. To-dos remind you once when they are due, and you can note how you feel today. Moods are only recorded, never scored.
 
+Arrange the home screen your own way: keep what you use, move it by dragging, and put the rest away. Reminders for hidden items still arrive.
+
 <p align="center">
   <img src="docs/assets/previews/daily.webp" alt="Water calendar, home screen, and a note with a checklist" width="100%">
   <br><sub>The water calendar, the home screen, and a note with a checklist</sub>
@@ -83,7 +85,7 @@ Reminders fit around the times you wake up, sleep and eat, and you can check in 
 ### Company while you focus and wind down
 
 - **Focus**: choose 15, 25 or 45 minutes and your pet sits beside you. The timer keeps going when you switch apps.
-- **Bedtime**: breathe along with a slow circle and listen to rain, waves, a campfire or wind. It keeps playing with the screen locked and fades out in the last minute.
+- **Bedtime**: breathe along with a slow circle and listen to real recordings of rain, waves, a campfire or wind. It keeps playing with the screen locked and fades out in the last minute.
 - **Collection**: find shells by the sea, mushrooms in the woods and fish in the town river, 36 kinds in all.
 
 <p align="center">
@@ -93,7 +95,7 @@ Reminders fit around the times you wake up, sleep and eat, and you can check in 
 
 ### A pet of your own
 
-Feed it, dress it up and give it a pat. Each pet has its own sound, movements and favourite food, and levels up over time. It can also stay on your phone's home screen: press and hold for a wheel that lets you feed it, put it to bed or open your to-dos without opening the app.
+Feed it, dress it up and give it a pat. Each pet has its own sound, movements and favourite food, and levels up over time. It can also stay on your phone's home screen: press and hold for a wheel that lets you feed it, put it to bed or open your to-dos without opening the app. Leave it alone for a while and it hides at the edge of the screen, with only its ears showing.
 
 <p align="center">
   <img src="docs/assets/previews/pet.webp" alt="A dressed-up cat, and the wheel that opens when you hold the desktop pet" width="100%">
@@ -109,14 +111,21 @@ There are 15 kinds of pet. Choose one to start with and adopt the others with po
 
 ### Walk around the island
 
-A town, a forest, a harbour, a desert and the pet house are all connected. Tap the ground and your pet walks there. Morning, day, dusk and night each look different, and windows, street lamps and campfires light up after dark. With local weather turned on, rain and snow outside show up on the island too.
+A town, a forest, a harbour, a desert and the pet house are all connected. Tap the ground and your pet walks there, double-tap to run, or turn on the joystick and lead the way. Morning, day, dusk and night each look different, and windows, street lamps and campfires light up after dark. With local weather turned on, rain and snow outside show up on the island too.
 
 <p align="center">
   <img src="docs/assets/previews/scenes-en.webp" alt="MewDing Town, Pinecone Woods, Coral Harbor, Golden Sands, the pet house, and the town at night" width="100%">
   <br><sub>Out on the street with the cat, ending with the town at night</sub>
 </p>
 
-There is much more beyond the street corner. Seen from above, the maps open up into a whole town, a lake in the woods, a bay full of boats and a city in the desert.
+MewDing Town was rebuilt in 1.4.1. Two rivers cross it, bridges lead to the market and the fountain square, and a windmill, a greenhouse and a shrine stand around the edges. The animals have lives of their own now: they wander, graze, daydream, and sleep after dark.
+
+<p align="center">
+  <img src="docs/assets/previews/town-en.webp" alt="The rebuilt MewDing Town: fountain square, riverside market, windmill, greenhouse, shrine, and the library at night" width="100%">
+  <br><sub>The rebuilt MewDing Town, ending with the library at night (scene view)</sub>
+</p>
+
+There is much more beyond the street corner. Seen from above, the maps open up into the town's rivers and bridges, a lake in the woods, a bay full of boats and a city in the desert.
 
 <p align="center">
   <img src="docs/assets/previews/panorama-en.webp" alt="Panoramas of the four maps: MewDing Town, Pinecone Woods, Coral Harbor and Golden Sands" width="100%">
@@ -139,7 +148,9 @@ When the walk is over, the inn has a bed.
 
 ### Keep the days you share
 
-Take a picture of your pet anywhere on the island, add an instant-photo, film, journal or pixel frame, and save or share it. On festivals such as Lunar New Year and Mid-Autumn, and on birthdays, the home screen gets a frame for the day.
+Take a picture of your pet anywhere on the island, add an instant-photo, film, journal or pixel frame, and save or share it. Saved pictures are also kept in the memory album, next to adoptions, level-ups and anniversaries.
+
+On festivals such as Lunar New Year and Mid-Autumn, and on birthdays, the home screen gets a frame for the day.
 
 <p align="center">
   <img src="docs/assets/previews/photo.webp" alt="Choosing a photo frame, and the home screen with its Lunar New Year frame" width="100%">
@@ -157,7 +168,7 @@ Three small games earn points: a maze game, a side-scrolling adventure and a til
 
 ### Make it yours
 
-Four interface styles, each with a free trial: clean lines, cream bubbles, comic stickers and pixel game. There is also a dark mode and 11 optional fonts.
+Four interface styles, each with a free trial: clean lines, cream bubbles, comic stickers and pixel game. Each has its own colours, welcome screens and joystick. There is also a dark mode and 11 optional fonts.
 
 <p align="center">
   <img src="docs/assets/previews/styles.webp" alt="The same home screen in four styles: clean lines, cream bubbles, comic stickers and pixel game" width="100%">
@@ -172,8 +183,8 @@ Four interface styles, each with a free trial: clean lines, cream bubbles, comic
 | **Widgets** | A moving pet, the next reminder, or a countdown on your home screen |
 | **Statistics and weekly report** | A water calendar, meal and sleep records, a weekly summary told by your pet, and badges for keeping it up |
 | **Health Connect** | Optional and off by default. On Android 14 or later, reads steps and sleep from the system. It never writes |
-| **Period tracking** | Record and predict cycles, for yourself or someone you care for. Predictions are for reference only |
-| **Privacy lock** | Require fingerprint, face or screen lock to open the app |
+| **Period tracking** | Record and predict cycles, for yourself or someone you care for. Add basal temperature and notes, see statistics and a temperature chart, and export a PDF for your doctor. Predictions can be paused, and are for reference only |
+| **Privacy lock** | Require fingerprint, face or screen lock to open the app, or only the period page |
 
 ## Download and install
 
@@ -204,7 +215,7 @@ Each release lists a SHA-256 checksum. In-app updates verify the checksum, the p
 - **No ads or analytics.** There are no advertising, analytics, push or crash-reporting SDKs.
 - **Network access only when you ask for it**: local weather, update checks, and downloads of fonts and 3D scenes. Weather sends an approximate location (about 1 km) to Open-Meteo, and only if you turn it on.
 - **Permissions are requested when needed.** Declining one does not affect other features.
-- **Backups are yours.** Export a backup encrypted with your own password. Pictures, audio and video in notes are not included.
+- **Backups are yours.** Export a backup encrypted with your own password. Pictures, audio and video in notes, and photos in the memory album, are not included.
 
 The full [privacy policy](docs/legal/privacy.html) is in Chinese.
 
@@ -212,11 +223,31 @@ The full [privacy policy](docs/legal/privacy.html) is in Chinese.
 
 | Done | In progress | Later |
 |:--|:--|:--|
-| Four large maps and 29 interiors | Compatibility and smoothness across phone brands | More places on the island |
+| Four large maps, 29 interiors and animals that move around | Compatibility and smoothness across phone brands | More places on the island |
 | Focus, bedtime, moods and to-dos | A smaller download | New pet actions as they level up |
-| Four interface styles and English | | Optional cloud sync |
+| Four interface styles, welcome screens and English | | Optional cloud sync |
 
 Plans may change with feedback, and we do not commit to dates.
+
+## Release history
+
+Select a version to open its release page. Release notes are in Chinese.
+
+- **[1.4.1](https://github.com/c200108/MewDing/releases/tag/v1.4.1)** (2026-12-31): MewDing Town rebuilt, animals that move around on their own, and four new welcome screens.
+- **[1.4.0](https://github.com/c200108/MewDing/releases/tag/v1.4.0)** (2026-12-31): Temperature, notes, statistics and PDF export for period tracking, scene photos kept in the memory album, and a redrawn joystick.
+- **[1.3.2](https://github.com/c200108/MewDing/releases/tag/v1.3.2)** (2026-12-30): Rearrangeable home components, doodles in notes, welcome screens, a new desktop pet wheel, and real recordings for bedtime sounds.
+- **[1.3.1](https://github.com/c200108/MewDing/releases/tag/v1.3.1)** (2026-12-26): To-do list and a daily mystery task. Fixes freezing and black screens on launch.
+- **[1.3.0](https://github.com/c200108/MewDing/releases/tag/v1.3.0)** (2026-12-26): Sharper pet animation. Fixes outfits disappearing during some actions.
+- **[1.2.1](https://github.com/c200108/MewDing/releases/tag/v1.2.1)** (2026-12-26): A second layer on the desktop pet wheel, and scene packs can be picked again.
+- **[1.2.0](https://github.com/c200108/MewDing/releases/tag/v1.2.0)** (2026-12-26): Moods, focus, bedtime, collection and photos. The 3D scenes became a separate download.
+- **[1.1.2](https://github.com/c200108/MewDing/releases/tag/v1.1.2)** (2026-12-26): Swipe to pin or delete notes, a redrawn ink pool, and clearer status bars and icons.
+- **[1.1.1](https://github.com/c200108/MewDing/releases/tag/v1.1.1)** (2026-12-25): Fixes a desktop pet crash.
+- **[1.1.0](https://github.com/c200108/MewDing/releases/tag/v1.1.0)** (2026-12-25): Five larger maps, 29 interiors, new shop items and an English interface.
+- **[1.0.0](https://github.com/c200108/MewDing/releases/tag/v1.0.0)** (2026-12-23): All five scenes remade, with light that follows the time and weather.
+
+<sub>1.2.1, 1.2.0 and 1.1.2 have no separate download. Their changes are included in 1.3.1, 1.3.0 and 1.3.1.</sub>
+
+Version numbers were rearranged at 1.1.0: 0.x were test versions, 1.x are stable, and the former 5.0.0 is now 1.0.0.
 
 ## Feedback
 
