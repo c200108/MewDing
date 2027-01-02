@@ -141,6 +141,11 @@ private const val HORN = "M8.2 17.4H14L21.6 10.8C23.8 8.8 26.6 10 26.6 13V35C26.
 private const val PIN = "M24 4C15.4 4 8.8 10.6 8.8 19C8.8 28.4 17.4 36.6 21.6 42C23 43.8 25 43.8 26.4 42C30.6 36.6 39.2 28.4 39.2 19C39.2 10.6 32.6 4 24 4Z"
 private const val CUP = "M12.4 16H35.6L33.4 39C33.1 41.6 31.2 43.2 28.8 43.2H19.2C16.8 43.2 14.9 41.6 14.6 39Z"
 private const val SHIRT = "M17.4 8C19 11 21 12.2 24 12.2C27 12.2 29 11 30.6 8L40.8 13C42.6 14 43.2 15.8 42.4 17.6L39.8 23.4C39 25 37.2 25.6 35.6 24.8L34.6 24.4V37.6C34.6 40 33 41.6 30.6 41.6H17.4C15 41.6 13.4 40 13.4 37.6V24.4L12.4 24.8C10.8 25.6 9 25 8.2 23.4L5.6 17.6C4.8 15.8 5.4 14 7.2 13Z"
+private const val SOIL = "M4.6 38C8 34.6 15 33.4 24 33.4C33 33.4 40 34.6 43.4 38C45.2 40.8 43.4 43.4 40 43.4H8C4.6 43.4 2.8 40.8 4.6 38Z"
+private const val CARROT = "M12.6 38C10.4 25.6 13.6 16.8 24 16.8C34.4 16.8 37.6 25.6 35.4 38Z"
+private const val LEAF_M = "M24 19C17.8 14.2 17.8 7.4 24 2.8C30.2 7.4 30.2 14.2 24 19Z"
+private const val LEAF_L = "M23.4 19.4C14.2 20.4 8.4 15.8 7.6 7.4C16.2 6.8 22.6 11 23.4 19.4Z"
+private const val LEAF_R = "M24.6 19.4C33.8 20.4 39.6 15.8 40.4 7.4C31.8 6.8 25.4 11 24.6 19.4Z"
 private val HEART by lazy { heart(24f, 25f, 1.78f) }
 private val STAR by lazy { star(24f, 25.6f, 17f, .56f) }
 private val CAL = rr(7f, 10f, 34f, 32f, 9f)
@@ -300,6 +305,17 @@ internal object StyleIcons {
         VArt(lin('k', 9f, "M32 32L40 40"), lin('o', 4.4f, "M32 32L40 40"), fil('u', el(20.6f, 20.6f, 14.6f)), lin('k', 3f, el(20.6f, 20.6f, 14.6f)), fil('w', el(20.6f, 20.6f, 9.8f)), lin('k', 2.4f, el(20.6f, 20.6f, 9.8f)), lin('U', 2.6f, "M15 20.600C15.200 17.600 17.200 15.600 20 15.200")),
         VArt(fil('i', el(23.4f, 23.4f, 13.6f)), lin('k', 2.1f, "M30.800 11.400C28.200 8.600 24.600 7 20.600 7C13 7 7 13 7 20.600C7 28.200 13 34.200 20.600 34.200C28.200 34.200 34.200 28.200 34.200 20.600C34.200 18.600 33.800 16.600 33 14.900"), lin('k', 2.1f, "M30.800 30.800L41 41"), lin('k', 1.8f, "M13.600 20C14 16.800 16.400 14.400 19.400 14")),
     )
+    /** 农场：地里冒头的胡萝卜 */
+    val Farm = StyleIcon(
+        VArt(fil('t', LEAF_L), fil('t', LEAF_R), rim('T', LEAF_R, -2f, -1.8f), fil('t', LEAF_M), rim('T', LEAF_M, -2.2f, -.6f), fil('o', CARROT), rim('O', CARROT, -3f, 0f), lin('O', 2.2f, "M15.8 29H20.6M25.6 25H29"), lin('w', 2.6f, "M17 23.6C17.8 21.8 19 20.8 20.6 20.2", .85f),
+            fil('b', SOIL), rim('B', SOIL, -1.4f, -3f, .55f), lin('w', 2.2f, "M9 38.4C10.2 37.4 11.6 37 13.4 36.6", .5f)),
+        VArt(fil('t', LEAF_L), lin('k', 2.5f, LEAF_L), fil('t', LEAF_R), ins('T', dots(26f, 8f, 40f, 20f, 2.6f, .3f, 1.2f), LEAF_R), lin('k', 2.5f, LEAF_R), fil('t', LEAF_M), lin('k', 2.5f, LEAF_M), fil('o', CARROT), ins('O', dots(18f, 19f, 35f, 36f, 3f, .1f, 1.4f), CARROT), lin('k', 2.7f, CARROT), lin('k', 2.2f, "M16.4 28.6H20.4M26.4 24.6H29.4"),
+            fil('b', SOIL), lin('k', 2.7f, SOIL), lin('w', 2.2f, "M9.6 38.8C10.8 37.8 12 37.4 13.6 37.2"), lin('k', 2f, "M22 38.8H25M31.4 38H34")),
+        VArt(fil('h', "M26.6 21.4C20.4 16.6 20.4 9.8 26.6 5.2C32.8 9.8 32.8 16.6 26.6 21.4ZM26 21.8C16.8 22.8 11 18.2 10.2 9.8C18.8 9.2 25.2 13.4 26 21.8ZM27.2 21.8C36.4 22.8 42.2 18.2 43 9.8C34.4 9.2 28 13.4 27.2 21.8Z"), fil('j', "M15.4 35.4C13.8 26 17.6 19.6 26.6 19.6C36 19.6 39.8 26 38.4 36.6C30 34.8 22 34.6 15.4 35.4Z"),
+            lin('k', 1.9f, "M28.2 13.4C29.2 9.2 27.6 5.6 24 2.8C17.8 7.4 17.8 14 23.6 18.6"), lin('k', 1.9f, "M18.2 9.8C15.4 7.8 11.8 7.2 7.6 7.4C8.3 14.6 12.6 19 19.4 19.5"), lin('k', 1.9f, "M29.8 9.8C32.6 7.8 36.2 7.2 40.4 7.4C39.7 14.6 35.4 19 28.6 19.5"),
+            lin('k', 1.9f, "M12.2 33.4C11.2 24 15.2 18.9 24 18.9C32.8 18.9 36.8 24 35.9 32.6"), lin('k', 1.7f, "M16.6 28.4H20.8M27.6 25H30.6"),
+            lin('k', 1.9f, "M39.4 35.4C41.2 36 42.6 37 43.4 38C45.2 40.8 43.4 43.4 40 43.4H8C4.6 43.4 2.8 40.8 4.6 38C8 34.6 15 33.4 23 33.4C27.6 33.4 31.6 33.7 35 34.3"), lin('k', 1.7f, "M13.6 38.8H16.6M23.4 39.2H27")),
+    )
     /** 睡前陪伴：月亮和音符 */
     val Soothe = StyleIcon(
         VArt(fil('u', MOON), rim('U', MOON), fil('P', el(32.4f, 21.4f, 4f, 3.2f)), lin('P', 2.8f, "M35.200 21V9.600C38.400 9.800 41 11.600 42 14.600")),
@@ -345,7 +361,7 @@ internal object StylePal {
     )
     private val comic = mapOf(
         'p' to l(0xFFFF9EB3), 'P' to l(0xFFF0708C), 'q' to l(0xFFFFC0CB), 'y' to l(0xFFFFD850), 'Y' to l(0xFFF2AC1E), 'c' to l(0xFFFFF3D9), 'C' to l(0xFFEBD3AC),
-        'r' to l(0xFFFF6F61), 'R' to l(0xFFD94A3E), 'w' to l(0xFFFFFFFF), 'u' to l(0xFF78C6F6), 'U' to l(0xFF3F9ADB), 'o' to l(0xFFFFB45C), 'O' to l(0xFFEE8A2C), 'k' to l(0xFF3B2A2A),
+        'r' to l(0xFFFF6F61), 'R' to l(0xFFD94A3E), 'w' to l(0xFFFFFFFF), 'u' to l(0xFF78C6F6), 'U' to l(0xFF3F9ADB), 'o' to l(0xFFFFB45C), 'O' to l(0xFFEE8A2C), 'k' to l(0xFF3B2A2A), 'b' to l(0xFFC98A5C),
     )
     fun of(k: MdKind, ui: UiTheme, dark: Boolean, off: Boolean = false, plain: Boolean = false): VPal {
         val t = ui.primary; val deep = ui.primaryDeep

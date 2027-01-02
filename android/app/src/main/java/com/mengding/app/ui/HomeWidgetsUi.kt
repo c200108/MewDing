@@ -104,7 +104,7 @@ private fun WidgetIcon(key: String) {
     if (key == "farm") {
         Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
             if (Md.kind == MdKind.PIXEL) Box(Modifier.size(pxCells(36)).pxShadow(1, 0.2f).drawBehind { drawPxFrame(PxFrames.panel, MdParchment) }, contentAlignment = Alignment.Center) { FarmIcon("wheat", "", 36.dp) }
-            else StyleTile(StyleIcons.Dex, "", 0) { FarmIcon("wheat", "", it) }
+            else StyleTile(StyleIcons.Farm, "", 1)
         }
         return
     }

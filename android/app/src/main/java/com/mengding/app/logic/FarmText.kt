@@ -13,12 +13,13 @@ object FarmText {
     }
     fun placeName(place: String): String = if (place == Farm.BARN) tr("谷仓") else tr("围栏")
 
-    /** 这一处在哪个场景里：田在它那张大地图上，围栏和商人在小镇，谷仓里的动物、食槽、货架在谷仓那间屋子里。动物已经不在了返回 null */
+    /** 这一处在哪个场景里：田在它那张大地图上，围栏在小镇，商人各在各的地方，谷仓里的动物、食槽、货架在谷仓那间屋子里。动物已经不在了返回 null */
     fun sceneOf(f: FarmState, s: FarmSpot): String? = when (s.kind) {
         "cell", "sign" -> Farm.plot(s.id)?.region
         "animal" -> f.animals.firstOrNull { it.id == s.id }?.let { if (it.place == Farm.BARN) "barn" else Places.TOWN }
         "trough" -> if (s.id == Farm.BARN) "barn" else Places.TOWN
         "store" -> "barn"
+        "merchant" -> Farm.merchant(s.id)?.at
         else -> Places.TOWN
     }
 

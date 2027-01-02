@@ -63,8 +63,8 @@ internal fun BoxWithConstraintsScope.FarmScene(expanded: Boolean) {
     }
     FarmTravel(f)
     LaunchedEffect(expanded) { if (!expanded) { FarmUi.target = null; FarmUi.going = null } }
-    // 换了场景（或者动物搬走了），上一处的面板收掉
-    val gone = FarmUi.target?.let { FarmText.sceneOf(f, it) != UnityHost.scene } == true
+    // 换了场景（或者动物搬走了），上一处的面板收掉；大场景里只是走过了边界不算
+    val gone = FarmUi.target?.let { t -> FarmText.sceneOf(f, t).let { it == null || !Places.joined(it, UnityHost.scene) } } == true
     LaunchedEffect(gone) { if (gone) FarmUi.target = null }
     val target = FarmUi.target?.takeIf { expanded && !gone && UnityHost.trip == null }
     LaunchedEffect(target, UnityHost.ready) { if (UnityHost.ready) UnityHost.farmFocus(target, COVER) }
@@ -103,7 +103,7 @@ private fun FarmTravel(f: FarmState) {
                 FarmUi.going = null
             }
             here == dest -> {
-                FarmUi.going = null; FarmUi.tapY = null; FarmUi.target = go.spot
+                FarmUi.going = null; FarmUi.tapY = null; FarmUi.target = go.spot.takeIf { it.kind != "merchant" }      // 商人没有小面板，走过去就行
                 UnityHost.farmGo(go.spot)
             }
             go.sent -> { delay(MOVE_WAIT); FarmUi.going = null; MdToasts.show(tr("没去成，再点一次试试")) }
@@ -114,7 +114,7 @@ private fun FarmTravel(f: FarmState) {
         val points = Store.config.collectAsState().value.economy.points
         MdConfirm(tr("去「{0}」？", Places.title(dest)), tr("世界地图传送要花 {0} 萌点（现在有 {1}）", cost, points), tr("传送"), onDismiss = { FarmUi.going = null }) {
             if (FarmUi.going === go) {
-                val err = Travel.pay(ctx, cost, byMap = true)
+                val err = Travel.pay(ctx, cost)
                 FarmUi.going = if (err == null) go.copy(paid = true) else null
                 if (err != null) MdToasts.show(err)
             }

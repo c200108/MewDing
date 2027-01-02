@@ -71,22 +71,22 @@ object Farm {
 
     val plots = listOf(
         Plot("town_a", "RikaTown", 12, 6, 6, 60, true),
-        Plot("town_b", "RikaTown", 12, 6, 0, 150, true),
-        Plot("forest_a", "pineforest", 8, 4, 0, 200, false),
-        Plot("harbor_a", "coralharbor", 6, 3, 0, 200, false),
-        Plot("sands_a", "goldsands", 10, 5, 0, 200, false),
+        Plot("town_b", "RikaTown", 12, 4, 0, 150, true),
+        Plot("forest_a", "pineforest", 8, 4, 0, 200, true),
+        Plot("harbor_a", "coralharbor", 6, 3, 0, 200, true),
+        Plot("sands_a", "goldsands", 10, 5, 0, 200, true),
     )
 
-    /** buys = 收不收货；likes = 收货的人「今天想要的」从哪几样里挑，平时什么都收 */
-    class Merchant(val id: String, val name: String, val open: Boolean, val buys: Boolean, val likes: List<String> = emptyList())
+    /** at = 站在哪个场景里；buys = 收不收货；likes = 收货的人「今天想要的」从哪几样里挑，平时什么都收 */
+    class Merchant(val id: String, val name: String, val at: String, val buys: Boolean, val open: Boolean = true, val likes: List<String> = emptyList())
 
     val merchants = listOf(
-        Merchant("m_seed", tr("种子铺老板"), true, false),
-        Merchant("m_herd", tr("牧商"), true, false),
-        Merchant("m_grain", tr("粮商"), true, true, listOf("wheat", "corn", "sunflower", "pumpkin", "lavender")),
-        Merchant("m_wood", tr("林地商人"), false, true, listOf("blueberry", "pumpkin", "strawberry", "egg", "wool")),
-        Merchant("m_sea", tr("港口商人"), false, true, listOf("greens", "corn", "watermelon", "duck_egg", "milk")),
-        Merchant("m_caravan", tr("商队"), false, true, listOf("carrot", "sunflower", "lavender", "wool", "milk")),
+        Merchant("m_seed", tr("种子铺老板"), "RikaTown", false),
+        Merchant("m_herd", tr("牧商"), "farmhouse", false),
+        Merchant("m_grain", tr("粮商"), "RikaTown", true, likes = listOf("wheat", "corn", "sunflower", "pumpkin", "lavender")),
+        Merchant("m_wood", tr("林货商"), "pineforest", true, likes = listOf("strawberry", "blueberry", "sunflower")),
+        Merchant("m_sea", tr("海商"), "coralharbor", true, likes = listOf("egg", "duck_egg", "milk", "corn")),
+        Merchant("m_caravan", tr("商队商人"), "goldsands", true, likes = listOf("wool", "lavender", "watermelon")),
     )
 
     /** 耗材一次买一包：萌点、几份 */

@@ -175,7 +175,8 @@ data class PackSpec(val name: String, val size: Long, val sha: String, val files
 /** 资源包在手机里的文件：下载、核对、解开、清理。不碰安卓接口，单测直接跑 */
 class PackFiles(private val root: File, private val size: Long, private val sha: String, private val count: Int, private val zipName: String = ScenePackInfo.NAME, private val space: (File) -> Long = { it.usableSpace }) {
     val home = File(root, sha.take(12))
-    val part = File(root, "download.part")
+    /** 名字里带校验值：上一版没下完的那半份不会被接着续，免得白下一遍才发现不对 */
+    val part = File(root, "download-${sha.take(12)}.part")
     private val picked = File(root, "import.part")
     private val tmp = File(root, "unpack.tmp")
     private val name = Regex("[A-Za-z0-9_]+\\.bytes")

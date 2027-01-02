@@ -75,7 +75,7 @@ fun ScenePackDialog() {
                     }
                     State.Installing -> { MdProgressBar(-1f); Gap(8.dp); Text(tr("正在核对并装好，大约几秒钟"), fontSize = 13.sp, color = P.ink) }
                     else -> {
-                        Text(tr("立体场景改成单独下载了，大约 {0} MB，下好以后首页自动换上。没下载之前先用像素场景，宠物、萌点和记录都不受影响。", ScenePack.sizeMb))
+                        Text(tr("立体场景要单独下载，大约 {0} MB；场景有更新时，以前下过的也要重新下一次。下好以后首页自动换上，没下载之前先用像素场景，宠物、萌点和记录都不受影响。", ScenePack.sizeMb))
                         if (s is State.Failed) { Gap(8.dp); Text(s.msg, fontSize = 13.sp, color = P.danger) }
                         else if (!ScenePack.bundled && remember(s) { ScenePack.metered(ctx) }) { Gap(8.dp); Text(tr("现在没连 Wi-Fi，下载会用掉大约 {0} MB 流量。", ScenePack.sizeMb), fontSize = 13.sp, color = P.danger) }
                         Gap(6.dp)

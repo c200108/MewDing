@@ -53,6 +53,8 @@ object Nav {
     var tab by mutableStateOf("home")
     /** 商店标签页当前分类：food / drink / outfit / game / style（首页快捷按钮会改它） */
     var shopCategory by mutableStateOf("food")
+    /** 打开服装货架时先停在哪一类（用一次就清掉），null = 全部 */
+    var outfitCategory: String? = null
     /** 便签页停在「待办」还是「便签」 */
     var todo by mutableStateOf(false)
     val stack = mutableStateListOf<String>()

@@ -50,7 +50,15 @@ class FarmTextTest {
         assertEquals(Places.TOWN, at("sign", "town_b")); assertEquals("pineforest", at("cell", "forest_a"))
         st.animals.forEach { assertEquals(if (it.place == Farm.BARN) "barn" else Places.TOWN, at("animal", it.id)) }
         assertEquals(Places.TOWN, at("trough", Farm.PEN)); assertEquals("barn", at("trough", Farm.BARN)); assertEquals("barn", at("store", Farm.BARN))
-        assertEquals(Places.TOWN, at("merchant", "m_grain")); assertNull(at("animal", "nobody"))
+        assertEquals(listOf(Places.TOWN, "farmhouse", Places.TOWN, "pineforest", "coralharbor", "goldsands"), Farm.merchants.map { at("merchant", it.id) })
+        Farm.merchants.forEach { assertTrue(it.id, it.at in Places.ALL) }
+        assertTrue(Places.joined("towngate", Places.TOWN)); 
+        // 室外 13 处两两都连着，和导航数据里那一整片对得上；屋子和外面不算
+        val nav = MapNav.read(java.io.File("src/main/assets/hd2d/nav.bin").readBytes()); val out = Places.ALL.values.filter { it.outdoor }.map { it.id }
+        assertEquals(13, out.size)
+        for (a in out) for (b in out) assertEquals("$a $b", nav.area(a)!!.id == nav.area(b)!!.id, Places.joined(a, b))
+        assertTrue(Places.joined("coralharbor", "goldsands")); assertFalse(Places.joined("PetRoom", "barn")); assertFalse(Places.joined("farmhouse", Places.TOWN))
+        assertNull(at("animal", "nobody"))
         Farm.plots.forEach { assertTrue(it.id, Places.isOutdoor(it.region)) }
     }
 

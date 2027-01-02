@@ -62,7 +62,7 @@ class ActionReceiver : BroadcastReceiver() {
                 tr("{0} 分钟后再提醒你", minutes)
             }
             WATER_OFF -> { Actions.waterOffToday(ctx); tr("今天不再提醒喝水") }
-            ATE -> Actions.eat(ctx, extra, fromReminder = true)
+            ATE -> com.mengding.app.logic.Meals.unpack(extra).let { (label, day) -> Actions.eat(ctx, label, fromReminder = true, on = day) }
             SLEEP -> Actions.goSleep(ctx, fromReminder = true)
             WAKE -> Actions.wakeUp(ctx, extra.toIntOrNull() ?: 2)
             PET -> Actions.petPet(ctx)

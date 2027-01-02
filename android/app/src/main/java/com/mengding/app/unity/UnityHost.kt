@@ -35,6 +35,7 @@ import org.json.JSONObject
  *
  * Kotlin 管数据，Unity 管场景。两边只传 JSON，协议见 unity/Assets/Scripts/AndroidBridge.cs：
  *   发过去：pet / stats / env / feed / drink / wardrobe_open / wardrobe_close / goto / coins / spin / sleep / pet_tap / say / expand / collapse / goto_scene / travel_go / portal_denied
+ *   钓鱼：发 fish_bite / fish_result / fish_stop，收 fish_norod / fish_cast / fish_pull / fish_stop（ui/FishingUi.kt）
  *   农场：发 farm / farm_goto / farm_focus / farm_act，收 farm_tap
  *   收回来：ready / ack / done / petted / prop_tap / wardrobe_opened / woken / expanded / collapsed / coins_landed / scene_change / travel_begin / portal_request …
  * 带操作编号（id）的指令 Unity 只演一次；扣金币、记打卡都在 Kotlin 这边先做完，所以重发也不会重复扣。
@@ -73,7 +74,7 @@ object UnityHost {
 
 
     // ---------- 4.0.24 小地图 ----------
-    /** Unity 拍的整张场景缩略图（scene = 哪个场景拍的；marks = 去别的大地图的光圈 g / 房门口的光圈 p / 主要建筑 b 的 uv，0~1、左下原点） */
+    /** Unity 拍的整张场景缩略图（scene = 哪个场景拍的；marks = 去别的大地图的光圈 g（1.4.3 起没有了）/ 房门口的光圈 p / 主要建筑 b 的 uv，0~1、左下原点） */
     data class MiniMap(val scene: String, val image: androidx.compose.ui.graphics.ImageBitmap, val w: Int, val h: Int, val marks: List<Triple<Float, Float, String>>)
     var miniMap by mutableStateOf<MiniMap?>(null)
         private set
@@ -85,7 +86,7 @@ object UnityHost {
     fun setMiniMap(on: Boolean) {
         if (on == miniMapOn) return
         miniMapOn = on
-        if (!on) { miniMap = null; miniMapState = null; look = null }
+        if (!on) { miniMap = null; miniMapState = null; look = null; shots.clear() }
         send(op("minimap").put("text", if (on) "on" else "off"))
     }
 
@@ -104,7 +105,17 @@ object UnityHost {
         val marks = (0 until arr.length()).mapNotNull { i ->
             arr.optJSONArray(i)?.takeIf { it.length() >= 3 }?.let { Triple(it.optDouble(0).toFloat(), it.optDouble(1).toFloat(), it.optString(2)) }
         }
-        miniMap = MiniMap(evt.optString("scene"), bmp.asImageBitmapCompat(), bmp.width, bmp.height, marks)
+        val mm = MiniMap(evt.optString("scene"), bmp.asImageBitmapCompat(), bmp.width, bmp.height, marks)
+        shots[mm.scene] = mm; while (shots.size > 4) shots.remove(shots.keys.first())
+        if (mm.scene == placed || trip != null) miniMap = mm
+    }
+    /** 拍过的小地图留几张：大场景里走来走去，走回去马上就有 */
+    private val shots = LinkedHashMap<String, MiniMap>()
+    private var placed = ""
+    /** 1.4.3 大场景里走到了别的地方：没有换场景，铭牌、小地图、拾取跟着换 */
+    private fun onPlace(id: String) {
+        placed = id; if (trip == null) applyScene(id)
+        look = null; miniMap = if (miniMapOn) shots[id] else null
     }
 
     private fun android.graphics.Bitmap.asImageBitmapCompat() = asImageBitmap()
@@ -128,8 +139,8 @@ object UnityHost {
         if (id.isEmpty()) return
         val t = Trip(id, sceneTitle(id), door = Places.isRoom(id) || Places.isRoom(scene), head = head, startedAt = android.os.SystemClock.uptimeMillis())
         trip = t
-        // 兜底：Unity 一直没报到也别把画面一直盖着
-        main.postDelayed({ if (trip?.startedAt == t.startedAt) trip = null }, 20_000)
+        // 兜底：Unity 一直没报到也别把画面一直盖着（Unity 那边读场景最多等 20 秒，等显卡画完最多 12 秒）
+        main.postDelayed({ if (trip?.startedAt == t.startedAt) trip = null }, 35_000)
     }
 
     private fun arriveTrip() {
@@ -191,19 +202,7 @@ object UnityHost {
         else -> null
     }
 
-    /** 宠物走进去其他大场景的光圈：先扣 1 萌点再走；不够就告诉 Unity 别走（宠物退出光圈）并提示 */
-    private fun portalRequest(target: String) {
-        val cost = com.mengding.app.logic.Travel.cost(byMap = false, target = target)
-        val err = com.mengding.app.logic.Travel.pay(com.mengding.app.MengDingApp.app, cost, byMap = false)
-        if (err == null) {
-            gotoScene(target)
-            if (cost > 0) travelNotice = tr("光圈传送 -{0} 萌点", cost) to System.nanoTime()
-        } else {
-            send(op("portal_denied").put("text", err))
-            travelNotice = err to System.nanoTime()
-        }
-    }
-    /** 小镇边上的光圈被走进去的次数（每次 +1，首页看到变化就打开世界地图） */
+    /** 场景要求打开世界地图的次数（每次 +1，首页看到变化就打开） */
     var worldMapRequests by mutableStateOf(0)
         private set
 
@@ -330,10 +329,11 @@ object UnityHost {
     /** 新的操作编号；同一件事（比如同一次喂食动画）用同一个编号，Unity 只演一次 */
     fun nextId(prefix: String = "op"): String = "$prefix-${System.currentTimeMillis()}-${++seq}"
 
-    /** owned：已拥有的宠物 → 它穿着的衣服。衣服和宠物一一对应着发（一只一串，逗号隔开），宠物部屋里的也各穿各的 */
-    fun setPet(species: String, action: String, outfits: List<String>, owned: Map<String, List<String>> = mapOf(species to outfits), outing: Boolean = true) {
+    /** owned：已拥有的宠物 → 它穿着的衣服。衣服和宠物一一对应着发（一只一串，逗号隔开），宠物部屋里的也各穿各的。
+     *  手持物不算衣服，outfits 和 owned 里都不带；hold = 带出门那只手里拿着什么，没拿是空串 */
+    fun setPet(species: String, action: String, outfits: List<String>, owned: Map<String, List<String>> = mapOf(species to outfits), outing: Boolean = true, hold: String = "") {
         val json = op("pet").put("species", species).put("action", action).put("outfits", JSONArray(outfits))
-            .put("owned", JSONArray(owned.keys)).put("wear", JSONArray(owned.values.map { it.joinToString(",") })).put("outing", outing)
+            .put("owned", JSONArray(owned.keys)).put("wear", JSONArray(owned.values.map { it.joinToString(",") })).put("outing", outing).put("hold", hold)
         val s = json.toString()
         if (s == lastPet) return
         lastPet = s
@@ -417,9 +417,23 @@ object UnityHost {
         com.mengding.app.ui.BubbleSkins.unityPayload(ctx, key)?.let { send(it); sentSkin = key }
     }
 
-    /** 图鉴：今天这个场景里还没捡的几处。water = 只放在水边（钓鱼） */
-    fun finds(scene: String, seed: Int, left: List<Int>, water: Boolean) =
-        send(op("finds").put("source", scene).put("delta", seed).put("text", left.joinToString(",")).put("pixel", water))
+    /** 图鉴：今天这个场景里还没捡的几处 */
+    fun finds(scene: String, seed: Int, left: List<Int>) =
+        send(op("finds").put("source", scene).put("delta", seed).put("text", left.joinToString(",")).put("pixel", false))
+
+    // ---------- 钓鱼（1.4.3）：id 是场景抛竿时给的编号 ----------
+    /** 这次进场景已经提示过要拿鱼竿了 */
+    var fishHinted = false
+    /** 咬钩了：浮漂沉下去 */
+    fun fishBite(id: String) = send(op("fish_bite").put("id", id))
+    /** 结果：item = 钓到的物品编号（图鉴的 key），空串是跑了 */
+    fun fishResult(id: String, item: String) = send(op("fish_result").put("id", id).put("text", item))
+    /** 这边主动收竿：收起、切后台、换了竿 */
+    fun fishStop(id: String) = send(op("fish_stop").put("id", id))
+    /** 开发菜单「假装能钓鱼」：替场景发一条消息 */
+    fun devFish(evt: String, id: String) {
+        if (com.mengding.app.BuildConfig.DEV_TOOLS) _events.tryEmit(JSONObject().put("evt", evt).put("id", id).put("prop", scene).put("x", 0).put("y", 0))
+    }
 
     private var cheeredAt = 0L
 
@@ -433,6 +447,20 @@ object UnityHost {
         cheeredAt = now
         send(op("cheer").put("text", kind).put("delta", if (goal) 1 else 0))
     }
+
+    // ---------- 地图导航（1.4.3，见 Guide.kt） ----------
+
+    /** 问一声宠物在哪，场景回 at */
+    fun where() = send(op("where"))
+    /** 在眼前这张图里带路：pts = 场景坐标的路线（null = 场景自己找，或者只换「自己走 / 你来走」）；gate = 走进哪个光圈，空 = 终点就在这张图 */
+    internal fun guide(id: String, pts: List<com.mengding.app.logic.MapNav.P>?, gate: String, act: String) {
+        val path = JSONArray()
+        pts?.forEachIndexed { i, p -> if (i % 2 == 0 || i == pts.size - 1) { path.put(Math.round(p.x * 100) / 100.0); path.put(Math.round(p.y * 100) / 100.0) } }
+        send(op("guide").put("id", id).put("path", path).put("target", gate).put("act", act))
+    }
+    internal fun guideOff() = send(op("guide").put("text", "off"))
+    /** 场景底部弹一句 */
+    internal fun notice(text: String) { travelNotice = text to System.nanoTime() }
 
     fun coins(delta: Int, id: String) { if (delta > 0) send(op("coins").put("id", id).put("delta", delta)) }
 
@@ -461,6 +489,9 @@ object UnityHost {
         }
         // 4.0.24 小地图缩略图（几十 KB 的 base64）：不写日志、不往外发
         if (evt.optString("evt") == "minimap") { onMiniMap(evt); Log.d(TAG, "← minimap ${evt.optString("scene")} ${evt.optInt("w")}x${evt.optInt("h")}"); return@post }
+        // 地图导航：宠物在哪、还剩几米，带路时每秒两条，也不写日志
+        if (evt.optString("evt") == "at") { Guide.onAt(evt); return@post }
+        if (evt.optString("evt") == "guide") { Guide.onGuide(evt); return@post }
         Log.d(TAG, "← $raw")
         // 场景里写死的中文台词在这里换成当前语言（词条由 UnityLinesTest 看着）
         if (evt.optString("evt") == "say") evt.put("text", com.mengding.app.logic.tr(evt.optString("text")))
@@ -469,15 +500,17 @@ object UnityHost {
             "ready" -> {
                 ready = true
                 farmReady(evt.optInt("farm") == 1)
-                if (evt.has("prop")) applyScene(evt.optString("prop"))
+                if (evt.has("prop")) { applyScene(evt.optString("prop")); placed = evt.optString("prop") }
                 arriveTrip()
                 // Unity 刚起来（或场景重载）：把缓存的常态、数值、天气补发一遍；展开状态也同步过去
                 listOf(lastPet, lastStats, lastEnv, lastFps, lastFarm.takeIf { farmOn }).forEach { s -> s?.let { UnityPlayer.UnitySendMessage(BRIDGE, "OnMessage", it) } }
                 if (expanded) send(op("expand").put("source", "resume"))
                 // 小地图：新场景重新拍一张（旧图先清掉）
-                miniMap = null; miniMapState = null; look = null
+                miniMap = null; miniMapState = null; look = null; shots.clear()
                 if (miniMapOn) send(op("minimap").put("text", "on"))
+                Guide.onReady()
             }
+            "place" -> onPlace(evt.optString("prop"))
             // 镜头在看别处：挪到哪儿附近了 / 回到宠物身上了（点了地面、叫它做事、换场景、拍照）
             "look" -> if (look != null) look = evt.optString("text")
             "look_end" -> look = null
@@ -487,9 +520,9 @@ object UnityHost {
             "scene_change" -> { if (trip == null) applyScene(evt.optString("prop")); miniMap = null; miniMapState = null; look = null }
             // Unity 动身换场景（光圈、房门、世界地图都走这里）：带上宠物头顶的位置，铃铛从那里冒出来
             "travel_begin" -> beginTrip(evt.optString("text"), head(evt.optJSONArray("p")))
-            // 4.0.25：宠物走进去相邻大场景的光圈，Unity 先问 App（扣 1 萌点）再走
-            "portal_request" -> portalRequest(evt.optString("text"))
-            // 小镇边上的光圈（去其他大场景）：打开世界地图，其他大场景在地图上显示「敬请期待」
+            // 室外的图要是分开的，走光圈去隔壁前 Unity 会先问一声：走路不花萌点，直接放行（1.4.3 起全连通，平时不会来）
+            "portal_request" -> gotoScene(evt.optString("text"))
+            // 场景要求打开世界地图
             "open_worldmap" -> worldMapRequests++
             // 场景数据读不出来（安装包损坏之类，极少见）：首页换回 2D 动态场景，下次启动再试
             "scene_failed" -> { sceneBroken = true; trip = null }

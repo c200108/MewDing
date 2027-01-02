@@ -17,6 +17,7 @@ import com.mengding.app.R
 import com.mengding.app.data.SoundMode
 import com.mengding.app.data.Store
 import com.mengding.app.logic.Actions
+import com.mengding.app.logic.Meals
 import com.mengding.app.logic.Period
 import com.mengding.app.logic.PetSim
 import com.mengding.app.logic.Time
@@ -284,7 +285,7 @@ object Notifier {
                 }
                 b.setContentTitle(tr("叮～{0}时间到", tr(due.extra)))
                     .setContentText(tr("{0}你也该吃饭了", petNeed))
-                    .addAction(0, tr("吃了"), action(ctx, ActionReceiver.ATE, id, due.extra))
+                    .addAction(0, tr("吃了"), action(ctx, ActionReceiver.ATE, id, Meals.pack(due.extra, Meals.dayOfDue(st.profile.meals, due.extra, due.at))))
                     .addAction(0, tr("稍后 15 分钟"), action(ctx, ActionReceiver.SNOOZE, id, Kind.MEAL.name + "|" + due.extra))
             }
             Kind.SLEEP_PRE -> {
@@ -376,8 +377,9 @@ object Notifier {
             else -> ""
         }
         val text = tr("叮～{0}时间到啦！{1}一起去吃饭吧～\n（吃完点我记一下）", tr(due.extra), need)
+        val day = Meals.dayOfDue(st.profile.meals, due.extra, due.at)
         com.mengding.app.pet.PetService.instance?.speak(text, sound = false, durationMs = 10 * 60_000L, action = "eat", onTap = {
-            val msg = Actions.eat(ctx, due.extra, fromReminder = true)
+            val msg = Actions.eat(ctx, due.extra, fromReminder = true, on = day)
             cancel(ctx, idFor(Kind.MEAL, due.extra))
             com.mengding.app.ui.MdToasts.anywhere(ctx, msg)
         })

@@ -295,7 +295,7 @@ fun PixelIcon(key: String, size: androidx.compose.ui.unit.Dp, food: Boolean = fa
     }
 }
 
-/** 换装商店：按分类（帽子 / 发饰 / 眼镜 / 颈饰 / 衣服 / 背饰）列出，买之前能先试穿，买完直接给出门的宠物穿上 */
+/** 换装商店：按分类（帽子 / 发饰 / 眼镜 / 颈饰 / 衣服 / 背饰 / 手持）列出，买之前能先试穿，买完直接给出门的宠物穿上 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ShopPage() {
@@ -330,7 +330,10 @@ fun OutfitShopContent() {
     val toast = toaster()
     val cfg by Store.config.collectAsState()
     val pet = PetSim.outing(cfg)
-    var cat by remember { mutableStateOf(tr("全部")) }
+    var cat by remember { mutableStateOf(Nav.outfitCategory ?: tr("全部")) }
+    // 从「去商店」直接来到「手持」时，它在最右边，筛选栏先滚到头
+    val pills = rememberScrollState(if (Nav.outfitCategory != null) Int.MAX_VALUE else 0)
+    androidx.compose.runtime.LaunchedEffect(Unit) { Nav.outfitCategory = null }
     val cats = listOf(tr("全部")) + com.mengding.app.pet.Outfits.CATEGORIES.reversed()
     var trying by remember { mutableStateOf<com.mengding.app.pet.Outfits.Item?>(null) }
     fun buy(o: com.mengding.app.pet.Outfits.Item) {
@@ -339,7 +342,7 @@ fun OutfitShopContent() {
     }
     trying?.let { o -> if (pet != null) TryOnDialog(pet, o, cfg.economy.points, onBuy = { buy(o); trying = null }) { trying = null } }
     run {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(pills), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             cats.forEach { c -> Pill(if (c == tr("全部")) c else tr(c), cat == c) { cat = c } }
         }
         Gap()

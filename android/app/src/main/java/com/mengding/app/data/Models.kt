@@ -131,7 +131,7 @@ data class Settings(
     val joystick: Boolean = false,
     /** 立体场景动起来时跑多少帧：30 / 60 / 90 / 120，屏幕不支持的不能选（unity/SceneFps.kt；1.3.1 起，默认 30） */
     val sceneFps: Int = 30,
-    /** 4.0.24：特殊场景左上角显示小地图（整张场景缩略图 + 宠物位置 + 光圈 / 主要建筑 + 当前镜头框；我的 → 界面主题 → 特殊场景下的开关；默认关） */
+    /** 4.0.24：特殊场景左上角显示小地图（整张场景缩略图 + 宠物位置 + 屋门 / 主要建筑 + 当前镜头框；我的 → 界面主题 → 特殊场景下的开关；默认关） */
     val minimap: Boolean = false,
     /** 拍照的说明文字带上宠物所在的坐标（logic/Photo.kt；默认关） */
     val photoCoord: Boolean = false,

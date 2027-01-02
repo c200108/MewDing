@@ -8,11 +8,11 @@ import java.io.File
 
 /** 能去的地方：和 Unity 的场景编号对得上，名字、归属没有写错，地名字体里每个字都有 */
 class PlacesTest {
-    @Test fun fourAreasAndTheirRooms() {
-        assertEquals(34, Places.ALL.size)
-        assertEquals(listOf("RikaTown", "pineforest", "coralharbor", "goldsands"), Places.ALL.values.filter { it.outdoor }.map { it.id })
+    @Test fun areasAndTheirRooms() {
+        assertEquals(43, Places.ALL.size)
+        assertEquals(listOf("RikaTown", "pineforest", "mapleterrace", "mapleroad", "deerlake", "crossroad", "snowridge", "earhill", "towngate", "woodvillage", "southcoast", "coralharbor", "goldsands"), Places.ALL.values.filter { it.outdoor }.map { it.id })
         assertEquals(mapOf("RikaTown" to 13, "pineforest" to 6, "coralharbor" to 6, "goldsands" to 5), Places.ALL.values.filter { !it.outdoor }.groupingBy { it.region }.eachCount())
-        assertEquals(34, Places.ALL.values.map { it.title }.toSet().size)   // 没有重名
+        assertEquals(43, Places.ALL.values.map { it.title }.toSet().size)   // 没有重名
     }
 
     @Test fun lookups() {
@@ -26,7 +26,8 @@ class PlacesTest {
     /** Unity 那边的场景表（主仓库里才有，公开仓库没有 unity 目录就跳过） */
     @Test fun sameIdsAsUnity() {
         val f = File("../../unity/Assets/PixelWorld/Scripts/PwScene.cs"); if (!f.exists()) return
-        val list = Regex("""Ids\s*=\s*(?:new\s*\w*\[\]\s*)?\{([^}]*)\}""").find(f.readText())!!.groupValues[1]
+        // 场景编号两张表：能单独打开的，和连成一整片的
+        val list = Regex("""Ids\s*=\s*(?:new\s*\w*\[\]\s*)?\{([^}]*)\}""").findAll(f.readText()).joinToString { it.groupValues[1] }
         assertEquals(Regex("\"(\\w+)\"").findAll(list).map { it.groupValues[1] }.toSet(), Places.ALL.keys)
     }
 

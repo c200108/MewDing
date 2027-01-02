@@ -675,6 +675,8 @@ object MdToasts {
         system?.cancel()
         system = android.widget.Toast.makeText(ctx.applicationContext, text, android.widget.Toast.LENGTH_SHORT).also { it.show() }
     }
+    /** 带一个小按钮的提示，多停几秒 */
+    fun ask(text: String, action: String, run: () -> String) { current.value = Msg(System.nanoTime(), text, action, onAction = run) }
     /** 打卡后的提示：有得撤就带「撤销」，多停几秒。放在页面上方，不盖住下面的打卡卡片 */
     fun showUndo(text: String, undo: (() -> String)?) {
         if (text.isNotBlank()) current.value = Msg(System.nanoTime(), text, undo?.let { tr("撤销") }, top = true, onAction = undo ?: { "" })

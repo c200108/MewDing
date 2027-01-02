@@ -1,7 +1,7 @@
 package com.mengding.app.logic
 
-/** 世界地图上一栋建筑（或一片田、一个广场）的名字。x、y = 建筑落地的地方，w、h = 图案宽高，都是地图格子；building = 是房子，不是一片地方 */
-data class MapPlace(val area: String, val name: String, val x: Float, val y: Float, val building: Boolean, val w: Float = 0f, val h: Float = 0f)
+/** 世界地图上一栋建筑（或一片田、一个广场）的名字。x、y = 建筑落地的地方，w、h = 图案宽高，都是地图格子；building = 是房子，不是一片地方；key = 没翻译的名字，导航按它找 */
+data class MapPlace(val area: String, val name: String, val x: Float, val y: Float, val building: Boolean, val w: Float = 0f, val h: Float = 0f, val key: String = name)
 
 /** 世界地图上建筑名字怎么摆：不互相压着，也尽量不挡别的有名字的房子；挤不下的先画成小金点，放大就出来。纯计算，单测覆盖 */
 object MapNames {

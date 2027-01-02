@@ -25,7 +25,7 @@ class ShopCatalogTest {
     fun counts() {
         assertEquals(29, foods.count { it["kind"] == "food" })
         assertEquals(17, foods.count { it["kind"] == "drink" })
-        assertEquals(42, outfits.size)
+        assertEquals(46, outfits.size)
         assertEquals("节日限定", mapOf("tiger_hat" to "spring", "party_hat" to "birthday"), outfits.filter { "festival" in it }.associate { it["key"] to it["festival"] })
         assertEquals("key 不能重复", foods.size, foods.map { it["key"] }.toSet().size)
         assertEquals("key 不能重复", outfits.size, outfits.map { it["key"] }.toSet().size)
@@ -53,6 +53,14 @@ class ShopCatalogTest {
         assertEquals(listOf("主食", "果蔬", "零食", "甜点", "节日"), foods.filter { it["kind"] == "food" }.map { it["group"] }.distinct())
         assertEquals(listOf("茶和水", "果汁", "奶类", "热饮"), foods.filter { it["kind"] == "drink" }.map { it["group"] }.distinct())
         assertEquals(Outfits.CATEGORIES.toSet(), outfits.map { it["category"] }.toSet())
+    }
+
+    /** 鱼竿是手持的，背在身后：叠在所有衣服下面 */
+    @Test
+    fun rodsAreHeldAndDrawnFirst() {
+        assertEquals(listOf("rod_bamboo", "rod_maple", "rod_coral", "rod_sakura"), outfits.filter { it["category"] == Outfits.HELD }.map { it["key"] })
+        assertEquals(Outfits.HELD, Outfits.CATEGORIES.first())
+        assertEquals(7, Outfits.CATEGORIES.size)
     }
 
     @Test

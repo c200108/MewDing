@@ -116,7 +116,8 @@ class ScenePackTest {
     }
     @Test fun 中途被杀后清理() {
         val f = files(); root.mkdirs(); f.part.writeBytes(ByteArray(5)); File(root, "unpack.tmp").mkdirs(); File(root, "import.part").writeText("x"); File(root, "oldversion").mkdirs(); f.home.mkdirs()
-        f.tidy(); assertEquals(listOf("download.part"), root.list()!!.toList())     // 没写完标记的场景目录也不算数
+        File(root, "download.part").writeBytes(ByteArray(7)); assertTrue("上一版的半份不算进度", f.part.length() == 5L)
+        f.tidy(); assertEquals(listOf(f.part.name), root.list()!!.toList())     // 没写完标记的场景目录也不算数
         f.part.writeBytes(zip); f.install(f.part); f.part.writeText("x"); f.tidy(); assertEquals(listOf(f.home.name), root.list()!!.toList())
     }
     @Test fun 新装默认像素场景_老存档没有这个字段当作打开() {

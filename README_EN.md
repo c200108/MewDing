@@ -193,7 +193,7 @@ Four interface styles, each with a free trial: clean lines, cream bubbles, comic
 </p>
 
 - **Requirements**: Android 10 or later on a 64-bit ARM device
-- **Download size**: About 50 MB. The 3D scenes are a separate in-app download of about 24 MB. Until then the home screen uses a pixel scene
+- **Download size**: About 51 MB. The 3D scenes are a separate in-app download of about 80 MB. Until then the home screen uses a pixel scene
 - **Where to get it**: Only from [Releases](https://github.com/c200108/MewDing/releases) in this repository. MewDing is not on any app store yet
 
 1. Download `MewDing-<version>.apk` from [Releases](https://github.com/c200108/MewDing/releases/latest).
@@ -233,6 +233,7 @@ Plans may change with feedback, and we do not commit to dates.
 
 Select a version to open its release page. Release notes are in Chinese.
 
+- **[1.4.3](https://github.com/c200108/MewDing/releases/tag/v1.4.3)** (2027-01-02): One connected island to walk across, a farm with crops and animals, fishing, and a map that walks your pet to where you tap.
 - **[1.4.2](https://github.com/c200108/MewDing/releases/tag/v1.4.2)** (2026-12-31): Building names on the world map, a pet that fits the size of the town, and a closer view of the home scene.
 - **[1.4.1](https://github.com/c200108/MewDing/releases/tag/v1.4.1)** (2026-12-31): MewDing Town rebuilt, animals that move around on their own, and four new welcome screens.
 - **[1.4.0](https://github.com/c200108/MewDing/releases/tag/v1.4.0)** (2026-12-31): Temperature, notes, statistics and PDF export for period tracking, scene photos kept in the memory album, and a redrawn joystick.

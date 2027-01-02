@@ -85,7 +85,7 @@ class FarmTest {
         assertEquals(240, st.pts); assertEquals(12, Farm.field(st.farm, "town_a").open)
         assertFalse(Farm.unlock(st, "town_a", t0).ok)
         assertEquals(90, Farm.unlock(st, "town_b", t0).must().pts)
-        assertFalse("第二批还没开放", Farm.unlock(rich(), "forest_a", t0).ok)
+        assertEquals(800, Farm.unlock(rich(1000), "forest_a", t0).must().pts)
         assertFalse("没开的田不能种", Farm.plant(rich(), "town_b", listOf(0), "greens", t0).ok)
     }
 
@@ -295,9 +295,27 @@ class FarmTest {
     @Test fun onlyBuyersBuy() {
         val st = rich(0).goods("wheat" to 5, "egg" to 5)
         for (m in listOf("m_seed", "m_herd")) { val o = Farm.sell(st, m, "egg", 1, t0); assertFalse(m, o.ok); assertEquals(5, o.st.farm.goods["egg"]) }
-        assertFalse("第二批商人还没来", Farm.sell(st, "m_wood", "egg", 1, t0).ok)
-        assertTrue(Farm.sell(st, "m_grain", "egg", 1, t0).ok)
-        for (d in 0L until 20) assertEquals("m_grain", Farm.refresh(rich(), t0 + d * Farm.DAY).farm.trade.order.merchant)
+        val buyers = listOf("m_grain", "m_wood", "m_sea", "m_caravan")
+        for (m in buyers) assertTrue(m, Farm.sell(st, m, "egg", 1, t0).ok)
+        assertEquals("订单会轮到每一位", buyers.toSet(), (0L until 60).map { Farm.refresh(rich(), t0 + it * Farm.DAY).farm.trade.order.merchant }.toSet())
+        assertFalse(Farm.sell(st, "m_nobody", "egg", 1, t0).ok)
+    }
+
+    /** 60 萌点是四位收货商一起用的 */
+    @Test fun buyersShareOneQuota() {
+        var st = rich(0).goods("greens" to 100)
+        for (m in listOf("m_grain", "m_wood", "m_sea")) st = Farm.sell(st, m, "greens", 20, t0).must()
+        assertEquals(60, st.pts); assertEquals(0, Farm.quotaLeft(st.farm)); assertFalse(Farm.sell(st, "m_caravan", "greens", 1, t0).ok)
+    }
+
+    /** 和场景里摆的田一样：几列几行；五块田每次都一起发 */
+    @Test fun plotsMatchTheScene() {
+        val scene = mapOf("town_a" to (6 to 2), "town_b" to (4 to 3), "forest_a" to (4 to 2), "harbor_a" to (3 to 2), "sands_a" to (5 to 2))
+        assertEquals(scene, Farm.plots.associate { it.id to (it.cols to it.size / it.cols) })
+        Farm.plots.forEach { p -> assertEquals(0, p.size % p.cols); assertTrue(p.open); assertTrue(Farm.snapshot(FarmState()).contains("\"${p.id}\"")) }
+        var st = Farm.unlock(rich(), "town_b", t0).must()
+        st = Farm.waterRow(Farm.buyTool(st, "can", t0).must(), "town_b", 1, t0).must()
+        assertEquals("一排 4 格", listOf(4, 5, 6, 7), Farm.cells(Farm.field(st.farm, "town_b")).withIndex().filter { it.value.wetUntil > t0 }.map { it.index })
     }
 
     @Test fun seedsAreKeptAndUsedFirst() {

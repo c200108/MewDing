@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.mengding.app.data.Store
 import com.mengding.app.data.WaterLog
 import com.mengding.app.logic.Actions
+import com.mengding.app.logic.Meals
 import com.mengding.app.logic.Records
 import com.mengding.app.logic.Time
 
@@ -35,6 +36,7 @@ fun RecordsPage() {
     val priv by Store.private.collectAsState()
     var yesterday by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<Ask?>(null) }
+    var meal by remember { mutableStateOf<String?>(null) }   // 正在补记、修改哪一餐
     val day = if (yesterday) Time.today().minusDays(1) else Time.today()
     val cup = cfg.settings.cupMl.coerceIn(100, 400)
 
@@ -74,13 +76,15 @@ fun RecordsPage() {
             val plan = cfg.profile.meals
             (plan.map { it.label } + logs.map { it.label }).distinct().forEach { label ->
                 val log = logs.firstOrNull { it.label == label }
-                fun pick() {
-                    ask = Ask(tr("{0} 几点吃的", tr(label)), log?.let { Time.hm(it.t) } ?: plan.firstOrNull { it.label == label }?.time ?: "12:00") { hm ->
-                        val t = Time.at(day, hm)
-                        if (past(t)) Actions.editRecords(ctx) { Records.setMeal(it, day, label, t) }
-                    }
+                val old = log?.let { Time.hm(it.t) }
+                val set = Meals.time(plan, label)
+                if (meal == label) MealDialog(tr("记录{0}", tr(label)), old ?: set ?: "12:00", log?.note.orEmpty(), canEditTime = true,
+                    saveLabel = if (log == null) tr("记下") else tr("保存"), onDismiss = { meal = null }) { hm, note ->
+                    val t = Time.at(day, hm)
+                    // 设定时间、原来记的时间还没到也能记（提前打卡），自己另选的时间才要求已经过了
+                    if (hm == set || hm == old || past(t)) { Actions.editRecords(ctx) { Records.setMeal(it, day, label, if (log != null && hm == old) log.t else t, note) }; meal = null }
                 }
-                Line(tr(label), log?.let { Time.hm(it.t) } ?: tr("没记"), edit = { pick() },
+                Line(tr(label), listOfNotNull(old, log?.note?.takeIf { it.isNotBlank() }).joinToString(" ").ifEmpty { tr("没记") }, edit = { meal = label },
                     onDelete = log?.let { { Actions.editRecords(ctx) { Records.setMeal(it, day, label, null) } } })
             }
         }
@@ -114,7 +118,8 @@ fun RecordsPage() {
 private fun Line(title: String, value: String, edit: (() -> Unit)? = null, onDelete: (() -> Unit)?) {
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), fontSize = 15.sp, color = P.ink)
-        Text(value, fontSize = 14.sp, color = P.sub)
+        // 内容可能很长（吃了什么）：只占一行，不把后面的按钮挤掉
+        Text(value, Modifier.weight(1.4f), fontSize = 14.sp, color = P.sub, textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         if (edit != null) TextButton(edit) { Text(if (value == tr("没记")) tr("补记") else tr("改")) }
         if (onDelete != null) TextButton(onDelete) { Text(tr("删除"), color = P.danger) }
     }

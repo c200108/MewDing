@@ -20,11 +20,11 @@ object Records {
     fun addWater(p: PrivateState, log: WaterLog): PrivateState =
         p.copy(water = (p.water + log).sortedBy { it.t }.takeLast(5000))
 
-    /** at = null 是删掉这一餐 */
-    fun setMeal(p: PrivateState, day: LocalDate, label: String, at: Long?): PrivateState {
+    /** at = null 是删掉这一餐；note = null 是原来写的不变 */
+    fun setMeal(p: PrivateState, day: LocalDate, label: String, at: Long?, note: String? = null): PrivateState {
         val old = p.meals.firstOrNull { it.day == day.toString() && it.label == label }
         val rest = p.meals.filterNot { it.day == day.toString() && it.label == label }
-        return p.copy(meals = if (at == null) rest else (rest + MealLog(day.toString(), label, at, old?.note ?: "")).sortedBy { it.t }.takeLast(3000))
+        return p.copy(meals = if (at == null) rest else (rest + MealLog(day.toString(), label, at, note ?: old?.note ?: "")).sortedBy { it.t }.takeLast(3000))
     }
 
     /** 某一晚几点睡：中午 12 点以前算第二天凌晨 */

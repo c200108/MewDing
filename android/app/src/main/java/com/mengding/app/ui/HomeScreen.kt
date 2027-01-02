@@ -6,6 +6,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +61,8 @@ import com.mengding.app.logic.Economy
 import com.mengding.app.logic.Period
 import com.mengding.app.logic.PetSim
 import com.mengding.app.logic.Places
+import com.mengding.app.logic.Meals
+import com.mengding.app.logic.Records
 import com.mengding.app.logic.Time
 import com.mengding.app.notify.Reminders
 import com.mengding.app.unity.UnityHost
@@ -87,6 +90,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen() {
     val ctx = LocalContext.current
@@ -107,6 +111,7 @@ fun HomeScreen() {
     val pet = PetSim.outing(cfg)
     val action = remember(cfg, priv, fx, signal, now) { PetFx.actionFor(pet, cfg) }
     var menu by remember { mutableStateOf(false) }
+    var mealAsk by remember { mutableStateOf<String?>(null) }   // 长按菜单里的「吃饭打卡」：正在记哪一餐
     var bubble by remember { mutableStateOf<String?>(null) }
     var mealTalk by remember { mutableStateOf<Pair<String, String>?>(null) }   // 吃完那句话 to 食物，气泡里带上它的图
     var inventory by remember { mutableStateOf<String?>(null) }
@@ -210,15 +215,15 @@ fun HomeScreen() {
     // 没有宠物出门（都在宠物部屋里）：场景照常显示，只是不能操作 —— 告诉小镇「都在家」，它就把宠物放进部屋、只展示
     val homePet = cfg.pets.firstOrNull()
     if (use3d && pet == null && homePet != null) {
-        val owned = remember(cfg.pets) { cfg.pets.associate { it.species to it.worn } }
-        LaunchedEffect(homePet.species, homePet.worn, owned, UnityHost.ready) { UnityHost.setPet(homePet.species, "idle", homePet.worn, owned, outing = false) }
+        val owned = remember(cfg.pets) { cfg.pets.associate { it.species to Outfits.clothes(ctx, it.worn) } }
+        LaunchedEffect(homePet.species, homePet.worn, owned, UnityHost.ready) { UnityHost.setPet(homePet.species, "idle", Outfits.clothes(ctx, homePet.worn), owned, outing = false) }
     }
     if (use3d && pet != null) {
         val mood = remember(cfg, priv, signal, now) { PetFx.actionFor(pet, cfg, isOuting = false) }
         // 一并告诉小镇：已拥有哪些宠物、各自穿着什么、这只是不是带出门的（只有带出门的能在场景里操作，其余已拥有的在宠物部屋里待着）
-        val owned = remember(cfg.pets) { cfg.pets.associate { it.species to it.worn } }
+        val owned = remember(cfg.pets) { cfg.pets.associate { it.species to Outfits.clothes(ctx, it.worn) } }
         val outing = cfg.outingId == pet.id
-        LaunchedEffect(pet.species, mood, pet.worn, owned, outing, UnityHost.ready) { UnityHost.setPet(pet.species, mood, pet.worn, owned, outing) }
+        LaunchedEffect(pet.species, mood, pet.worn, owned, outing, UnityHost.ready) { UnityHost.setPet(pet.species, mood, Outfits.clothes(ctx, pet.worn), owned, outing, hold = if (outing) Outfits.held(ctx, pet.worn) else "") }
         val coins = cfg.economy.points
         LaunchedEffect(pet.stamina.toInt(), pet.satiety.toInt(), pet.hydration.toInt(), coins, UnityHost.ready) {
             UnityHost.stats(pet.stamina.toInt(), pet.satiety.toInt(), pet.hydration.toInt(), coins)
@@ -359,12 +364,12 @@ fun HomeScreen() {
             Column(Modifier.weight(1f)) {
                 val h = Time.dateTimeOf(now).hour
                 val hello = when (h) { in 5..10 -> tr("早上好"); in 11..13 -> tr("中午好"); in 14..17 -> tr("下午好"); else -> tr("晚上好") }
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(Time.hm(now), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = P.ink)
-                    Spacer(Modifier.width(12.dp))
+                // 窄屏加大字号放不下时，天气整句换到下一行，不一个字一行地竖着排
+                FlowRow {
+                    Text(Time.hm(now), Modifier.padding(end = 12.dp), fontSize = 25.sp, fontWeight = FontWeight.Bold, color = P.ink, maxLines = 1)
                     val scope = androidx.compose.runtime.rememberCoroutineScope()
-                    Text(weather ?: tr("☁ 看本地天气"), fontSize = 12.sp, color = if (weather == null) P.mintDeep else P.sub,
-                        modifier = Modifier.padding(bottom = 3.dp).clip(RoundedCornerShape(8.dp)).clickable {
+                    Text(weather ?: tr("☁ 看本地天气"), fontSize = 12.sp, color = if (weather == null) P.mintDeep else P.sub, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.Bottom).padding(bottom = 3.dp).clip(RoundedCornerShape(8.dp)).clickable {
                             if (weatherOn) scope.launch { weather = tr("刷新中…"); weather = Weather.local(ctx, force = true) }
                             else askLocation = true
                         }.padding(horizontal = 4.dp))
@@ -463,6 +468,7 @@ fun HomeScreen() {
         )
     }
 
+    mealAsk?.let { l -> HomeMealDialog(ctx, l) { mealAsk = null } }
     if (menu && pet != null) {
         AlertDialog(
             onDismissRequest = { menu = false },
@@ -473,7 +479,7 @@ fun HomeScreen() {
                 Column {
                     listOf(
                         tr("喝水打卡（记录自己）") to { toastRecord(Actions.drink(ctx)) },
-                        tr("吃饭打卡（记录自己）") to { toastRecord(Actions.currentMeal()?.let { Actions.eat(ctx, it) } ?: tr("今天三餐都记过啦")) },
+                        tr("吃饭打卡（记录自己）") to { mealAsk = Actions.currentMeal(); if (mealAsk == null) toast(tr("今天三餐都记过啦")) },
                         // HD-2D 场景里叫醒、摸摸都让场景里的它自己演，记录跟着它回的消息走
                         if (pet.sleeping) tr("叫醒它") to { if (use3d) UnityHost.command("pet_tap") else toast(Actions.wakePet(ctx, pet.id)) }
                         else tr("哄睡") to { lullPet() },
@@ -520,6 +526,31 @@ fun PetStage(
     val light = if (use3d) UnityHost.night else flatLight
     val sceneTap = remember { SceneTap() }
     var showMap by remember { mutableStateOf(false) }   // 世界地图（点场景名 / 宠物走进光圈）
+    val mapScope = androidx.compose.runtime.rememberCoroutineScope()
+    var mapOpening by remember { mutableStateOf(false) }
+    /** 开地图：先问场景宠物在哪，最多等 300 毫秒。地图一开场景就停住了，那时再问可能等不到回话，头像出不来 */
+    fun openMap() {
+        if (showMap || mapOpening) return
+        mapOpening = true
+        mapScope.launch {
+            try {
+                val n = com.mengding.app.unity.Guide.told
+                if (showPet) { UnityHost.where(); for (i in 1..15) { if (com.mengding.app.unity.Guide.told != n) break; delay(20) } }
+                showMap = true
+            } finally { mapOpening = false }
+        }
+    }
+    // 底部的地点名字平时藏着，规则见 PlaceTag：刚进来、换地方、点了场景时露面 3 秒；拖着场景、盖着加载底色、按着名字、开着地图、开着读屏时不藏
+    val place = if (use3d) UnityHost.sceneTitle() else Scenes.ALL[key] ?: key
+    val tagPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val tagPressed by tagPress.collectIsPressedAsState()
+    var tagPokes by remember { mutableStateOf(0) }
+    var moving by remember { mutableStateOf(false) }
+    var covered by remember { mutableStateOf(use3d) }
+    var tagOn by remember { mutableStateOf(true) }
+    val tagStay = PlaceTag.stay(reader = screenReaderOn(), pressed = tagPressed, mapOpen = showMap, moving = moving, covered = use3d && (covered || UnityHost.trip != null))
+    LaunchedEffect(place, expanded, tagStay, tagPokes) { tagOn = true; tagStay?.let { delay(it); tagOn = false } }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { tagPokes++; onPauseOrDispose { moving = false } }
     val pixel = Md.kind == MdKind.PIXEL
     // 相框式场景：外层负责稳定比例、边缘和阴影，内层才接收场景触摸。
     // 这样滚动首页时不会把边框误判成宠物操作区域。
@@ -536,7 +567,8 @@ fun PetStage(
             Modifier.fillMaxSize()
                 .clip(if (pixel) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(stageInnerRadius(Md.kind)))
                 .then(if (use3d) Modifier else Modifier.pointerInput(species, showPet) {
-                    detectTapGestures(onPress = { onPress() }, onLongPress = { onLong() }, onTap = { off ->
+                    detectTapGestures(onPress = { onPress() }, onLongPress = { tagPokes++; onLong() }, onTap = { off ->
+                        tagPokes++
                         // 点到项圈铃铛附近：叮一声，宠物抬头看你；其余地方照旧是摸摸
                         if (showPet && sceneTap.bell.contains(off.x, off.y)) {
                             com.mengding.app.pet.Ding.ring(ctx)
@@ -547,7 +579,10 @@ fun PetStage(
         ) {
         // 3D 小屋自己处理点击（摸宠物、点地板走过去）；2D 场景还是原来的点按 / 长按
         // 场景直接铺满相框内区，不再垫深色底和内边距（0.3.11 那圈深色就是"黑条"）；展开全屋时相框原地铺满首页
-        if (use3d) UnityStage(Modifier.fillMaxSize())
+        if (use3d) UnityStage(Modifier.fillMaxSize(), onCover = { covered = it }) { u ->
+            moving = u == PlaceTag.Use.MOVING
+            if (u == PlaceTag.Use.TAP) tagPokes++
+        }
         // 2D 场景没有宠物出门时，画家里那只在睡觉（只展示）
         else LiveScene(key, species, action, outfits, rain = Weather.rainy(code), modifier = Modifier.fillMaxSize(), bubble = bubble,
             bubbleStyle = cfg.settings.bubbleStyle, tap = sceneTap)
@@ -583,18 +618,33 @@ fun PetStage(
                 contentAlignment = Alignment.Center) { MdIcon(Ic.Camera, tr("拍照"), Modifier.size(20.dp), LocalUiTheme.current.primaryDeep) }
             shot?.let { b -> PhotoDialog(b, remember(b) { java.time.LocalDate.now().let { "${it.year}.${it.monthValue}.${it.dayOfMonth}" } + " · " + UnityHost.sceneTitle() }) { shot = null } }
             if (showPet) DexFinds(minute.toLocalDate())
+            // 「收竿」在正下方：左边是遥控杆，右边是「收起」
+            var fishing by remember { mutableStateOf(false) }
+            FishingHost(if (showPet) Outfits.held(ctx, outfits) else "", open = expanded, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)) { fishing = it }
+            if (com.mengding.app.BuildConfig.DEV_TOOLS) {
+                LaunchedEffect(Unit) { com.mengding.app.unity.DevScene.load(ctx) }
+                if (expanded && com.mengding.app.unity.DevScene.unlocked && com.mengding.app.unity.DevScene.fish) FishingDevBar(Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp))
+            }
             // 4.0.22：左下角的「地图」按钮去掉，改成点场景名（收起时底部铭牌、展开时顶上「某某的家」）打开世界地图，见下面 SceneName
-            // 宠物走进小镇边上的光圈（去其他大场景的入口）：也打开世界地图，其他地方在地图上是「敬请期待」
+            // 场景要求打开世界地图时也打开（open_worldmap）
             val mapReq = UnityHost.worldMapRequests
             var seenReq by remember { mutableStateOf(mapReq) }
-            LaunchedEffect(mapReq) { if (mapReq != seenReq) { seenReq = mapReq; showMap = true } }
-            if (showMap) WorldMapDialog(current = UnityHost.scene, onDismiss = { showMap = false }, onGo = { UnityHost.gotoScene(it) })
+            LaunchedEffect(mapReq) { if (mapReq != seenReq) { seenReq = mapReq; openMap() } }
+            if (showMap) WorldMapDialog(current = UnityHost.scene, pet = species.takeIf { showPet }, onDismiss = { showMap = false }, onGo = { UnityHost.gotoScene(it) })
             // 4.0.24 小地图（我的 → 界面主题 → 特殊场景 → 显示小地图）：左上角，收起时在名字牌下面，展开时在「收起」下面
             // 4.0.25：相框里（没展开）不显示小地图和遥控杆，展开后才有；小地图贴着左上角（只让开挖孔）
             LaunchedEffect(cfg.settings.minimap, expanded) { UnityHost.setMiniMap(cfg.settings.minimap && expanded) }
             if (cfg.settings.minimap && expanded) SceneMiniMap(Modifier.align(Alignment.TopStart)
                 .windowInsetsPadding(WindowInsets.displayCutout).padding(start = 4.dp, top = 4.dp),
                 maxW = 132.dp, maxH = 92.dp)
+            // 1.4.3 地图上标了目的地：下面一条写着去哪、还剩几米；竖屏开着遥控杆时放在它上面（横屏够宽，不用抬，抬高了压着宠物）
+            // 正在钓鱼时让给「收竿」；没抬高时，底下弹提示也先让开
+            if (!showPet) LaunchedEffect(Unit) { com.mengding.app.unity.Guide.stop() }
+            val tall = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp >= it.screenWidthDp }
+            val lift = cfg.settings.joystick && tall
+            val tip by MdToasts.current.collectAsState()
+            if (expanded && FarmUi.target == null && !fishing && (lift || tip?.top != false))
+                GuideBar(Modifier.align(Alignment.BottomCenter).padding(bottom = if (lift) 144.dp else 50.dp))
             // 遥控杆（我的 → 界面主题 → 特殊场景 → 开启遥控杆）：左下角小喇叭上面；没带宠物出门时灰掉，按下提示
             // 农场面板弹着时先收起来，免得压在一起
             if (cfg.settings.joystick && expanded && FarmUi.target == null) {
@@ -610,9 +660,9 @@ fun PetStage(
             tip = when {
                 !showPet -> tr("单指拖动看四周 · 双指放大")
                 Places.isRoom(UnityHost.scene) -> tr("点地面走过去 · 走到门口的光圈回{0} · 双指放大", Places.title(Places.region(UnityHost.scene)))
-                else -> tr("点地面走过去 · 走进光圈进屋或去别处 · 双指放大")
+                else -> tr("点地面走过去 · 走进光圈就能进屋 · 双指放大")
             },
-            onInventory = onInventory, onMap = if (use3d) ({ showMap = true }) else null)
+            onInventory = onInventory, onMap = if (use3d) ({ openMap() }) else null)
         else {
         // 名字和状态放在半透明小底上，什么背景都看得清
         // 场景画面读屏念不出来：名字牌念出名字和状态，双击等于摸摸它
@@ -633,17 +683,20 @@ fun PetStage(
         }
         // 相框铭牌把场景和首页其它卡片分开，也让当前场景始终可识别（全屋横屏时顶上已经有场景名，不再挂）。
         // HD-2D：铭牌就是地图入口（带小地图图标），点它打开世界地图
-        if (!expanded) Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp)
-                .stagePlate(8.dp, accent = true)
-                .then(if (use3d) Modifier.clickable { showMap = true } else Modifier)
-                .padding(horizontal = 12.dp, vertical = if (use3d) 4.dp else 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (use3d) { PxOrIcon(PxArts.Pin, StyleIcons.Pin, tr("打开地图"), 15.dp, dark = false); Spacer(Modifier.width(4.dp)) }
-            Text(if (use3d) UnityHost.sceneTitle() else Scenes.ALL[key] ?: key,
-                fontSize = if (use3d) 11.sp else 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF704636))
-            if (use3d) Text(" ›", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF704636))
+        if (!expanded) androidx.compose.animation.AnimatedVisibility(tagOn, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp),
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(PlaceTag.FADE)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(PlaceTag.FADE))) {
+            // 正在淡出时就不能点了，免得点场景点出地图来
+            Row(
+                Modifier.stagePlate(8.dp, accent = true)
+                    .then(if (use3d && tagOn) Modifier.clickable(tagPress, androidx.compose.foundation.LocalIndication.current) { openMap() } else Modifier)
+                    .padding(horizontal = 12.dp, vertical = if (use3d) 4.dp else 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (use3d) { PxOrIcon(PxArts.Pin, StyleIcons.Pin, tr("打开地图"), 15.dp, dark = false); Spacer(Modifier.width(4.dp)) }
+                Text(place, fontSize = if (use3d) 11.sp else 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF704636))
+                if (use3d) Text(" ›", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF704636))
+            }
         }
     }
     }
@@ -699,22 +752,30 @@ private fun MealCard(ctx: android.content.Context) {
         Gap(10.dp)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             cfg.profile.meals.forEach { m ->
-                val log = priv.meals.firstOrNull { it.day == Time.todayStr() && it.label == m.label }
-                Pill(if (log != null) tr("{0} 已吃", tr(m.label)) else "${tr(m.label)} ${m.time}", log != null) {
-                    if (log == null) noteFor = m.label else toast(log.note.ifBlank { tr("{0} 在 {1} 记过了", tr(m.label), Time.hm(log.t)) })
-                }
+                // 凌晨看到的午餐、晚餐说的是昨天那顿，和打卡记到哪天一致；记过的点开能补写吃了什么
+                val log = Meals.find(priv, m.label, Meals.dayFor(cfg.profile.meals, m.label, Time.now()))
+                Pill(if (log != null) tr("{0} 已吃", tr(m.label)) else "${tr(m.label)} ${m.time}", log != null) { noteFor = m.label }
             }
         }
     }
-    noteFor?.let { label ->
-        var note by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { noteFor = null },
-            title = { Text(tr("记录{0}", tr(label))) },
-            text = { OutlinedTextField(note, { note = it.take(40) }, label = { Text(tr("吃了什么（可不填）")) }, singleLine = true) },
-            confirmButton = { TextButton({ toastRecord(Actions.eat(ctx, label, note.trim())); noteFor = null }) { Text(tr("记下")) } },
-            dismissButton = { TextButton({ noteFor = null }) { Text(tr("取消")) } },
-        )
+    noteFor?.let { label -> HomeMealDialog(ctx, label) { noteFor = null } }
+}
+
+/** 首页记一餐：没记过就打卡，记过了（比如从通知点的「吃了」）就补写吃了什么，时间不变 */
+@Composable
+private fun HomeMealDialog(ctx: android.content.Context, label: String, onDismiss: () -> Unit) {
+    val toast = toaster()
+    // 打开时就定好是哪一天、哪条记录，开着弹窗过了 0 点也不变
+    val now = remember(label) { Time.now() }
+    val plan = remember(label) { Store.cfg.profile.meals }
+    val day = remember(label) { Meals.dayFor(plan, label, now) }
+    val log = remember(label) { Meals.find(Store.priv, label, day) }
+    val name = if (day == Time.today()) tr(label) else tr("昨天的{0}", tr(label))
+    MealDialog(tr("记录{0}", name), Time.hm(log?.t ?: Meals.at(plan, label, day, now)), log?.note.orEmpty(), canEditTime = false,
+        saveLabel = if (log == null) tr("记下") else tr("保存"), onDismiss = onDismiss) { _, note ->
+        if (log == null) toastRecord(Actions.eat(ctx, label, note, on = day))
+        else if (note != log.note) { Actions.editRecords(ctx) { Records.setMeal(it, day, label, log.t, note) }; toast(tr("{0} 记下了", name)) }
+        onDismiss()
     }
 }
 
@@ -795,7 +856,7 @@ private suspend fun android.view.View.awaitDrawn() = kotlinx.coroutines.suspendC
 
 /** 首页 3D 小屋：把 Unity 的画面挂进相框（或展开后的全屏层）；离开首页时摘下并暂停，省电。 */
 @Composable
-fun UnityStage(modifier: Modifier) {
+fun UnityStage(modifier: Modifier, onCover: (Boolean) -> Unit = {}, onUse: (PlaceTag.Use) -> Unit = {}) {
     // Unity 一启动就占着显卡编译场景用的程序。首页第一帧也要编自己的（漫画风画法多，要编的也多），两边一起抢会卡住好几秒，
     // 所以先等欢迎页放完、首页真正画上屏，再启动 Unity；这之前相框里是下面那层底色，和原来一样
     var go by remember { mutableStateOf(UnityHost.started) }
@@ -812,6 +873,9 @@ fun UnityStage(modifier: Modifier) {
     }
     // Unity 画面是独立的 SurfaceView：刚挂上时第一帧还没画出来会是黑的，先用房间底色盖住，画出来后再揭开
     var cover by remember { mutableStateOf(true) }
+    val tellCover by androidx.compose.runtime.rememberUpdatedState(onCover)
+    val tellUse by androidx.compose.runtime.rememberUpdatedState(onUse)
+    LaunchedEffect(cover) { tellCover(cover) }
     // 等得太久就给一句话和「重新加载」（把画面摘下来重新挂上），画面来了照样自己揭开。退到后台画面会被系统收走，回来重新盖上、重新等
     var slow by remember { mutableStateOf(false) }
     var round by remember { mutableStateOf(0) }
@@ -833,7 +897,7 @@ fun UnityStage(modifier: Modifier) {
         // 包一层自己的容器：视口在相框和全屏之间搬家时，旧容器释放只会摘自己身上的画面
         if (go) androidx.compose.runtime.key(round) {
             AndroidView(
-                factory = { c -> PinchFrame(c).also { it.addView(UnityHost.view(c), android.widget.FrameLayout.LayoutParams(-1, -1)) } },
+                factory = { c -> PinchFrame(c) { u -> tellUse(u) }.also { it.addView(UnityHost.view(c), android.widget.FrameLayout.LayoutParams(-1, -1)) } },
                 modifier = Modifier.fillMaxSize(),
                 onRelease = { UnityHost.detach(it) },
             )
@@ -855,19 +919,20 @@ fun UnityStage(modifier: Modifier) {
  * 4.0.24 单指拖动视角：手指横着划（横向位移先超过触摸阈值、且比竖向大）就整段交给场景拖镜头；竖着划照旧滚动首页
  * （全屏展开时外面没有滚动，单指怎么划都是拖镜头）。判断规则见 DragIntent，单测覆盖。
  */
-private class PinchFrame(c: android.content.Context) : android.widget.FrameLayout(c) {
+private class PinchFrame(c: android.content.Context, private val onUse: (PlaceTag.Use) -> Unit) : android.widget.FrameLayout(c) {
     private val slop = android.view.ViewConfiguration.get(c).scaledTouchSlop.toFloat()
     private var downX = 0f; private var downY = 0f; private var decided = false
+    private var how = DragIntent.Undecided
     override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
         when (e.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; decided = false }
-            android.view.MotionEvent.ACTION_POINTER_DOWN -> { decided = true; parent?.requestDisallowInterceptTouchEvent(true) }
+            android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; decided = false; how = DragIntent.Undecided }
+            android.view.MotionEvent.ACTION_POINTER_DOWN -> { decided = true; how = DragIntent.Camera; onUse(PlaceTag.Use.MOVING); parent?.requestDisallowInterceptTouchEvent(true) }
             android.view.MotionEvent.ACTION_MOVE -> if (!decided) when (DragIntent.of(e.x - downX, e.y - downY, slop)) {
-                DragIntent.Camera -> { decided = true; parent?.requestDisallowInterceptTouchEvent(true) }
-                DragIntent.Scroll -> decided = true
+                DragIntent.Camera -> { decided = true; how = DragIntent.Camera; onUse(PlaceTag.Use.MOVING); parent?.requestDisallowInterceptTouchEvent(true) }
+                DragIntent.Scroll -> { decided = true; how = DragIntent.Scroll }
                 DragIntent.Undecided -> {}
             }
-            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { decided = false; parent?.requestDisallowInterceptTouchEvent(false) }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { decided = false; onUse(PlaceTag.end(how, e.actionMasked == android.view.MotionEvent.ACTION_CANCEL)); parent?.requestDisallowInterceptTouchEvent(false) }
         }
         return super.dispatchTouchEvent(e)
     }
@@ -886,11 +951,11 @@ enum class DragIntent { Undecided, Camera, Scroll;
 
 /** 场景上面的小牌：像素风是羊皮纸小牌（night = 夜蓝），其他风格见 stageTag；accent = 底下的场景名 */
 @Composable
-private fun Modifier.stagePlate(radius: Dp, night: Boolean = false, accent: Boolean = false): Modifier =
+internal fun Modifier.stagePlate(radius: Dp, night: Boolean = false, accent: Boolean = false): Modifier =
     if (Md.kind == MdKind.PIXEL) clip(PxNotch).pxPaper(night) else stageTag(radius, night, accent)
 
 /** 小牌上的字色：牌子不管深浅色模式都是浅底 */
-@Composable private fun plateInk() = if (Md.kind == MdKind.CREAM) CreamInk else PxInk
+@Composable internal fun plateInk() = if (Md.kind == MdKind.CREAM) CreamInk else PxInk
 @Composable private fun plateSoft() = if (Md.kind == MdKind.CREAM) Color(0xFF947567) else PxInkSoft
 
 private val FrameWood = Color(0xFF9B613F)   // 像素木框底下垫的颜色

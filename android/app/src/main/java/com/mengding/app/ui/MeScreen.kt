@@ -505,7 +505,7 @@ private fun WaterCalendar(month: java.time.YearMonth, goal: Int) {
     }
 }
 
-/** 吃饭按天列：每一餐几点打的卡、记了吃什么（有备注才显示）；新的日子在上面 */
+/** 吃饭按天列：每一餐记在几点、记了吃什么（有备注才显示）；新的日子在上面 */
 @Composable
 private fun MealDays(month: java.time.YearMonth) {
     val cfg by Store.config.collectAsState()
@@ -529,7 +529,7 @@ private fun MealDays(month: java.time.YearMonth) {
             logs.forEach { m ->
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp)) {
                     Text(tr(m.label), Modifier.width(52.dp), fontSize = 13.sp, color = P.gold, fontWeight = FontWeight.SemiBold)
-                    Text(tr("{0} 打卡", Time.hm(m.t)), Modifier.width(78.dp), fontSize = 13.sp, color = P.sub)
+                    Text(Time.hm(m.t), Modifier.width(52.dp), fontSize = 13.sp, color = P.sub)
                     if (m.note.isNotBlank()) Text(m.note, Modifier.weight(1f), fontSize = 13.sp, color = P.ink)
                 }
             }
@@ -666,6 +666,7 @@ private fun DevSceneCard() {
         Text(tr("开发菜单（测试用）"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
         Text(tr("强制首页小镇的时间和天气，看不同光照；不改任何数据。"), fontSize = 12.sp, color = P.sub)
         ToggleRow(tr("假装场景有农场"), checked = dev.farm) { dev.setFarm(ctx, it) }
+        ToggleRow(tr("假装能钓鱼"), checked = dev.fish) { dev.setFish(ctx, it) }
         Gap(8.dp)
         Text(tr("时间"), fontSize = 13.sp, color = P.ink)
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
@@ -829,14 +830,14 @@ fun ThemePage() {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(tr("开启遥控杆"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
-                    Text(tr("在小镇和宠物部屋里用 360° 遥控杆控制带出门的宠物行走"), fontSize = 12.sp, color = P.sub)
+                    Text(tr("在场景里用 360° 遥控杆控制带出门的宠物行走"), fontSize = 12.sp, color = P.sub)
                 }
                 MdSwitch(cfg.settings.joystick, onChange = { on -> setS { it.copy(joystick = on) }; toast(if (on) tr("遥控杆已开启，在场景左下角") else tr("遥控杆已关闭")) })
             }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(tr("显示小地图"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = P.ink)
-                    Text(tr("场景左上角显示整张地图缩略图、宠物位置、光圈和当前镜头框"), fontSize = 12.sp, color = P.sub)
+                    Text(tr("场景左上角显示整张地图缩略图、宠物位置、屋门和当前镜头框"), fontSize = 12.sp, color = P.sub)
                 }
                 MdSwitch(cfg.settings.minimap, onChange = { on -> setS { it.copy(minimap = on) }; toast(if (on) tr("小地图已开启，在场景左上角") else tr("小地图已关闭")) })
             }

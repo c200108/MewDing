@@ -4,7 +4,7 @@
 
 - Android 10 或更高版本
 - 64 位 ARM 处理器（arm64-v8a），近几年的手机基本都是
-- 安装包约 50 MB，立体场景另外下载，约 24 MB，安装时请预留 300 MB 以上空间
+- 安装包约 51 MB，立体场景另外下载，约 80 MB，安装时请预留 400 MB 以上空间
 
 模拟器和 x86 平板不在支持范围内。
 
@@ -31,18 +31,18 @@ GitHub 连不上时，应用会改从 CDN 和公共加速镜像获取更新。�
 
 ```powershell
 # Windows
-Get-FileHash .\MewDing-1.4.2.apk -Algorithm SHA256
+Get-FileHash .\MewDing-1.4.3.apk -Algorithm SHA256
 ```
 
 ```bash
 # macOS 用 shasum -a 256，Linux 用 sha256sum
-sha256sum MewDing-1.4.2.apk
+sha256sum MewDing-1.4.3.apk
 ```
 
 **核对签名证书**：需要 Android SDK 的 `apksigner`。
 
 ```bash
-apksigner verify --print-certs MewDing-1.4.2.apk
+apksigner verify --print-certs MewDing-1.4.3.apk
 ```
 
 证书的 SHA-256 应为 `1ab8c1775ccc0bf3cfb683b8a22382bdc260a48e9cb452f2a2c28c21516ea57f`。
@@ -54,7 +54,7 @@ apksigner verify --print-certs MewDing-1.4.2.apk
 | 应用未安装、与设备不兼容 | 系统低于 Android 10，或者处理器不是 64 位 ARM |
 | 签名不一致、软件包冲突 | 手机里装过非官方版本。先导出备份，卸载后重新安装，再导入备份 |
 | 解析软件包出错 | 文件没有下载完整，删掉重新下载 |
-| 空间不足 | 清理出 300 MB 以上空间再试 |
+| 空间不足 | 清理出 400 MB 以上空间再试 |
 
 ## 卸载
 

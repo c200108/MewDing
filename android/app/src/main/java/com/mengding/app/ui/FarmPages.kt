@@ -64,7 +64,7 @@ private fun ColumnScope.Item(key: String, name: String, have: Int, flag: String?
     Gap(6.dp)
 }
 
-// ---------------- 三家店 ----------------
+// ---------------- 店 ----------------
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,8 +81,19 @@ fun FarmShopPage(first: String) {
     }
     var picked by rememberSaveable(m.id) { mutableStateOf(groups[0].first) }
     PageScaffold(m.name) {
-        MdTabs(shops.map { it.id to it.name }, m.id) { id = it }
+        // 收货的有好几位，合成一页，底下再挑
+        val buyers = shops.filter { it.buys }
+        MdTabs(shops.filterNot { it.buys }.map { it.id to it.name } + ("buy" to tr("收货商")), if (m.buys) "buy" else m.id) { id = if (it == "buy") buyers[0].id else it }
         Gap(8.dp)
+        if (m.buys) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { buyers.forEach { b -> Pill(b.name, b.id == m.id) { id = b.id } } }
+            Gap(8.dp)
+        }
+        Row(Modifier.fillMaxWidth().clickable(onClickLabel = tr("带宠物过去")) { FarmUi.go(com.mengding.app.logic.FarmSpot("merchant", m.id)) }.padding(vertical = 6.dp)) {
+            Text(tr("在{0}", com.mengding.app.logic.Places.title(m.at)), Modifier.weight(1f), fontSize = 13.sp, color = P.sub)
+            Text(tr("过去 ›"), fontSize = 13.sp, color = P.mintDeep)
+        }
+        Gap(4.dp)
         if (groups.size > 1) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { groups.forEach { (k, n) -> Pill(n, picked == k) { picked = k } } }
             Gap(10.dp)
@@ -318,7 +329,7 @@ fun FarmPage() {
             NavRow(Ic.Box, tr("谷仓"), tr("已放 {0} / {1}", Farm.stored(f), Farm.capacity(f))) { Nav.go("farm_barn") }
             Farm.merchants.filter { it.open }.forEach { m ->
                 Divider()
-                NavRow(Ic.Bag, m.name, when (m.id) { "m_seed" -> tr("种子、工具、田地"); "m_herd" -> tr("动物、饲料、住处"); else -> tr("今天的订单、卖货") }) { Nav.go("farm_shop:" + m.id) }
+                NavRow(Ic.Bag, m.name, when (m.id) { "m_seed" -> tr("种子、工具、田地"); "m_herd" -> tr("动物、饲料、住处"); else -> tr("在{0}收货", com.mengding.app.logic.Places.title(m.at)) }) { Nav.go("farm_shop:" + m.id) }
             }
         }
     }

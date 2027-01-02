@@ -2,7 +2,6 @@ package com.mengding.app.logic
 
 import android.content.Context
 import com.mengding.app.data.ConfigState
-import com.mengding.app.data.MealLog
 import com.mengding.app.data.Pet
 import com.mengding.app.data.SleepLog
 import com.mengding.app.data.Snooze
@@ -222,15 +221,16 @@ object Actions {
         }
     }
 
-    fun mealLogged(label: String): Boolean =
-        Store.priv.meals.any { it.day == Time.todayStr() && it.label == label }
-
-    fun eat(ctx: Context, label: String, note: String = "", fromReminder: Boolean = false): String {
+    /** 记一餐，时间记成那一餐的设定时间（规则见 [Meals]）。on = 哪一天的，提醒里打卡时带着；null = 按现在的时间推 */
+    fun eat(ctx: Context, label: String, note: String = "", fromReminder: Boolean = false, on: java.time.LocalDate? = null): String {
         undo = null
-        if (mealLogged(label)) return tr("{0} 已经记过了", tr(label))
         val st1 = Store.cfg
-        val day = Time.today()
-        Store.updatePrivate { it.copy(meals = (it.meals + MealLog(Time.todayStr(), label, Time.now(), note)).takeLast(3000)) }
+        val now = Time.now()
+        val day = on ?: Meals.dayFor(st1.profile.meals, label, now)
+        val name = if (day == Time.today().minusDays(1)) tr("昨天的{0}", tr(label)) else tr(label)
+        var logged = false
+        Store.updatePrivate { p -> Meals.log(p, st1.profile.meals, label, day, now, note)?.also { logged = true } ?: p.also { logged = false } }
+        if (!logged) return tr("{0} 已经记过了", name)
         var gained = 0
         Store.update { st0 ->
             // 这里记录的是用户本人吃饭，不再改变宠物的饱食或经验。
@@ -238,20 +238,16 @@ object Actions {
             if (fromReminder) Economy.reminderDone(st).let { st = it.first; gained += it.second }
             st
         }
-        undoable(ctx, label, st1) { Records.setMeal(it, day, label, null) }
+        undoable(ctx, name, st1) { Records.setMeal(it, day, label, null) }
         dropSnooze(Reminders.Kind.MEAL) { it == label }
         after(ctx)
         ding(ctx)
         cheer("eat")
-        return tr("{0} 记下了", tr(label)) + if (gained > 0) tr("，萌点 +{0}", gained) else ""
+        return tr("{0} 记下了", name) + if (gained > 0) tr("，萌点 +{0}", gained) else ""
     }
 
     /** 离现在最近的一餐（还没记的） */
-    fun currentMeal(st: ConfigState = Store.cfg): String? {
-        val now = Time.dateTimeOf(Time.now()).toLocalTime()
-        return st.profile.meals.filterNot { mealLogged(it.label) }
-            .minByOrNull { kotlin.math.abs(java.time.Duration.between(Time.parse(it.time), now).toMinutes()) }?.label
-    }
+    fun currentMeal(st: ConfigState = Store.cfg): String? = Meals.nearest(st.profile.meals, Store.priv, Time.now())
 
     fun tonight(): String {
         // 凌晨 5 点前点"去睡了"，算前一天晚上

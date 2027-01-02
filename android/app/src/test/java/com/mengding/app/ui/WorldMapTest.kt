@@ -39,7 +39,7 @@ class WorldMapTest {
         }
     }
 
-    /** 看全图：8 个地点和 8 个空位都在屏幕里，也不被底下那排地名挡住 */
+    /** 看全图：8 个地点和空位都在屏幕里，也不被底下那排地名挡住 */
     @Test fun wholeMapShowsEverything() {
         val (places, slots) = pack()
         for (sz in screens) {
@@ -115,9 +115,9 @@ class WorldMapTest {
         assertEquals(world.width, (bits and 0x3FFF).toInt() + 1); assertEquals(world.height, ((bits shr 14) and 0x3FFF).toInt() + 1)
         assertTrue(File("src/main/assets/hd2d/worldmap.pak").length() < 4_000_000)
         val (places, slots) = pack()
-        assertEquals(mapOf("萌叮小镇" to "RikaTown", "松果林地" to "pineforest", "珊瑚港" to "coralharbor", "金沙原" to "goldsands"), places.filter { it.playable }.associate { it.name to it.unityScene })
-        assertEquals(listOf("雪岭", "红枫台地", "鹿鸣潭", "兔耳坡"), places.filter { !it.playable }.map { it.name })
-        assertEquals(8, slots.size); assertEquals(8, places.map { it.id }.toSet().size)
+        assertEquals(mapOf("萌叮小镇" to "RikaTown", "松果林地" to "pineforest", "珊瑚港" to "coralharbor", "金沙原" to "goldsands",
+            "雪岭" to "snowridge", "红枫台地" to "mapleterrace", "鹿鸣潭" to "deerlake", "兔耳坡" to "earhill"), places.filter { it.playable }.associate { it.name to it.unityScene })
+        assertEquals(6, slots.size); assertEquals(8, places.map { it.id }.toSet().size)
         val all = places.map { Offset(it.x, it.y) } + slots
         for (i in all.indices) {
             assertTrue(all[i].x > 60 && all[i].x < world.width - 60 && all[i].y > 60 && all[i].y < world.height - 60)
@@ -152,7 +152,8 @@ class WorldMapTest {
         val rooms = com.mengding.app.logic.Places.ALL.values.filter { !it.outdoor && it.id != "captain" }.map { it.title }       // 船长室在大帆船里
         assertEquals(emptyList<String>(), rooms.filter { it !in names })
         ps.forEach { p ->
-            val m = marks[p["area"]!!.jsonPrimitive.content]!!
+            // 岔路口、枫林路这些连接路段没有大牌子
+            val m = marks[p["area"]!!.jsonPrimitive.content] ?: return@forEach assertTrue("$p", com.mengding.app.logic.Places.isOutdoor(p["area"]!!.jsonPrimitive.content))
             assertTrue("$p", m.playable && kotlin.math.hypot(p["x"]!!.jsonPrimitive.float - m.x, p["y"]!!.jsonPrimitive.float - m.y) < 300f)
         }
         val font = glyphs(entry("label.ttf"))

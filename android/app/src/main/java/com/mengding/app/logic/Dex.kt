@@ -6,7 +6,7 @@ import java.time.LocalDate
 import kotlin.random.Random
 
 /**
- * 图鉴：海边捡贝壳、林地采蘑菇、小镇河边钓鱼。每处每天刷新 [SPOTS] 个小光点，宠物走过去就捡到。
+ * 图鉴：海边捡贝壳、林地采蘑菇，每天刷新 [SPOTS] 个小光点，宠物走过去就捡到；鱼要拿着鱼竿去钓（规则见 [Fishing]），每天也是 [SPOTS] 条。
  * 今天哪一处是什么由日期定，重开 App 不会变，也就不用反复刷。
  */
 object Dex {
@@ -82,6 +82,12 @@ object Dex {
             bag.remove(got)
         }
         return got
+    }
+    /** 随便来一种，不看日期 */
+    fun any(scene: String, rnd: Random): Item {
+        val bag = all.filter { it.scene == scene }
+        var n = rnd.nextInt(bag.sumOf { weight(it) })
+        return bag.first { n -= weight(it); n < 0 }
     }
     private fun weight(i: Item) = when (i.rare) { 1 -> 10; 2 -> 5; else -> 2 }
 

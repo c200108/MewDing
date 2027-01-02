@@ -86,6 +86,16 @@ class RemindersTest {
         assertTrue(meals.any { it.extra == "晚餐" })
     }
 
+    /** 过了 0 点从通知补昨天的晚餐：今天的晚餐照常提醒 */
+    @Test fun loggingYesterdaysDinnerKeepsTodaysReminder() {
+        val st = base(); val plan = st.profile.meals; val y = today.minusDays(1)
+        val (label, day) = com.mengding.app.logic.Meals.unpack(com.mengding.app.logic.Meals.pack("晚餐", com.mengding.app.logic.Meals.dayOfDue(plan, "晚餐", at(y, "18:00"))))
+        val p = com.mengding.app.logic.Meals.log(PrivateState(), plan, label, day!!, at(today, "00:20"), "")!!
+        assertEquals(y.toString(), p.meals.single().day)
+        val left = due(st, p).filter { it.kind == Kind.MEAL && Time.dateOf(it.at) == today }.map { it.extra }
+        assertEquals(plan.map { it.label }, left)
+    }
+
     @Test fun snoozeIsScheduled() {
         val st = base { it.copy(snoozes = listOf(Snooze(Kind.TEST.name, midnight + 5_000))) }
         assertEquals(Kind.TEST, due(st).first().kind)
