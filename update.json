@@ -1,16 +1,16 @@
 [
  {
-  "tag_name": "v1.4.2",
-  "name": "萌叮 1.4.2",
+  "tag_name": "v1.4.3",
+  "name": "萌叮 1.4.3",
   "draft": false,
   "prerelease": false,
-  "published_at": "2026-12-31T14:08:24Z",
-  "body": "- 世界地图标出建筑名字，点名字能飞近看\n- 小镇里的宠物缩小，和房子更协调\n- 首页小画框里的户外场景拉近，看得更清楚\n- 修复场景偶尔先黑几秒\n\n<!-- versionCode: 74 -->\n<!-- sha256: e4f1677c88d1070134fe928a70a95d8b584e9e09b0e7af0ec6af1101a199f4a9 -->\n",
+  "published_at": "2027-01-02T10:47:00Z",
+  "body": "- 小镇、林地、海港、沙漠、雪岭等 13 处连成一片，走着就能到\n- 新增农场：种地、养动物，收成能喂宠物也能卖\n- 新增钓鱼：给宠物拿上鱼竿，点水面抛竿\n- 在地图上点个地方，宠物会自己走过去\n- 第一次进屋更快，吃饭打卡记在设定的时间\n\n立体场景要重新下载，约 80 MB，建议连 Wi-Fi。\n\n<!-- versionCode: 77 -->\n<!-- sha256: 07b8d54c5410b8fb163bdb661fde5734eca7fdcfc5256df5598f06c53ed64ad1 -->\n",
   "assets": [
    {
-    "name": "MewDing-1.4.2.apk",
-    "size": 50277554,
-    "browser_download_url": "https://github.com/c200108/MewDing/releases/download/v1.4.2/MewDing-1.4.2.apk"
+    "name": "MewDing-1.4.3.apk",
+    "size": 51404925,
+    "browser_download_url": "https://github.com/c200108/MewDing/releases/download/v1.4.3/MewDing-1.4.3.apk"
    }
   ]
  }
